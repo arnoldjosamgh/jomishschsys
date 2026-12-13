@@ -757,6 +757,297 @@
       color: #64748b;
     }
 
+    /* ==================== SYSTEM OVERVIEW (SPATIAL DARK GLASS OS) ==================== */
+    .os-frame {
+      background: radial-gradient(circle at 22% 18%, #283d52 0%, #16222f 48%, #0c141d 100%);
+      border-radius: 28px;
+      padding: 18px;
+      color: #f1f5f9;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 28px 65px -12px rgba(2, 6, 23, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .os-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 4px 6px;
+    }
+
+    .os-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      color: #ffffff;
+    }
+
+    .os-brand-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #93c5fd 0%, #3b82f6 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      color: #0b1220;
+      font-weight: 900;
+      box-shadow: 0 0 18px rgba(96, 165, 250, 0.5);
+    }
+
+    .os-search-pill {
+      flex: 1;
+      max-width: 340px;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 24px;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      gap: 8px;
+    }
+
+    .os-search-pill input {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #e2e8f0;
+      font-size: 13px;
+      width: 100%;
+    }
+
+    .os-main-grid {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .os-left-col {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .os-campus-hero {
+      position: relative;
+      border-radius: 22px;
+      min-height: 290px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #334e68 0%, #1c2e3f 65%, #111c27 100%);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      padding: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .os-left-rail {
+      position: relative;
+      z-index: 4;
+      background: rgba(12, 20, 29, 0.65);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 22px;
+      padding: 10px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .os-rail-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      transition: all 0.2s;
+    }
+    .os-rail-btn.active, .os-rail-btn:hover {
+      background: rgba(147, 197, 253, 0.22);
+      color: #e0f2fe;
+      box-shadow: 0 0 12px rgba(96, 165, 250, 0.35);
+    }
+
+    .os-campus-pins {
+      position: relative;
+      z-index: 3;
+      flex: 1;
+      height: 250px;
+      display: flex;
+      flex-wrap: wrap;
+      align-content: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 10px 18px;
+    }
+
+    .os-pin-chip {
+      background: rgba(15, 25, 38, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(147, 197, 253, 0.35);
+      border-radius: 14px;
+      padding: 7px 12px;
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .os-pin-chip:hover { transform: translateY(-3px); border-color: #60a5fa; }
+    .os-pin-dot { width: 8px; height: 8px; border-radius: 50%; background: #60a5fa; box-shadow: 0 0 8px #60a5fa; }
+
+    .os-mode-pills {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .os-mode-pill {
+      background: rgba(12, 20, 29, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: #cbd5e1;
+      border-radius: 16px;
+      padding: 7px 14px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.2s;
+    }
+    .os-mode-pill.active, .os-mode-pill:hover {
+      background: linear-gradient(135deg, #bfdbfe 0%, #60a5fa 100%);
+      color: #0b1220;
+      border-color: #93c5fd;
+      font-weight: 800;
+    }
+
+    .os-bottom-pair {
+      display: grid;
+      grid-template-columns: 0.85fr 1.35fr;
+      gap: 16px;
+    }
+
+    .os-glass-card {
+      background: rgba(15, 25, 36, 0.76);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 22px;
+      padding: 16px;
+      color: #f1f5f9;
+    }
+
+    .os-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .os-card-title { font-size: 14px; font-weight: 800; color: #f8fafc; }
+    .os-card-sub { font-size: 11px; color: #94a3b8; }
+
+    .os-bar-wrap {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      height: 160px;
+      padding: 12px 6px 4px 6px;
+      overflow-x: auto;
+    }
+
+    .os-bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 38px;
+      flex: 1;
+      height: 100%;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .os-bar-track {
+      width: 14px;
+      height: 108px;
+      background: rgba(148, 163, 184, 0.14);
+      border-radius: 10px;
+      display: flex;
+      align-items: flex-end;
+      overflow: hidden;
+    }
+
+    .os-bar-fill {
+      width: 100%;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #bfdbfe 0%, #3b82f6 100%);
+      box-shadow: 0 0 12px rgba(96, 165, 250, 0.45);
+      transition: height 0.4s ease;
+    }
+
+    .os-mini-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .os-mini-card {
+      background: rgba(15, 25, 36, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      border-radius: 18px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 116px;
+    }
+
+    .os-mini-label { font-size: 11px; color: #94a3b8; font-weight: 700; }
+    .os-mini-val { font-size: 22px; font-weight: 900; color: #ffffff; margin-top: 2px; }
+
+    .os-msg-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(148,163,184,0.08);
+      font-size: 12px;
+    }
+    .os-avatar {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: linear-gradient(135deg, #60a5fa, #1d4ed8);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 11px; color: #fff; flex-shrink: 0;
+    }
+
+    @media (max-width: 980px) {
+      .os-main-grid { grid-template-columns: 1fr; }
+      .os-bottom-pair { grid-template-columns: 1fr; }
+    }
+
     /* SECURITY & SCANNER STATUS */
     .scan-alert-ok {
       background: #dcfce7;
@@ -907,7 +1198,7 @@
       <div class="pick-class-shell">
         <div class="pick-top-strip" onclick="navigateModule('page-finance')">
           <div>
-            <div style="font-size:11px; color:#94a3b8; font-weight:800; letter-spacing:1px;">PICK CLASS â€¢ SCROLL TO BROWSE</div>
+            <div style="font-size:11px; color:#94a3b8; font-weight:800; letter-spacing:1px;">PICK CLASS • SCROLL TO BROWSE</div>
             <div style="font-size:16px; font-weight:900; color:#38bdf8;">School Budge &amp; Classes</div>
           </div>
           <span id="p2-budget-val"
@@ -925,11 +1216,11 @@
       </div>
 
       <div class="pick-floating-dock">
-        <button class="dock-circle-btn" title="DOS Oversight" onclick="navigateModule('page-dos')">ðŸ§­</button>
+        <button class="dock-circle-btn" title="DOS Oversight" onclick="navigateModule('page-dos')">🧭</button>
         <div class="dock-center-news" onclick="openNewsModal()">
           NEWS &amp; <span>REMINDERS</span>
         </div>
-        <button class="dock-circle-btn" title="Search Classes" onclick="togglePickSearch()">ðŸ”</button>
+        <button class="dock-circle-btn" title="Search Classes" onclick="togglePickSearch()">🔍</button>
       </div>
     </div>
 
@@ -945,6 +1236,7 @@
           <button class="pill-btn" onclick="navigateModule('page-dos', 'teachers')">TEACHERS</button>
           <button class="pill-btn" onclick="navigateModule('page-finance')">ACCOUNTS</button>
           <button class="pill-btn" onclick="navigateModule('page-attendance')">ATTENDANCE</button>
+          <button class="pill-btn" onclick="navigateModule('page-library')">LIBRARY</button>
           <button class="pill-btn active-tab" onclick="openAddStudent()">+ STUDENT</button>
         </div>
       </div>
@@ -987,7 +1279,7 @@
     <!-- ==================== PAGE 4: STUDENT DETAILS / ADD / EDIT ==================== -->
     <div id="page-student-form" class="page-view">
       <div class="p4-top-nav">
-        <button class="back-arrow-btn" onclick="backFromStudentForm()">â¬…</button>
+        <button class="back-arrow-btn" onclick="backFromStudentForm()">⬅</button>
         <button class="pill-btn" onclick="navigateModule('page-attendance')">ATTENDANCE</button>
         <button class="pill-student-large">STUDENT</button>
       </div>
@@ -1165,43 +1457,203 @@
       </div>
 
       <div class="section-shell">
-        <!-- DOS OVERVIEW + GRAPH -->
+        <!-- DOS OVERVIEW + GRAPH (SPATIAL DARK GLASS OS) -->
         <div id="dos-tab-overview">
-          <div class="kpi-grid" style="margin-bottom:18px;">
-            <div class="kpi-card">
-              <div class="kpi-label">Total Students</div>
-              <div class="kpi-value" id="dos-kpi-students">0</div>
-            </div>
-            <div class="kpi-card" style="border-left-color:#8b5cf6;">
-              <div class="kpi-label">Active Teachers</div>
-              <div class="kpi-value" id="dos-kpi-teachers">0</div>
-            </div>
-            <div class="kpi-card" style="border-left-color:#10b981;">
-              <div class="kpi-label">School Attendance Today</div>
-              <div class="kpi-value" id="dos-kpi-att">0%</div>
-            </div>
-            <div class="kpi-card" style="border-left-color:#f97316;">
-              <div class="kpi-label">Avg Performance</div>
-              <div class="kpi-value" id="dos-kpi-perf">0%</div>
-            </div>
-            <div class="kpi-card" style="border-left-color:#ef4444;">
-              <div class="kpi-label">Buddy Punches Blocked</div>
-              <div class="kpi-value" id="dos-kpi-blocked">0</div>
-            </div>
-          </div>
-
-          <div class="panel-card">
-            <div
-              style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-              <div>
-                <h3 style="font-weight:900;">School Attendance Graph â€” Class Comparison</h3>
-                <p style="font-size:12px; color:#64748b;">Compares Fingerprint &amp; QR gate scans against total
-                  enrolled students per class.</p>
+          <div class="os-frame">
+            <!-- Top OS Bar -->
+            <div class="os-topbar">
+              <div class="os-brand">
+                <div class="os-brand-dot">S</div>
+                <span>School OS</span>
               </div>
-              <input type="date" id="dos-graph-date" class="field-input" style="max-width:170px;"
-                onchange="loadAttendanceGraph('dos-class-graph', this.value)">
+              <div class="os-search-pill">
+                <span style="color:#94a3b8;">🔍</span>
+                <input type="text" id="os-global-search" placeholder="Search classes, students, teachers..." onkeydown="if(event.key==='Enter') osQuickSearch()">
+              </div>
+              <div style="display:flex; align-items:center; gap:10px;">
+                <input type="date" id="dos-graph-date" class="field-input" style="max-width:155px; height:36px; background:rgba(15,23,42,0.75); color:#f1f5f9; border-color:rgba(148,163,184,0.25);"
+                  onchange="loadAttendanceGraph('dos-class-graph', this.value)">
+                <button class="os-mode-pill active" onclick="loadDosOverview()">Refresh</button>
+              </div>
             </div>
-            <div id="dos-class-graph" class="bar-chart-wrap"></div>
+
+            <!-- Spatial 2-Column Body -->
+            <div class="os-main-grid">
+              <!-- LEFT COLUMN: Campus Hero + Mix & Attendance Bar Chart -->
+              <div class="os-left-col">
+                <div class="os-campus-hero">
+                  <!-- Atmospheric Campus Illustration Backdrop -->
+                  <svg viewBox="0 0 800 320" preserveAspectRatio="none" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;">
+                    <defs>
+                      <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#3b5875" stop-opacity="0.7"/>
+                        <stop offset="100%" stop-color="#0f172a" stop-opacity="0.9"/>
+                      </linearGradient>
+                    </defs>
+                    <rect width="800" height="320" fill="url(#skyGrad)"/>
+                    <circle cx="630" cy="70" r="85" fill="#93c5fd" fill-opacity="0.14"/>
+                    <!-- Campus buildings / domes silhouette -->
+                    <path d="M0,255 Q120,210 250,245 T520,225 T800,240 L800,320 L0,320 Z" fill="#1e3246"/>
+                    <path d="M90,245 L140,190 L210,190 L260,245 Z" fill="#2c4863" stroke="#93c5fd" stroke-opacity="0.3"/>
+                    <path d="M310,235 L370,170 L470,170 L530,235 Z" fill="#243c54" stroke="#93c5fd" stroke-opacity="0.3"/>
+                    <path d="M560,245 L615,195 L690,195 L740,245 Z" fill="#2c4863" stroke="#93c5fd" stroke-opacity="0.25"/>
+                    <path d="M0,285 Q240,255 480,280 T800,270 L800,320 L0,320 Z" fill="#0f1b27"/>
+                  </svg>
+
+                  <!-- Left Vertical Icon Rail -->
+                  <div class="os-left-rail">
+                    <button class="os-rail-btn active" title="System Overview" onclick="switchDosTab('overview')">⊞</button>
+                    <button class="os-rail-btn" title="Classes" onclick="navigateModule('page-classes')">🏫</button>
+                    <button class="os-rail-btn" title="Teachers & Timetable" onclick="switchDosTab('teachers')">👩‍🏫</button>
+                    <button class="os-rail-btn" title="Finance DB" onclick="navigateModule('page-finance')">💳</button>
+                    <button class="os-rail-btn" title="Library" onclick="navigateModule('page-library')">📚</button>
+                    <button class="os-rail-btn" title="Security Gate" onclick="navigateModule('page-security')">🛡️</button>
+                  </div>
+
+                  <!-- Live Class Node Pins on Map -->
+                  <div class="os-campus-pins" id="os-campus-pins">
+                    <!-- Populated dynamically with active classes & live attendance -->
+                  </div>
+
+                  <!-- Right Floating Mode Pills -->
+                  <div class="os-mode-pills">
+                    <button class="os-mode-pill active" onclick="loadDosOverview()">Campus View</button>
+                    <button class="os-mode-pill" onclick="toggleOsLevelsDrawer()">Education Levels</button>
+                    <button class="os-mode-pill" onclick="navigateModule('page-attendance')">QR / Fingerprint</button>
+                    <button class="os-mode-pill" onclick="navigateModule('page-security')">Security Gate</button>
+                  </div>
+                </div>
+
+                <!-- Toggleable Onboarded School Education Levels Panel -->
+                <div id="os-levels-drawer" class="os-glass-card" style="display:none; border-color:rgba(96,165,250,0.4);">
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <div>
+                      <div class="os-card-title">Onboarded School Education Levels</div>
+                      <div class="os-card-sub">Only classes in checked levels appear in Pick Class, Timetables &amp; Graphs.</div>
+                    </div>
+                    <button class="os-mode-pill active" onclick="saveSchoolLevels()">Save School Levels</button>
+                  </div>
+                  <div id="dos-levels-boxes" style="display:flex; flex-wrap:wrap; gap:14px; margin-top:12px;">
+                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="dos_school_level" value="Nursery"> Nursery (Baby–Top)</label>
+                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="dos_school_level" value="Primary"> Primary (P1–P7)</label>
+                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="dos_school_level" value="Secondary O-Level"> Secondary O-Level (S1–S4)</label>
+                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="dos_school_level" value="Secondary A-Level"> Secondary A-Level (S5–S6)</label>
+                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="dos_school_level" value="University"> University (Year 1–4)</label>
+                  </div>
+                </div>
+
+                <!-- Bottom Left Pair: School Mix Donut + Class Comparison Bar Graph -->
+                <div class="os-bottom-pair">
+                  <div class="os-glass-card">
+                    <div class="os-card-head">
+                      <div>
+                        <div class="os-card-title">Academic &amp; Attendance Mix</div>
+                        <div class="os-card-sub">Live school telemetry</div>
+                      </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:14px;">
+                      <div style="position:relative; width:96px; height:96px; flex-shrink:0;">
+                        <svg viewBox="0 0 100 100" style="width:100%; height:100%; transform:rotate(-90deg);">
+                          <circle cx="50" cy="50" r="38" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="11"/>
+                          <circle id="os-mix-arc" cx="50" cy="50" r="38" fill="none" stroke="#93c5fd" stroke-width="11" stroke-linecap="round" stroke-dasharray="238" stroke-dashoffset="70"/>
+                        </svg>
+                        <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+                          <span id="dos-kpi-students" style="font-size:22px; font-weight:900; color:#fff;">0</span>
+                          <span style="font-size:9px; color:#94a3b8; text-transform:uppercase;">Students</span>
+                        </div>
+                      </div>
+                      <div style="flex:1; display:flex; flex-direction:column; gap:8px; font-size:12px;">
+                        <div style="display:flex; justify-content:space-between;"><span style="color:#94a3b8;">Attendance</span><strong id="os-mix-att-pct">0%</strong></div>
+                        <div style="display:flex; justify-content:space-between;"><span style="color:#94a3b8;">Performance</span><strong id="dos-kpi-perf">0%</strong></div>
+                        <div style="display:flex; justify-content:space-between;"><span style="color:#94a3b8;">Teachers</span><strong id="os-mix-teachers">0</strong></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="os-glass-card">
+                    <div class="os-card-head">
+                      <div>
+                        <div class="os-card-title">Class Attendance Graph</div>
+                        <div class="os-card-sub">QR &amp; Fingerprint comparison per class</div>
+                      </div>
+                    </div>
+                    <div id="dos-class-graph" class="os-bar-wrap"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- RIGHT COLUMN: School Overview 2x2 Metrics + Active Levels + Recent Notes -->
+              <div class="os-glass-card" style="display:flex; flex-direction:column; gap:14px;">
+                <div class="os-card-head" style="margin-bottom:0;">
+                  <div class="os-card-title" style="font-size:16px;">School Overview</div>
+                  <button class="os-mode-pill" onclick="openAddStudent()" title="Add Student">+</button>
+                </div>
+
+                <div class="os-mini-grid">
+                  <!-- Fees Collected -->
+                  <div class="os-mini-card">
+                    <div class="os-mini-label">Fees Collected</div>
+                    <div class="os-mini-val" id="os-kpi-collected">0</div>
+                    <svg viewBox="0 0 120 34" style="width:100%; height:32px; margin-top:4px;">
+                      <path d="M0,28 Q25,24 45,16 T90,10 T120,4 L120,34 L0,34 Z" fill="rgba(147,197,253,0.2)"/>
+                      <path d="M0,28 Q25,24 45,16 T90,10 T120,4" fill="none" stroke="#93c5fd" stroke-width="2"/>
+                    </svg>
+                  </div>
+
+                  <!-- Buddy Punches Blocked -->
+                  <div class="os-mini-card">
+                    <div class="os-mini-label">Buddy Punches Blocked</div>
+                    <div class="os-mini-val" id="dos-kpi-blocked">0</div>
+                    <svg viewBox="0 0 120 34" style="width:100%; height:32px; margin-top:4px;">
+                      <line x1="12" y1="30" x2="12" y2="14" stroke="#64748b" stroke-width="2"/><circle cx="12" cy="14" r="3" fill="#93c5fd"/>
+                      <line x1="34" y1="30" x2="34" y2="8" stroke="#64748b" stroke-width="2"/><circle cx="34" cy="8" r="3" fill="#93c5fd"/>
+                      <line x1="56" y1="30" x2="56" y2="18" stroke="#64748b" stroke-width="2"/><circle cx="56" cy="18" r="3" fill="#93c5fd"/>
+                      <line x1="78" y1="30" x2="78" y2="6" stroke="#64748b" stroke-width="2"/><circle cx="78" cy="6" r="3" fill="#f87171"/>
+                      <line x1="100" y1="30" x2="100" y2="12" stroke="#64748b" stroke-width="2"/><circle cx="100" cy="12" r="3" fill="#93c5fd"/>
+                    </svg>
+                  </div>
+
+                  <!-- Active Teachers -->
+                  <div class="os-mini-card">
+                    <div class="os-mini-label">Active Teachers</div>
+                    <div class="os-mini-val" id="dos-kpi-teachers">0</div>
+                    <svg viewBox="0 0 120 34" style="width:100%; height:32px; margin-top:4px;">
+                      <polyline points="0,24 22,18 44,22 68,12 92,16 120,8" fill="none" stroke="#38bdf8" stroke-width="2"/>
+                    </svg>
+                  </div>
+
+                  <!-- Attendance Rate Semi-Circle Gauge -->
+                  <div class="os-mini-card" style="align-items:center; text-align:center;">
+                    <div class="os-mini-label" style="align-self:flex-start;">Attendance Today</div>
+                    <div style="position:relative; width:104px; height:58px; margin-top:4px;">
+                      <svg viewBox="0 0 100 55" style="width:100%; height:100%;">
+                        <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="rgba(148,163,184,0.2)" stroke-width="9" stroke-linecap="round"/>
+                        <path id="os-att-gauge-arc" d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="#93c5fd" stroke-width="9" stroke-linecap="round" stroke-dasharray="126" stroke-dashoffset="20"/>
+                      </svg>
+                      <div id="dos-kpi-att" style="position:absolute; bottom:2px; left:0; right:0; font-size:17px; font-weight:900; color:#fff;">0%</div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Active Levels Pill Strip -->
+                <div style="background:rgba(15,25,36,0.85); border:1px solid rgba(148,163,184,0.14); border-radius:16px; padding:12px 14px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <span style="font-size:12px; font-weight:800; color:#cbd5e1;">Active Education Levels</span>
+                    <button class="os-mode-pill" style="padding:3px 10px; font-size:10px;" onclick="toggleOsLevelsDrawer()">Configure</button>
+                  </div>
+                  <div id="os-active-levels-pills" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+                </div>
+
+                <!-- Recent Teacher Notes & Alerts -->
+                <div style="flex:1; display:flex; flex-direction:column; gap:8px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-size:13px; font-weight:800; color:#f8fafc;">Recent Messages &amp; Notes</span>
+                    <button class="os-mode-pill" style="padding:3px 10px; font-size:10px;" onclick="switchDosTab('performance')">View all</button>
+                  </div>
+                  <div id="os-recent-messages" style="display:flex; flex-direction:column; gap:7px;"></div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1449,7 +1901,7 @@
     <div id="page-attendance" class="page-view">
       <div class="p3-top-container">
         <div class="nav-btn-row-1">
-          <span style="color:#38bdf8; font-weight:900; font-size:18px;">SCHOOL ATTENDANCE â€” FINGERPRINT / QR SCANNER
+          <span style="color:#38bdf8; font-weight:900; font-size:18px;">SCHOOL ATTENDANCE — FINGERPRINT / QR SCANNER
             &amp; CLASS GRAPH</span>
         </div>
       </div>
@@ -1471,7 +1923,7 @@
             <div id="fp-pad"
               style="display:none; background:#0f172a; color:#38bdf8; border-radius:18px; padding:20px; text-align:center; margin-bottom:12px; cursor:pointer;"
               onclick="triggerBiometricFingerprint()">
-              <div style="font-size:34px; margin-bottom:6px;">â˜ï¸</div>
+              <div style="font-size:34px; margin-bottom:6px;">☝️</div>
               <div style="font-weight:800; font-size:14px;">BIOMETRIC FINGERPRINT SENSOR READY</div>
               <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Click to verify device biometric sensor or
                 enter Fingerprint ID (e.g. FP-TSCH-...) below</div>
@@ -1591,7 +2043,7 @@
     <div id="page-security" class="page-view">
       <div class="p3-top-container">
         <div class="nav-btn-row-1">
-          <span style="color:#38bdf8; font-weight:900; font-size:18px;">SECURITY GATE â€” BARCODE SCANNER &amp;
+          <span style="color:#38bdf8; font-weight:900; font-size:18px;">SECURITY GATE — BARCODE SCANNER &amp;
             ANTI-BUDDY-PUNCHING</span>
         </div>
       </div>
@@ -1665,6 +2117,70 @@
       </div>
     </div>
 
+    <!-- ==================== LIBRARY (EBOOKS, PAST PAPERS, HOLIDAY WORK) ==================== -->
+    <div id="page-library" class="page-view">
+      <div class="p3-top-container">
+        <div class="nav-btn-row-1">
+          <span style="color:#38bdf8; font-weight:900; font-size:18px; letter-spacing:1px;">DIGITAL SCHOOL LIBRARY — EBOOKS, PAST PAPERS &amp; HOLIDAY WORK</span>
+        </div>
+        <div class="nav-btn-grid">
+          <button class="pill-btn active-tab" onclick="setLibraryCategory('ALL', this)">ALL RESOURCES</button>
+          <button class="pill-btn" onclick="setLibraryCategory('EBOOK', this)">EBOOKS</button>
+          <button class="pill-btn" onclick="setLibraryCategory('PAST_PAPER', this)">PAST PAPERS</button>
+          <button class="pill-btn" onclick="setLibraryCategory('HOLIDAY_WORK', this)">HOLIDAY WORK</button>
+        </div>
+      </div>
+
+      <div class="section-shell">
+        <!-- SEARCH & FILTER -->
+        <div class="panel-card" style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;">
+          <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; flex:1;">
+            <input type="text" id="lib-search" class="field-input" style="max-width:280px;" placeholder="Search ebooks, past papers, holiday work..." oninput="loadLibraryResources()">
+            <select id="lib-filter-class" class="field-input" style="max-width:190px;" onchange="loadLibraryResources()">
+              <option value="ALL">All Classes</option>
+            </select>
+          </div>
+          <button id="btn-lib-toggle-upload" class="btn-primary" style="display:none;" onclick="toggleLibraryUpload()">+ Upload Resource</button>
+        </div>
+
+        <!-- UPLOAD PANEL (DOS / ADMIN / TEACHER) -->
+        <div id="lib-upload-panel" class="panel-card" style="display:none; border-color:var(--brand-primary);">
+          <h3 style="margin-bottom:12px; font-weight:900;">Upload Ebook, Past Paper, or Holiday Work</h3>
+          <div class="two-col-grid">
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <input type="text" id="lib-up-title" class="field-input" placeholder="Title (e.g. P7 Science 2025 Mock Paper)">
+              <select id="lib-up-cat" class="field-input">
+                <option value="EBOOK">Ebook</option>
+                <option value="PAST_PAPER">Past Paper</option>
+                <option value="HOLIDAY_WORK">Holiday Work</option>
+              </select>
+              <input type="text" id="lib-up-subject" class="field-input" placeholder="Subject (e.g. Mathematics)">
+              <select id="lib-up-class" class="field-input">
+                <option value="ALL">All Classes</option>
+              </select>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <textarea id="lib-up-desc" class="field-input" style="height:86px; padding:10px;" placeholder="Notes or instructions for students..."></textarea>
+              <input type="file" id="lib-up-file" class="field-input" style="padding:8px;" accept=".pdf,.doc,.docx,.epub,.txt,.png,.jpg,.jpeg">
+              <input type="url" id="lib-up-url" class="field-input" placeholder="Or paste External PDF/Ebook Link URL">
+              <div style="display:flex; gap:10px;">
+                <button class="btn-primary" onclick="uploadLibraryResource()">Publish to Library</button>
+                <button class="btn-dark" onclick="toggleLibraryUpload()">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RESOURCE CARDS -->
+        <div id="lib-resources-grid" class="two-col-grid"></div>
+      </div>
+
+      <div class="news-reminders-banner" onclick="openNewsModal()">
+        <span class="news-faded-bg">NEWS &</span>
+        <span class="reminders-fg">REMINDERS</span>
+      </div>
+    </div>
+
     <!-- ==================== MODALS (FINANCE + NEWS) ==================== -->
     <div id="finance-sub-modal" class="modal-overlay"
       onclick="if(event.target.id==='finance-sub-modal') closeFinanceSubModal()">
@@ -1683,7 +2199,7 @@
     </div>
   </div>
 
-  <script src="/public/app_architecture.js?v=2"></script>
+  <script src="/public/app_architecture.js?v=4"></script>
 </body>
 
 </html>

@@ -139,6 +139,17 @@
                         <div class="match-label" id="match-label"></div>
                     </div>
 
+                    <div class="field">
+                        <label>Education Levels Offered by This School</label>
+                        <div id="ob-levels-group" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; background:var(--input-bg); border:1px solid var(--border); padding:10px 12px; border-radius:12px; font-size:.82rem;">
+                            <label style="display:flex; align-items:center; gap:6px; margin:0; text-transform:none; color:var(--text); cursor:pointer;"><input type="checkbox" name="ob_level" value="Nursery" style="width:auto;"> Nursery</label>
+                            <label style="display:flex; align-items:center; gap:6px; margin:0; text-transform:none; color:var(--text); cursor:pointer;"><input type="checkbox" name="ob_level" value="Primary" checked style="width:auto;"> Primary (P1–P7)</label>
+                            <label style="display:flex; align-items:center; gap:6px; margin:0; text-transform:none; color:var(--text); cursor:pointer;"><input type="checkbox" name="ob_level" value="Secondary O-Level" style="width:auto;"> Secondary O-Level</label>
+                            <label style="display:flex; align-items:center; gap:6px; margin:0; text-transform:none; color:var(--text); cursor:pointer;"><input type="checkbox" name="ob_level" value="Secondary A-Level" style="width:auto;"> Secondary A-Level</label>
+                            <label style="display:flex; align-items:center; gap:6px; margin:0; text-transform:none; color:var(--text); cursor:pointer;"><input type="checkbox" name="ob_level" value="University" style="width:auto;"> University</label>
+                        </div>
+                    </div>
+
                     <button type="submit" class="submit-btn" id="btn-submit">
                         <i class="fa-solid fa-rocket"></i> Complete Setup &amp; Access Dashboard
                     </button>
@@ -305,10 +316,11 @@
             setStep(2);
 
             try {
+                const school_levels = Array.from(document.querySelectorAll('input[name="ob_level"]:checked')).map(cb => cb.value);
                 const res = await fetch(`${API_URL}/system/onboarding-complete`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ token, first_name: firstName, last_name: lastName, password })
+                    body: JSON.stringify({ token, first_name: firstName, last_name: lastName, password, school_levels })
                 });
                 const data = await res.json();
 

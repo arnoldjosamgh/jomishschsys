@@ -107,24 +107,28 @@ function buildTopModuleNav() {
   let buttons = [];
   if (isDOSOrAdmin) {
     buttons = [
-      { id: 'page-classes', label: 'Classes (Coverflow)' },
+      { id: 'page-classes', label: 'Classes' },
       { id: 'page-dos', label: 'DOS Oversight' },
       { id: 'page-finance', label: 'Finance DB' },
+      { id: 'page-library', label: 'Library' },
       { id: 'page-attendance', label: 'QR / Fingerprint' },
       { id: 'page-security', label: 'Security Gate' }
     ];
   } else if (r === 'Finance' || r === 'Accounts' || r === 'Bursar') {
     buttons = [
       { id: 'page-finance', label: 'Finance Database' },
-      { id: 'page-classes', label: 'Classes' }
+      { id: 'page-classes', label: 'Classes' },
+      { id: 'page-library', label: 'Library' }
     ];
   } else if (r === 'Teacher') {
     buttons = [
-      { id: 'page-teacher', label: 'My Timetable & Roll Call' }
+      { id: 'page-teacher', label: 'My Timetable & Roll Call' },
+      { id: 'page-library', label: 'Library (Upload / Browse)' }
     ];
   } else if (r === 'Parent') {
     buttons = [
-      { id: 'page-parent', label: 'Parent & Visitor Cards' }
+      { id: 'page-parent', label: 'Parent & Visitor Cards' },
+      { id: 'page-library', label: 'Student Library (Ebooks / Papers)' }
     ];
   } else if (r === 'Security') {
     buttons = [
@@ -164,6 +168,8 @@ function navigateModule(pageId, subTab) {
     loadParentDashboard();
   } else if (pageId === 'page-security') {
     loadSecurityDashboard();
+  } else if (pageId === 'page-library') {
+    initLibraryView();
   }
 }
 
@@ -193,6 +199,14 @@ async function loadClassesAndSubjects() {
   const dosClassSel = document.getElementById('dos-tt-class');
   if (dosClassSel) {
     dosClassSel.innerHTML = `<option value="">-- Select Class --</option>` + allClasses.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  }
+  const libFilterSel = document.getElementById('lib-filter-class');
+  if (libFilterSel) {
+    libFilterSel.innerHTML = `<option value="ALL">All Classes</option>` + allClasses.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
+  }
+  const libUpSel = document.getElementById('lib-up-class');
+  if (libUpSel) {
+    libUpSel.innerHTML = `<option value="ALL">All Classes</option>` + allClasses.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
   }
   const dosSubSel = document.getElementById('dos-tt-subject');
   if (dosSubSel && Array.isArray(allSubjects)) {
@@ -845,18 +859,145 @@ function switchDosTab(tabName, btnEl) {
   }
 }
 
+function toggleOsLevelsDrawer() {
+  const drawer = document.getElementById('os-levels-drawer');
+  if (!drawer) return;
+  drawer.style.display = drawer.style.display === 'none' || !drawer.style.display ? 'block' : 'none';
+}
+
+function osQuickSearch() {
+  const inp = document.getElementById('os-global-search');
+  const q = (inp ? inp.value : '').trim().toLowerCase();
+  if (!q) return;
+  const cls = (allClasses || []).find(c => (c.name || '').toLowerCase().includes(q));
+  if (cls && typeof openClassTable === 'function') {
+    openClassTable(cls);
+    return;
+  }
+  if (typeof navigateModule === 'function') {
+    navigateModule('page-finance');
+    const fq = document.getElementById('fin-search-q');
+    if (fq) {
+      fq.value = inp.value.trim();
+      if (typeof loadFinanceLedger === 'function') loadFinanceLedger();
+    }
+  }
+}
+
+async function loadOsRecentMessages() {
+  const box = document.getElementById('os-recent-messages');
+  if (!box) return;
+  try {
+    const [notesRes, logsRes] = await Promise.all([
+      apiFetch('/api/school/notes').catch(() => ({ ok: false })),
+      apiFetch('/api/security/logs').catch(() => ({ ok: false }))
+    ]);
+    const items = [];
+    if (notesRes && notesRes.ok) {
+      const notes = await notesRes.json();
+      (Array.isArray(notes) ? notes : (notes.notes || [])).slice(0, 3).forEach(n => {
+        items.push({
+          sender: n.student_name || n.teacher_name || n.author || n.title || (n.student_id ? `Student #${n.student_id}` : 'School Notice'),
+          text: n.note_text || n.content || n.body || n.title || '',
+          tag: 'Notice'
+        });
+      });
+    }
+    if (logsRes && logsRes.ok && items.length < 4) {
+      const logsData = await logsRes.json();
+      const logs = Array.isArray(logsData) ? logsData : (logsData.logs || []);
+      logs.slice(0, 4 - items.length).forEach(l => {
+        items.push({
+          sender: l.entity_name || l.student_name || l.visitor_name || l.barcode || l.code_value || 'Security Gate',
+          text: `${l.action || l.status || 'SCAN'} · ${l.scanner_type || l.entity_type || 'Gate'}`,
+          tag: 'Gate'
+        });
+      });
+    }
+    if (items.length === 0) {
+      box.innerHTML = '<div style="color:#94a3b8; font-size:0.78rem; padding:8px;">No recent notices or gate alerts.</div>';
+      return;
+    }
+    box.innerHTML = items.slice(0, 4).map(it => {
+      const initials = (it.sender || 'S').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+      return `
+        <div class="os-msg-row">
+          <div class="os-avatar">${escapeHtml(initials)}</div>
+          <div style="flex:1; min-width:0;">
+            <div style="font-size:0.8rem; font-weight:700; color:#f1f5f9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(it.sender)}</div>
+            <div style="font-size:0.7rem; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(it.text)}</div>
+          </div>
+          <span style="color:#64748b; font-size:0.9rem;">›</span>
+        </div>
+      `;
+    }).join('');
+  } catch (e) {
+    box.innerHTML = '<div style="color:#94a3b8; font-size:0.78rem; padding:8px;">Unable to load recent alerts.</div>';
+  }
+}
+
 async function loadDosOverview() {
   const res = await apiFetch('/api/school/dos/overview');
   if (res.ok) {
     const d = await res.json();
-    document.getElementById('dos-kpi-students').textContent = d.total_students;
-    document.getElementById('dos-kpi-teachers').textContent = d.total_teachers;
-    document.getElementById('dos-kpi-att').textContent = `${d.attendance_rate}% (${d.present_today})`;
-    document.getElementById('dos-kpi-perf').textContent = `${d.average_performance}%`;
-    document.getElementById('dos-kpi-blocked').textContent = d.blocked_buddy_punches;
+    const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    const attRate = Math.max(0, Math.min(100, Number(d.attendance_rate || 0)));
+
+    setText('dos-kpi-students', d.total_students ?? 0);
+    setText('dos-kpi-teachers', d.total_teachers ?? 0);
+    setText('dos-kpi-att', `${attRate}%`);
+    setText('dos-kpi-perf', `${d.average_performance ?? 0}%`);
+    setText('dos-kpi-blocked', d.blocked_buddy_punches ?? 0);
+    setText('os-mix-att-pct', `${attRate}%`);
+    setText('os-mix-teachers', d.total_teachers ?? 0);
+    setText('os-kpi-collected', typeof fmtMoney === 'function' ? fmtMoney(d.total_fees_collected || 0) : (d.total_fees_collected || 0));
+
+    const mixArc = document.getElementById('os-mix-arc');
+    if (mixArc) mixArc.style.strokeDashoffset = (238 - (238 * attRate / 100)).toFixed(1);
+    const attArc = document.getElementById('os-att-gauge-arc');
+    if (attArc) attArc.style.strokeDashoffset = (126 - (126 * attRate / 100)).toFixed(1);
   }
+  loadSchoolLevels();
+  loadOsRecentMessages();
+  const dateEl = document.getElementById('dos-graph-date');
+  const dateVal = dateEl ? dateEl.value : '';
+  loadAttendanceGraph('dos-class-graph', dateVal);
+}
+
+async function loadSchoolLevels() {
+  try {
+    const res = await apiFetch('/api/school/levels');
+    if (!res.ok) return;
+    const data = await res.json();
+    const active = data.active_levels || [];
+    const shown = active.length > 0 ? active : (data.all_levels || ['Nursery', 'Primary', 'Secondary O-Level', 'Secondary A-Level', 'University']);
+    document.querySelectorAll('input[name="dos_school_level"]').forEach(cb => {
+      // If no levels set yet, show all checked; otherwise only active levels checked
+      cb.checked = active.length === 0 ? true : active.includes(cb.value);
+    });
+    const pillsBox = document.getElementById('os-active-levels-pills');
+    if (pillsBox) {
+      pillsBox.innerHTML = shown.map(lvl => `<span style="padding:5px 10px; border-radius:9px; background:rgba(56,189,248,0.18); border:1px solid rgba(56,189,248,0.38); color:#bae6fd; font-size:0.7rem; font-weight:700;">${escapeHtml(lvl)}</span>`).join('');
+    }
+  } catch (e) {}
+}
+
+async function saveSchoolLevels() {
+  const levels = Array.from(document.querySelectorAll('input[name="dos_school_level"]:checked')).map(cb => cb.value);
+  if (levels.length === 0) return alert('Select at least one education level for this school.');
+  const res = await apiFetch('/api/school/levels', {
+    method: 'POST',
+    body: JSON.stringify({ levels })
+  });
+  if (!res.ok) {
+    const d = await res.json();
+    return alert(d.error || 'Failed to update levels');
+  }
+  classStatsCache = {};
+  await loadClassesAndSubjects();
   const dateVal = document.getElementById('dos-graph-date').value;
   loadAttendanceGraph('dos-class-graph', dateVal);
+  alert(`School levels saved! Only classes for [${levels.join(', ')}] will now be shown.`);
 }
 
 async function loadAttendanceGraph(containerId, dateVal) {
@@ -867,10 +1008,51 @@ async function loadAttendanceGraph(containerId, dateVal) {
   if (!res.ok) return;
   const data = await res.json();
   const classes = data.classes || [];
+  const isOsBars = container.classList.contains('os-bar-wrap');
+
+  if (containerId === 'dos-class-graph') {
+    const pinsBox = document.getElementById('os-campus-pins');
+    if (pinsBox) {
+      if (classes.length === 0) {
+        pinsBox.innerHTML = '<div class="os-pin-chip"><span class="os-pin-dot"></span><span>No classes active</span></div>';
+      } else {
+        pinsBox.innerHTML = classes.slice(0, 6).map((c, idx) => {
+          const isAlert = c.attendance_pct < 50;
+          return `
+            <button type="button" class="os-pin-chip" onclick='openClassTable({ id: ${JSON.stringify(c.class_id)}, name: ${JSON.stringify(c.class_name)} })' title="${escapeHtml(c.class_name)}: ${c.present_count}/${c.total_students} present">
+              <span class="os-pin-dot${isAlert ? ' warn' : ''}"></span>
+              <span>${escapeHtml(c.class_name)}</span>
+              <span style="color:#93c5fd;">${c.attendance_pct}%</span>
+              <span style="color:#94a3b8; font-weight:600;">(${c.total_students})</span>
+            </button>
+          `;
+        }).join('');
+      }
+    }
+  }
+
   if (classes.length === 0) {
-    container.innerHTML = '<div style="color:#64748b; font-weight:700;">No classes configured.</div>';
+    container.innerHTML = '<div style="color:#94a3b8; font-weight:700;">No classes configured.</div>';
     return;
   }
+
+  if (isOsBars) {
+    container.innerHTML = classes.map(c => {
+      const pct = Math.max(4, Math.min(100, Number(c.attendance_pct || 0)));
+      const label = (c.class_name || '').length > 6 ? c.class_name.slice(0, 6) : c.class_name;
+      return `
+        <div class="os-bar-col" title="${escapeHtml(c.class_name)}: ${c.present_count}/${c.total_students} (${c.attendance_pct}%) | QR: ${c.qr_scans}, FP: ${c.fingerprint_scans}">
+          <div style="font-size:0.62rem; color:#bae6fd; font-weight:700;">${c.attendance_pct}%</div>
+          <div class="os-bar-track">
+            <div class="os-bar-fill" style="height:${pct}%;"></div>
+          </div>
+          <div style="font-size:0.65rem; color:#94a3b8; font-weight:700; white-space:nowrap;">${escapeHtml(label)}</div>
+        </div>
+      `;
+    }).join('');
+    return;
+  }
+
   container.innerHTML = classes.map(c => {
     const h = Math.max(4, Math.round((c.attendance_pct / 100) * 165));
     return `
@@ -1509,6 +1691,145 @@ async function loadSecurityDashboard() {
       <td><span class="badge-pill ${v.status === 'ACTIVE' ? 'badge-good' : (v.status === 'CHECKED_IN' ? 'badge-warn' : 'badge-bad')}">${escapeHtml(v.status)}</span></td>
     </tr>
   `).join('') || '<tr><td colspan="5">No visitor cards issued yet.</td></tr>';
+}
+
+// ============================================================================
+// DIGITAL SCHOOL LIBRARY (EBOOKS, PAST PAPERS, HOLIDAY WORK)
+// ============================================================================
+let currentLibraryCategory = 'ALL';
+
+function initLibraryView() {
+  const canUpload = ['DOS', 'Admin', 'Teacher', 'Headteacher', 'CEO', 'System Technician', 'Tech'].includes(USER_ROLE);
+  const upBtn = document.getElementById('btn-lib-toggle-upload');
+  if (upBtn) upBtn.style.display = canUpload ? 'inline-block' : 'none';
+  loadLibraryResources();
+}
+
+function setLibraryCategory(cat, btnEl) {
+  currentLibraryCategory = cat;
+  if (btnEl) {
+    document.querySelectorAll('#page-library .pill-btn').forEach(b => b.classList.remove('active-tab'));
+    btnEl.classList.add('active-tab');
+  }
+  loadLibraryResources();
+}
+
+function toggleLibraryUpload() {
+  const panel = document.getElementById('lib-upload-panel');
+  panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadLibraryResource() {
+  const title = document.getElementById('lib-up-title').value.trim();
+  const category = document.getElementById('lib-up-cat').value;
+  const subject = document.getElementById('lib-up-subject').value.trim() || 'General';
+  const class_name = document.getElementById('lib-up-class').value || 'ALL';
+  const description = document.getElementById('lib-up-desc').value.trim();
+  const external_url = document.getElementById('lib-up-url').value.trim();
+  const fileInput = document.getElementById('lib-up-file');
+  const file = fileInput.files && fileInput.files[0];
+
+  if (!title) return alert('Enter a resource title.');
+  if (!file && !external_url) return alert('Attach a file or enter an external PDF/Ebook URL.');
+
+  const matchedCls = allClasses.find(c => c.name === class_name);
+  const level_category = matchedCls ? (matchedCls.level_category || 'ALL') : 'ALL';
+
+  let file_name = null, file_mime = null, file_data = null;
+  if (file) {
+    if (file.size > 15 * 1024 * 1024) return alert('Max file size is 15MB.');
+    file_name = file.name;
+    file_mime = file.type || 'application/octet-stream';
+    file_data = await readFileAsDataUrl(file);
+  }
+
+  const res = await apiFetch('/api/school/library', {
+    method: 'POST',
+    body: JSON.stringify({ title, category, subject, class_name, level_category, description, file_name, file_mime, file_data, external_url })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Upload failed.');
+
+  document.getElementById('lib-up-title').value = '';
+  document.getElementById('lib-up-desc').value = '';
+  document.getElementById('lib-up-url').value = '';
+  fileInput.value = '';
+  document.getElementById('lib-upload-panel').style.display = 'none';
+  loadLibraryResources();
+}
+
+async function loadLibraryResources() {
+  const grid = document.getElementById('lib-resources-grid');
+  if (!grid) return;
+  const search = (document.getElementById('lib-search')?.value || '').trim();
+  const class_name = document.getElementById('lib-filter-class')?.value || 'ALL';
+
+  const url = `/api/school/library?category=${encodeURIComponent(currentLibraryCategory)}&class_name=${encodeURIComponent(class_name)}&search=${encodeURIComponent(search)}`;
+  const res = await apiFetch(url);
+  const rows = res.ok ? await res.json() : [];
+  const canDelete = ['DOS', 'Admin', 'Teacher', 'Headteacher', 'CEO', 'System Technician', 'Tech'].includes(USER_ROLE);
+
+  if (rows.length === 0) {
+    grid.innerHTML = '<div class="panel-card" style="color:#64748b; font-weight:700;">No ebooks, past papers, or holiday work uploaded for this filter yet.</div>';
+    return;
+  }
+
+  const catLabels = { EBOOK: 'Ebook', PAST_PAPER: 'Past Paper', HOLIDAY_WORK: 'Holiday Work' };
+  const catColors = { EBOOK: 'badge-info', PAST_PAPER: 'badge-warn', HOLIDAY_WORK: 'badge-good' };
+
+  grid.innerHTML = rows.map(r => `
+    <div class="panel-card" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+          <span class="badge-pill ${catColors[r.category] || 'badge-info'}">${escapeHtml(catLabels[r.category] || r.category)}</span>
+          <span style="font-size:11px; font-weight:800; color:#64748b;">${escapeHtml(r.class_name || 'ALL')} · ${escapeHtml(r.subject || 'General')}</span>
+        </div>
+        <h3 style="font-weight:900; font-size:17px; color:#0f172a;">${escapeHtml(r.title)}</h3>
+        <p style="font-size:13px; color:#475569; margin-top:4px;">${escapeHtml(r.description || 'Available for all students.')}</p>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px solid #e2e8f0;">
+        <span style="font-size:11px; color:#64748b; font-weight:700;">By ${escapeHtml(r.uploaded_by || 'Staff')} · ${r.downloads || 0} downloads</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-primary btn-sm" onclick="downloadLibraryResource(${r.id})">Open / Download</button>
+          ${canDelete ? `<button class="btn-danger btn-sm" onclick="deleteLibraryResource(${r.id})">Delete</button>` : ''}
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function downloadLibraryResource(id) {
+  const res = await apiFetch(`/api/school/library/${id}/download`);
+  if (!res.ok) return alert('Could not open resource.');
+  const r = await res.json();
+  if (r.file_data) {
+    const a = document.createElement('a');
+    a.href = r.file_data;
+    a.download = r.file_name || `${r.title}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } else if (r.external_url) {
+    window.open(r.external_url, '_blank', 'noopener');
+  } else {
+    alert('No file or link attached to this resource.');
+  }
+  loadLibraryResources();
+}
+
+async function deleteLibraryResource(id) {
+  if (!confirm('Delete this library resource?')) return;
+  const res = await apiFetch(`/api/school/library/${id}`, { method: 'DELETE' });
+  if (res.ok) loadLibraryResources();
 }
 
 // ============================================================================

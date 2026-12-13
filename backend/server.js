@@ -1296,9 +1296,9 @@ app.post("/api/system/onboarding-link", async (req, res) => {
   }
 });
 
-// POST complete onboarding — HR/CEO fills in their details using a one-time token
+// POST complete onboarding — HR/CEO/School Admin fills in their details using a one-time token
 app.post("/api/system/onboarding-complete", async (req, res) => {
-  const { token, first_name, last_name, password } = req.body;
+  const { token, first_name, last_name, password, school_levels } = req.body;
   if (!token || !first_name || !last_name || !password)
     return res.status(400).json({ error: "Missing fields." });
 
@@ -1422,6 +1422,39 @@ app.post("/api/system/onboarding-complete", async (req, res) => {
                 r,
                 check,
               );
+            });
+
+            // Also ensure school admin user exists in `users` table and seed selected education levels
+            db.run(
+              `INSERT INTO users (first_name, last_name, email, password, role, username, is_active)
+               VALUES (?, ?, ?, ?, 'Admin', ?, 1) ON CONFLICT(username) DO NOTHING`,
+              [first_name, last_name, tokenData.business_email, hashedPassword, empCode],
+              () => {}
+            );
+
+            const LEVELS_MAP = {
+              "Nursery": ["Nursery Baby Class", "Nursery Middle", "Nursery Top"],
+              "Primary": ["P1", "P2", "P3", "P4", "P5", "P6", "P7"],
+              "Secondary O-Level": ["S1 (O-Level)", "S2 (O-Level)", "S3 (O-Level)", "S4 (O-Level)"],
+              "Secondary A-Level": ["S5 (A-Level)", "S6 (A-Level)"],
+              "University": ["University Year 1", "University Year 2", "University Year 3", "University Year 4"]
+            };
+            const selectedLevels = Array.isArray(school_levels) && school_levels.length > 0
+              ? school_levels.filter(lv => Object.prototype.hasOwnProperty.call(LEVELS_MAP, lv))
+              : Object.keys(LEVELS_MAP);
+            db.run(
+              `INSERT INTO app_settings (setting_key, setting_value) VALUES ('school_levels', ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
+              [JSON.stringify(selectedLevels)],
+              () => {}
+            );
+            selectedLevels.forEach(lv => {
+              (LEVELS_MAP[lv] || []).forEach(cName => {
+                db.run(
+                  `INSERT INTO classes (name, grade_level, level_category) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING`,
+                  [cName, cName, lv],
+                  () => {}
+                );
+              });
             });
           },
         );
@@ -6284,11 +6317,22 @@ app.delete("/api/students/:id", authenticateToken, (req, res) => {
   });
 });
 
-// GET classes list
+// GET classes list (filtered by onboarded school_levels if configured)
 app.get("/api/classes", authenticateToken, (req, res) => {
-  db.all("SELECT * FROM classes ORDER BY level_category, name", [], (err, rows) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json(rows || []);
+  db.get("SELECT setting_value FROM app_settings WHERE setting_key = 'school_levels'", [], (e0, sRow) => {
+    let levels = [];
+    if (!e0 && sRow && sRow.setting_value) {
+      try { levels = JSON.parse(sRow.setting_value); } catch (e) { levels = String(sRow.setting_value).split(',').map(x => x.trim()).filter(Boolean); }
+    }
+    db.all("SELECT * FROM classes ORDER BY level_category, name", [], (err, rows) => {
+      if (err) return res.status(500).json({ error: err.message });
+      let list = rows || [];
+      if (Array.isArray(levels) && levels.length > 0) {
+        const set = new Set(levels.map(l => l.toLowerCase()));
+        list = list.filter(c => set.has((c.level_category || '').toLowerCase()));
+      }
+      res.json(list);
+    });
   });
 });
 

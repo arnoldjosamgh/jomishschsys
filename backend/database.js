@@ -68,7 +68,7 @@ if (process.env.DATABASE_URL) {
 }
 
 let db;
-const CURRENT_VERSION = 210;
+const CURRENT_VERSION = 211;
 
 if (config.dbType === 'postgres') {
     const poolConfig = { ...config.postgres, max: 100, idleTimeoutMillis: 30000 };
@@ -545,6 +545,22 @@ const schema = [
         target_role TEXT DEFAULT 'ALL',
         created_by TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS library_resources (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL,
+        subject TEXT,
+        class_name TEXT DEFAULT 'ALL',
+        level_category TEXT DEFAULT 'ALL',
+        description TEXT,
+        file_name TEXT,
+        file_mime TEXT,
+        file_data TEXT,
+        external_url TEXT,
+        uploaded_by TEXT,
+        downloads INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`
 ];
 
@@ -647,6 +663,9 @@ function runMigrations(fromVersion) {
         db.run('ALTER TABLE fees ADD COLUMN reference_code TEXT', [], () => {});
         db.run('ALTER TABLE marks ADD COLUMN class_id INTEGER', [], () => {});
         db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "210"]);
+    }
+    if (fromVersion < 211) {
+        db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "211"]);
     }
 }
 

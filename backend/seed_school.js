@@ -181,6 +181,13 @@ function runSchemaMigrations(db, asyncLocalStorage, schemaName, isPostgres, reso
                 tasks.push(cb => db.run("INSERT INTO system_info (key,value) VALUES ('version','210') ON CONFLICT (key) DO UPDATE SET value='210'", [], () => cb(null)));
             }
 
+            if (v < 211) {
+                const libSql = `CREATE TABLE IF NOT EXISTS library_resources (id SERIAL PRIMARY KEY, title TEXT NOT NULL, category TEXT NOT NULL, subject TEXT, class_name TEXT DEFAULT 'ALL', level_category TEXT DEFAULT 'ALL', description TEXT, file_name TEXT, file_mime TEXT, file_data TEXT, external_url TEXT, uploaded_by TEXT, downloads INTEGER DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`;
+                const execLib = isPostgres ? libSql : libSql.replace(/SERIAL PRIMARY KEY/g, 'INTEGER PRIMARY KEY AUTOINCREMENT').replace(/TIMESTAMP/g, 'DATETIME');
+                tasks.push(cb => db.run(execLib, [], () => cb(null)));
+                tasks.push(cb => db.run("INSERT INTO system_info (key,value) VALUES ('version','211') ON CONFLICT (key) DO UPDATE SET value='211'", [], () => cb(null)));
+            }
+
             if (tasks.length === 0) {
                 console.log(`[SEED] "${schemaName}" is fully migrated.`);
                 return resolve();
