@@ -1,6 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
+const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const db = require("./database");
@@ -398,21 +399,21 @@ app.get("/api/employees", authenticateToken, (req, res) => {
 
 app.post("/api/login/demo", (req, res) => {
   const requestedRole = (req.body && req.body.role) ? String(req.body.role) : "DOS";
-  const allowedDemoRoles = ["DOS", "Finance", "Accounts", "Teacher", "Security", "Admin", "CEO"];
+  const allowedDemoRoles = ["DOS", "Finance", "Accounts", "Teacher", "Security", "Admin", "CEO", "Tech"];
   const role = allowedDemoRoles.includes(requestedRole) ? requestedRole : "DOS";
   const prefix = db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public";
   const permissions = {
-    can_see_dashboard: ["DOS", "Admin", "CEO"].includes(role) ? 1 : 0,
-    can_see_hr: ["DOS", "Admin", "CEO"].includes(role) ? 1 : 0,
+    can_see_dashboard: ["DOS", "Admin", "CEO", "Tech"].includes(role) ? 1 : 0,
+    can_see_hr: ["DOS", "Admin", "CEO", "Tech"].includes(role) ? 1 : 0,
     can_see_attendance: 1,
     can_see_sme: 0,
     can_see_pos: 0,
-    can_see_secretary: ["DOS", "Admin", "CEO"].includes(role) ? 1 : 0,
+    can_see_secretary: ["DOS", "Admin", "CEO", "Tech"].includes(role) ? 1 : 0,
     can_see_transport: 0,
-    can_see_accounts: ["DOS", "Finance", "Accounts", "Admin", "CEO"].includes(role) ? 1 : 0,
-    can_see_dos: ["DOS", "Admin", "CEO"].includes(role) ? 1 : 0,
-    can_see_teacher: ["DOS", "Teacher", "Admin", "CEO"].includes(role) ? 1 : 0,
-    can_see_security: ["DOS", "Security", "Admin", "CEO"].includes(role) ? 1 : 0,
+    can_see_accounts: ["DOS", "Finance", "Accounts", "Admin", "CEO", "Tech"].includes(role) ? 1 : 0,
+    can_see_dos: ["DOS", "Admin", "CEO", "Tech"].includes(role) ? 1 : 0,
+    can_see_teacher: ["DOS", "Teacher", "Admin", "CEO", "Tech"].includes(role) ? 1 : 0,
+    can_see_security: ["DOS", "Security", "Admin", "CEO", "Tech"].includes(role) ? 1 : 0,
   };
 
   const issueDemoToken = (userId, displayName) => {
@@ -598,6 +599,7 @@ app.post("/api/login", (req, res) => {
           : null;
 
         let query = `SELECT u.id, u.first_name, u.last_name, u.email, u.username, u.password, u.role, u.is_active,
+                COALESCE(u.is_head_of_security, 0) as is_head_of_security,
                 0 as is_suspended,
                 (CASE WHEN u.role IN ('Headteacher', 'Admin', 'CEO') THEN 1 ELSE 0 END) as can_see_dashboard,
                 (CASE WHEN u.role IN ('Headteacher', 'Admin', 'HR', 'CEO') THEN 1 ELSE 0 END) as can_see_hr,
@@ -702,16 +704,19 @@ app.post("/api/login", (req, res) => {
               can_see_hardware: COALESCE(u.can_see_hardware, 0),
               can_see_system_users: COALESCE(u.can_see_system_users, 0),
               can_see_schedules: COALESCE(u.can_see_schedules, 0),
+              can_see_security: (u.role === "Security" || u.is_head_of_security === 1 || ["Admin", "Headteacher", "DOS", "CEO", "Tech", "System Technician"].includes(u.role)) ? 1 : 0,
             };
             function COALESCE(v, def) {
               return v !== null && v !== undefined ? v : def;
             }
 
+            const isHeadSec = u.is_head_of_security ? 1 : 0;
             const token = jwt.sign(
               {
                 id: u.id,
                 role: u.role,
                 name: `${u.first_name} ${u.last_name}`,
+                is_head_of_security: isHeadSec,
                 permissions,
                 prefix,
               },
@@ -728,6 +733,7 @@ app.post("/api/login", (req, res) => {
               token,
               role: u.role,
               name: `${u.first_name} ${u.last_name}`,
+              is_head_of_security: isHeadSec,
               permissions,
               user_id: u.id,
               prefix,
@@ -827,9 +833,9 @@ app.get("/api/passkey/register-options", authenticateToken, async (req, res) => 
   res.json({ challenge, userId: req.user.id, username: req.user.name, rpId: req.hostname.split(":")[0] || "localhost" });
 });
 
-// POST /api/passkey/register – save the new credential
+// POST /api/passkey/register – save the new credential (supports Staff, Teachers, Tech, and Parents)
 app.post("/api/passkey/register", authenticateToken, async (req, res) => {
-  const { id: credId, rawId, response: authResp, type } = req.body;
+  const { id: credId, rawId, response: authResp } = req.body;
   const key = `${req.user.prefix}:${req.user.id}`;
   const pending = passkeyChallengePending[key];
   if (!pending || pending.expires < Date.now()) return res.status(400).json({ error: "Challenge expired" });
@@ -840,15 +846,27 @@ app.post("/api/passkey/register", authenticateToken, async (req, res) => {
   const clientData = JSON.parse(clientDataStr);
   if (clientData.challenge !== pending.challenge) return res.status(400).json({ error: "Challenge mismatch" });
 
-  const credJson = JSON.stringify({ credId, rawId, publicKey: authResp.attestationObject || null, counter: 0 });
-  const schema = asyncLocalStorage.getStore() || "public";
+  const effectivePrefix = req.user.prefix || (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase();
+  const credJson = JSON.stringify({
+    credId,
+    rawId,
+    publicKey: authResp.attestationObject || null,
+    counter: 0,
+    role: req.user.role,
+    name: req.user.name,
+    phone: req.user.phone || "",
+    is_head_of_security: req.user.is_head_of_security ? 1 : 0,
+    prefix: effectivePrefix
+  });
+  const schema = effectivePrefix === "public" ? "public" : "t_" + effectivePrefix.toLowerCase();
   asyncLocalStorage.run(schema, () => {
     db.run(
-      `INSERT INTO passkey_credentials (user_id, cred_id, cred_json) VALUES (?,?,?) ON CONFLICT (cred_id) DO UPDATE SET cred_json=excluded.cred_json`,
-      [req.user.id, credId, credJson],
+      `INSERT INTO passkey_credentials (user_id, cred_id, cred_json, user_role, user_phone) VALUES (?,?,?,?,?)
+       ON CONFLICT (cred_id) DO UPDATE SET cred_json=excluded.cred_json, user_role=excluded.user_role, user_phone=excluded.user_phone`,
+      [req.user.id || 0, credId, credJson, req.user.role || "", req.user.phone || ""],
       (err) => {
         if (err) return res.status(500).json({ error: err.message });
-        res.json({ success: true });
+        res.json({ success: true, prefix: effectivePrefix });
       }
     );
   });
@@ -856,14 +874,14 @@ app.post("/api/passkey/register", authenticateToken, async (req, res) => {
 
 // POST /api/passkey/auth-options – generates challenge for authentication (login)
 app.post("/api/passkey/auth-options", async (req, res) => {
-  const { prefix } = req.body;
+  const prefix = (req.body && req.body.prefix) || (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase();
   const challenge = crypto.randomBytes(32).toString("base64url");
-  const tempKey = `auth:${prefix}:${Date.now()}`;
+  const tempKey = `auth:${prefix}:${Date.now()}:${crypto.randomBytes(4).toString("hex")}`;
   passkeyChallengePending[tempKey] = { challenge, expires: Date.now() + 120_000, type: "auth", prefix };
-  res.json({ challenge, tempKey, rpId: req.hostname.split(":")[0] || "localhost" });
+  res.json({ challenge, tempKey, prefix, rpId: req.hostname.split(":")[0] || "localhost" });
 });
 
-// POST /api/passkey/authenticate – verify and issue JWT
+// POST /api/passkey/authenticate – verify and issue JWT (supports Staff, Tech, Teacher+Security, and Parents)
 app.post("/api/passkey/authenticate", async (req, res) => {
   const { tempKey, id: credId, response: authResp } = req.body;
   const pending = passkeyChallengePending[tempKey];
@@ -876,14 +894,39 @@ app.post("/api/passkey/authenticate", async (req, res) => {
 
   const schema = pending.prefix === "public" ? "public" : "t_" + pending.prefix.toLowerCase();
   asyncLocalStorage.run(schema, () => {
-    db.get(`SELECT user_id, cred_json FROM passkey_credentials WHERE cred_id = ?`, [credId], (err, row) => {
-      if (err || !row) return res.status(401).json({ error: "Passkey not recognised" });
-      db.get(`SELECT * FROM users WHERE id = ?`, [row.user_id], async (err2, u) => {
-        if (err2 || !u) return res.status(401).json({ error: "User not found" });
-        const permissions = {};
-        const token = jwt.sign({ id: u.id, role: u.role, name: `${u.first_name} ${u.last_name}`, permissions, prefix: pending.prefix }, JWT_SECRET, { expiresIn: "8h" });
+    db.get(`SELECT user_id, cred_json, user_role, user_phone FROM passkey_credentials WHERE cred_id = ?`, [credId], (err, row) => {
+      if (err || !row) return res.status(401).json({ error: "Passkey not recognised on this school portal" });
+      let meta = {};
+      try { meta = JSON.parse(row.cred_json || "{}"); } catch (e) {}
+      const effectiveRole = meta.role || row.user_role;
+
+      const issueFor = (userId, role, name, phone, isHeadSec) => {
+        const permissions = {
+          can_see_dashboard: ["DOS", "Admin", "CEO", "Tech", "System Technician"].includes(role) ? 1 : 0,
+          can_see_accounts: ["DOS", "Finance", "Accounts", "Admin", "CEO", "Tech", "System Technician"].includes(role) ? 1 : 0,
+          can_see_schedules: ["DOS", "Teacher", "Admin", "CEO", "Tech", "System Technician"].includes(role) ? 1 : 0,
+          can_see_security: (role === "Security" || isHeadSec === 1 || ["DOS", "Admin", "CEO", "Tech", "System Technician"].includes(role)) ? 1 : 0,
+          can_see_parent: role === "Parent" ? 1 : 0,
+        };
+        const token = jwt.sign(
+          { id: userId, role, name, phone: phone || "", is_head_of_security: isHeadSec ? 1 : 0, permissions, prefix: pending.prefix },
+          JWT_SECRET,
+          { expiresIn: "8h" }
+        );
         res.cookie("jomish_auth", token, { httpOnly: true, secure: false, sameSite: "lax", maxAge: 8 * 3600 * 1000 });
-        res.json({ token, role: u.role, name: `${u.first_name} ${u.last_name}`, permissions, user_id: u.id, prefix: pending.prefix });
+        return res.json({ token, role, name, phone: phone || "", is_head_of_security: isHeadSec ? 1 : 0, permissions, user_id: userId, prefix: pending.prefix });
+      };
+
+      if (effectiveRole === "Parent") {
+        return issueFor(row.user_id, "Parent", meta.name || "Parent / Guardian", meta.phone || row.user_phone || "", 0);
+      }
+      if (effectiveRole === "System Technician" || effectiveRole === "Tech" || row.user_id === 99999) {
+        return issueFor(row.user_id, effectiveRole || "DOS", meta.name || "Passkey User", "", meta.is_head_of_security || 0);
+      }
+
+      db.get(`SELECT id, first_name, last_name, role, COALESCE(is_head_of_security, 0) as is_head_of_security FROM users WHERE id = ?`, [row.user_id], (err2, u) => {
+        if (err2 || !u) return res.status(401).json({ error: "User not found" });
+        return issueFor(u.id, u.role, `${u.first_name} ${u.last_name}`, "", u.is_head_of_security ? 1 : 0);
       });
     });
   });
@@ -6245,7 +6288,7 @@ app.get("/api/students", authenticateToken, (req, res) => {
 
 // POST add student directly (secretary / DOS / Finance / Admin)
 app.post("/api/students", authenticateToken, (req, res) => {
-  const { first_name, last_name, email, phone, grade, class_id, gender, parent_name, parent_phone, barcode, fingerprint_id, uniform_expected } = req.body;
+  const { first_name, last_name, email, phone, grade, class_id, gender, parent_name, parent_phone, barcode, fingerprint_id, uniform_expected, photo_url } = req.body;
   if (!first_name || !last_name)
     return res.status(400).json({ error: "First name and last name are required." });
 
@@ -6263,9 +6306,9 @@ app.post("/api/students", authenticateToken, (req, res) => {
       const fpId = (fingerprint_id && String(fingerprint_id).trim()) || `FP-${studentId}`;
 
       db.run(
-        `INSERT INTO students (first_name, last_name, email, phone, grade, class_id, gender, student_id, barcode, qr_hash, fingerprint_id, uniform_expected, parent_name, parent_phone, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
-        [first_name, last_name, email || null, phone || null, resolvedGrade || null, resolvedClassId || null, gender || 'M', studentId, studentBarcode, qrHash, fpId, parseFloat(uniform_expected) || 0, parent_name || null, parent_phone || null],
+        `INSERT INTO students (first_name, last_name, email, phone, grade, class_id, gender, student_id, barcode, qr_hash, fingerprint_id, uniform_expected, parent_name, parent_phone, photo_url, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
+        [first_name, last_name, email || null, phone || null, resolvedGrade || null, resolvedClassId || null, gender || 'M', studentId, studentBarcode, qrHash, fpId, parseFloat(uniform_expected) || 0, parent_name || null, parent_phone || null, photo_url || null],
         function (err) {
           if (err) return res.status(500).json({ error: err.message });
           res.json({ success: true, id: this.lastID, student_id: studentId, barcode: studentBarcode, qr_hash: qrHash, fingerprint_id: fpId });

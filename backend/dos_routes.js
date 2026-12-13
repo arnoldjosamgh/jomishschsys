@@ -92,12 +92,13 @@ router.post('/teachers', auth, async (req, res) => {
     if (!allowed.includes(req.user.role)) {
         return res.status(403).json({ error: 'Forbidden' });
     }
-    const { first_name, last_name, email, phone, password, role } = req.body;
+    const { first_name, last_name, email, phone, password, role, is_head_of_security, photo_url } = req.body;
     if (!first_name || !last_name || !password)
         return res.status(400).json({ error: 'Missing required fields' });
 
     const allowedRolesToCreate = ['Teacher', 'Finance', 'Accounts', 'Security', 'DOS'];
     const targetRole = allowedRolesToCreate.includes(role) ? role : 'Teacher';
+    const isHeadSec = (is_head_of_security === true || is_head_of_security === 1 || is_head_of_security === '1' || targetRole === 'Security') ? 1 : 0;
 
     const salt = await bcrypt.genSalt(10);
     const hash = await bcrypt.hash(password, salt);
@@ -113,14 +114,25 @@ router.post('/teachers', auth, async (req, res) => {
         const username = prefix + String(nextNum).padStart(3, '0');
 
         db.run(
-            `INSERT INTO users (first_name, last_name, email, phone, password, role, username)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [first_name, last_name, email || null, phone || null, hash, targetRole, username],
+            `INSERT INTO users (first_name, last_name, email, phone, password, role, username, is_head_of_security, photo_url)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [first_name, last_name, email || null, phone || null, hash, targetRole, username, isHeadSec, photo_url || null],
             function(err) {
                 if (err) return res.status(500).json({ error: err.message });
-                res.json({ success: true, teacher_id: this.lastID, username, role: targetRole });
+                res.json({ success: true, teacher_id: this.lastID, username, role: targetRole, is_head_of_security: isHeadSec });
             }
         );
+    });
+});
+
+// 3b. Appoint / Revoke Teacher as Head of Security
+router.patch('/teachers/:id/security-role', auth, (req, res) => {
+    const allowed = ['DOS', 'Admin', 'Headteacher', 'Tech', 'System Technician', 'CEO'];
+    if (!allowed.includes(req.user.role)) return res.status(403).json({ error: 'Forbidden' });
+    const val = req.body.is_head_of_security ? 1 : 0;
+    db.run(`UPDATE users SET is_head_of_security = ? WHERE id = ?`, [val, req.params.id], function(err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ success: true, is_head_of_security: val });
     });
 });
 

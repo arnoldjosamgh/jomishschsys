@@ -1095,7 +1095,27 @@
         <span id="role-display" class="role-badge">ROLE</span>
       </div>
       <div class="top-module-nav" id="top-module-nav"></div>
-      <button class="btn-logout-chip" onclick="handleLogout()">Logout</button>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <button class="top-nav-pill" id="btn-enroll-passkey" style="background:rgba(16,185,129,0.22); border-color:rgba(52,211,153,0.55); color:#6ee7b7;" onclick="enrollBiometricPasskey()">Enable Face ID / Fingerprint</button>
+        <button class="btn-logout-chip" onclick="handleLogout()">Logout</button>
+      </div>
+    </div>
+
+    <!-- SCHOOL BANNER POSTER CAROUSEL (Amazon S3 / Uploaded Posters) -->
+    <div id="school-poster-banner" style="display:none; width:calc(100% - clamp(14px, 3vw, 48px)); max-width:1720px; margin:12px auto 0 auto; border-radius:16px; overflow:hidden; position:relative; border:1px solid #cbd5e1; background:#141820; color:#fff;">
+      <img id="poster-banner-img" src="" alt="School Banner Poster" style="width:100%; max-height:190px; object-fit:cover; display:block; opacity:0.88;">
+      <div style="position:absolute; inset:0; background:linear-gradient(90deg, rgba(14,17,23,0.86) 0%, rgba(14,17,23,0.35) 55%, rgba(14,17,23,0.75) 100%); display:flex; align-items:flex-end; justify-content:space-between; padding:14px 18px; gap:12px;">
+        <div>
+          <span style="font-size:10px; font-weight:800; color:#6ee7b7; text-transform:uppercase; letter-spacing:1px;">School Poster Notice</span>
+          <div id="poster-banner-title" style="font-size:clamp(15px, 2vw, 20px); font-weight:900;"></div>
+          <div id="poster-banner-sub" style="font-size:12px; color:#cbd5e1;"></div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button type="button" class="btn-dark btn-sm" onclick="cycleSchoolPoster(-1)">Prev</button>
+          <button type="button" class="btn-dark btn-sm" onclick="cycleSchoolPoster(1)">Next</button>
+          <button type="button" class="btn-danger btn-sm" onclick="document.getElementById('school-poster-banner').style.display='none'">Hide</button>
+        </div>
+      </div>
     </div>
 
     <!-- ==================== CLASS DASHBOARD & TABLE ==================== -->
@@ -1153,13 +1173,23 @@
     <!-- ==================== PAGE 4: STUDENT DETAILS / ADD / EDIT ==================== -->
     <div id="page-student-form" class="page-view">
       <div class="p4-top-nav">
-        <button class="back-arrow-btn" onclick="backFromStudentForm()">⬅</button>
-        <button class="pill-btn" onclick="navigateModule('page-attendance')">ATTENDANCE</button>
-        <button class="pill-student-large">STUDENT</button>
+        <button class="back-arrow-btn" onclick="backFromStudentForm()" title="Back">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </button>
+        <button class="pill-btn pill-teal" onclick="navigateModule('page-attendance')">ATTENDANCE</button>
+        <button class="pill-student-large">STUDENT PROFILE</button>
       </div>
 
       <div class="student-form">
         <input type="hidden" id="form-db-id">
+        <div class="form-row">
+          <label>PROFILE PHOTO (S3)</label>
+          <div style="display:flex; align-items:center; gap:12px; width:100%; flex:1; flex-wrap:wrap;">
+            <img id="form-photo-preview" src="" alt="" style="display:none; width:54px; height:54px; border-radius:12px; object-fit:cover; border:2px solid #cbd5e1;">
+            <input type="file" id="form-photo-file" class="field-input" style="padding:7px; flex:1;" accept="image/*" onchange="uploadStudentPhoto(this)">
+            <input type="hidden" id="form-photo-url">
+          </div>
+        </div>
         <div class="form-row">
           <label>FIRST NAME</label>
           <input type="text" id="form-first-name" class="field-input" placeholder="First Name">
@@ -1324,7 +1354,7 @@
         <div class="nav-btn-grid">
           <button class="pill-btn pill-cobalt active-tab" onclick="switchDosTab('overview', this)">SYSTEM OVERVIEW &amp;
             GRAPH</button>
-          <button class="pill-btn pill-teal" onclick="switchDosTab('onboarding', this)">SCHOOL ONBOARDING</button>
+          <button class="pill-btn pill-teal" id="btn-dos-onboarding-tab" style="display:none;" onclick="switchDosTab('onboarding', this)">SCHOOL ONBOARDING (TECH ONLY)</button>
           <button class="pill-btn pill-amber" onclick="switchDosTab('teachers', this)">TEACHERS &amp; TIMETABLE</button>
           <button class="pill-btn pill-emerald" onclick="switchDosTab('performance', this)">PERFORMANCE &amp; REPORTS</button>
           <button class="pill-btn pill-rose" onclick="switchDosTab('notices', this)">NEWS &amp; REMINDERS</button>
@@ -1561,6 +1591,9 @@
                   <option value="Security">Role: Security</option>
                   <option value="DOS">Role: DOS</option>
                 </select>
+                <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:800; color:#b45309; background:#fef3c7; border:1px solid #fcd34d; padding:8px 12px; border-radius:10px; cursor:pointer;">
+                  <input type="checkbox" id="dos-t-head-security"> Appoint as Head of Security (Issues Visitation Cards &amp; Gate Access)
+                </label>
                 <input type="password" id="dos-t-pass" class="field-input" placeholder="Initial Password">
                 <button class="btn-primary" onclick="dosAddTeacher()">Create Staff / Teacher Account</button>
               </div>
@@ -1599,7 +1632,7 @@
           </div>
 
           <div class="panel-card" style="margin-top:18px;">
-            <h3 style="margin-bottom:12px; font-weight:900;">System Teachers &amp; Staff</h3>
+            <h3 style="margin-bottom:12px; font-weight:900;">System Teachers &amp; Staff (Security Role Toggle)</h3>
             <div class="table-container">
               <table class="student-table">
                 <thead>
@@ -1609,11 +1642,28 @@
                     <th>PHONE</th>
                     <th>EMAIL</th>
                     <th>ASSIGNMENTS</th>
+                    <th>HEAD OF SECURITY</th>
                   </tr>
                 </thead>
                 <tbody id="dos-teachers-tbody"></tbody>
               </table>
             </div>
+          </div>
+
+          <!-- TERM TRIPS & EXCURSIONS MANAGER -->
+          <div class="panel-card" style="margin-top:18px;">
+            <h3 style="margin-bottom:8px; font-weight:900;">Term Trips &amp; Excursions (Visible to Parents)</h3>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+              <input type="text" id="trip-title" class="field-input" style="flex:1; min-width:170px;" placeholder="Trip Title (e.g. Science Museum Tour)">
+              <input type="text" id="trip-dest" class="field-input" style="flex:1; min-width:150px;" placeholder="Destination">
+              <input type="date" id="trip-date" class="field-input" style="max-width:150px;">
+              <input type="number" id="trip-fee" class="field-input" style="max-width:130px;" placeholder="Trip Fee">
+              <select id="trip-class" class="field-input" style="max-width:160px;">
+                <option value="ALL">All Classes</option>
+              </select>
+              <button class="btn-emerald" onclick="dosAddTermTrip()">+ Add Term Trip</button>
+            </div>
+            <div id="dos-trips-list" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
           </div>
 
           <div class="panel-card" style="margin-top:18px;">
@@ -1790,6 +1840,38 @@
               </table>
             </div>
           </div>
+
+          <!-- AMAZON S3 STORAGE & BANNER POSTERS MANAGER (TECH ONLY) -->
+          <div class="two-col-grid" style="margin-top:18px;">
+            <div class="panel-card">
+              <h3 style="margin-bottom:6px; font-weight:900;">Amazon S3 Cloud Storage Configuration</h3>
+              <p style="font-size:12px; color:#64748b; margin-bottom:12px;">Connect Amazon S3 to store Ebooks, Student/Teacher Profile Pics, School Badges, and Banner Posters.</p>
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <input type="text" id="ob-s3-bucket" class="field-input" placeholder="S3 Bucket Name (e.g. jomish-school-media)">
+                <div style="display:flex; gap:10px;">
+                  <input type="text" id="ob-s3-region" class="field-input" placeholder="AWS Region (e.g. us-east-1)">
+                  <input type="text" id="ob-s3-public-url" class="field-input" placeholder="Optional CDN/Public URL">
+                </div>
+                <input type="text" id="ob-s3-access" class="field-input" placeholder="AWS Access Key ID">
+                <input type="password" id="ob-s3-secret" class="field-input" placeholder="AWS Secret Access Key (leave blank to keep existing)">
+                <input type="text" id="ob-s3-endpoint" class="field-input" placeholder="Optional Custom S3 Endpoint (e.g. R2/MinIO)">
+                <button class="btn-emerald" onclick="saveOnboardingS3Config()">Save Amazon S3 Credentials</button>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <h3 style="margin-bottom:6px; font-weight:900;">Banner Posters (Upload to S3 &amp; Display App-Wide)</h3>
+              <p style="font-size:12px; color:#64748b; margin-bottom:12px;">Posters appear as the interactive banner carousel across Login and Dashboard pages.</p>
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <input type="text" id="ob-poster-title" class="field-input" placeholder="Poster Title (e.g. Admissions Open 2026)">
+                <input type="text" id="ob-poster-sub" class="field-input" placeholder="Subtitle / Dates (e.g. Apply before Feb 15)">
+                <input type="file" id="ob-poster-file" class="field-input" style="padding:7px;" accept="image/*">
+                <input type="url" id="ob-poster-url" class="field-input" placeholder="Or paste Poster Image URL">
+                <button class="btn-primary" onclick="publishSchoolPoster()">Upload &amp; Publish Banner Poster</button>
+              </div>
+              <div id="ob-posters-list" style="display:flex; flex-direction:column; gap:8px; margin-top:12px;"></div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1922,12 +2004,15 @@
         <div class="two-col-grid">
           <div class="panel-card">
             <h3 style="margin-bottom:12px; font-weight:900;">QR &amp; Fingerprint Gate Scanner</h3>
-            <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+            <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; align-items:center;">
               <button class="pill-btn pill-cobalt active-tab" id="scan-mode-qr" onclick="setAttendanceMethod('QR')">QR
                 SCANNER</button>
               <button class="pill-btn pill-teal" id="scan-mode-fp" onclick="setAttendanceMethod('FINGERPRINT')">FINGERPRINT
-                SCANNER</button>
+                HARDWARE</button>
               <button class="btn-amber btn-sm" style="border-radius:10px; padding:7px 14px;" onclick="toggleGateQrCamera()">Camera QR</button>
+              <label style="display:flex; align-items:center; gap:5px; font-size:11px; font-weight:800; color:#0f766e; background:#ccfbf1; padding:6px 10px; border-radius:8px; cursor:pointer;">
+                <input type="checkbox" id="att-hw-wedge" checked onchange="toggleHardwareWedge('att')"> Hardware USB Wedge Auto-Scan
+              </label>
             </div>
 
             <div id="att-qr-reader" style="display:none; max-width:340px; margin:10px auto;"></div>
@@ -1986,16 +2071,16 @@
       </div>
     </div>
 
-    <!-- ==================== PARENT PORTAL (PHONE + OTP VISITOR CARD GENERATOR) ==================== -->
+    <!-- ==================== PARENT PORTAL (UP TO 20 KIDS · FEES BALANCE · TERM TRIPS · DOWNLOAD VISITOR CARDS) ==================== -->
     <div id="page-parent" class="page-view">
       <div class="p3-top-container">
         <div class="nav-btn-row-1">
-          <span style="color:#38bdf8; font-weight:900; font-size:18px;">PARENT PORTAL &amp; OTP VISITOR CARD
-            GENERATOR</span>
+          <span style="color:#f8fafc; font-weight:900; font-size:18px;">PARENT PORTAL — CHILDREN (UP TO 20), FEES BALANCE, TERM TRIPS &amp; VISITOR CARDS</span>
         </div>
       </div>
 
       <div class="section-shell">
+        <div id="parent-children-switcher" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
         <div id="parent-children-grid" class="two-col-grid"></div>
 
         <div class="two-col-grid">
@@ -2039,6 +2124,7 @@
                   <th>VISIT DATE</th>
                   <th>STATUS</th>
                   <th>BARCODE</th>
+                  <th>DOWNLOAD</th>
                 </tr>
               </thead>
               <tbody id="parent-visitors-tbody"></tbody>
@@ -2065,25 +2151,46 @@
       <div class="section-shell">
         <div class="two-col-grid">
           <div class="panel-card">
-            <h3 style="margin-bottom:10px; font-weight:900;">Scan Student / Staff / Visitor Card Barcode</h3>
-            <p style="font-size:12px; color:#64748b; margin-bottom:12px;">Enforces strict single-entry state, cooldown
-              lock, and visitor card pass-back prevention.</p>
-            <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <h3 style="margin-bottom:10px; font-weight:900;">Scan Student / Staff / Visitor Card Barcode (Hardware / Camera)</h3>
+            <p style="font-size:12px; color:#64748b; margin-bottom:12px;">Supports USB/HID Barcode &amp; QR Scanners, Fingerprint ID, or Camera Scan with buddy-punch protection.</p>
+            <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; align-items:center;">
               <select id="sec-gate-action" class="field-input" style="max-width:170px;">
                 <option value="AUTO">Auto Toggle IN/OUT</option>
                 <option value="IN">Force Gate IN</option>
                 <option value="OUT">Force Gate OUT</option>
               </select>
-              <button class="btn-dark" onclick="toggleSecurityCamera()">Camera Barcode</button>
+              <button class="btn-amber" onclick="toggleSecurityCamera()">Camera Barcode</button>
+              <label style="display:flex; align-items:center; gap:5px; font-size:11px; font-weight:800; color:#b45309; background:#fef3c7; padding:7px 10px; border-radius:8px; cursor:pointer;">
+                <input type="checkbox" id="sec-hw-wedge" checked onchange="toggleHardwareWedge('sec')"> USB Hardware Scanner
+              </label>
             </div>
             <div id="sec-qr-reader" style="display:none; max-width:340px; margin:10px auto;"></div>
             <div style="display:flex; gap:10px;">
               <input type="text" id="sec-barcode-input" class="field-input"
-                placeholder="Scan or type Barcode (e.g. VIS... or STU...)"
+                placeholder="Scan or type Barcode / QR / Fingerprint..."
                 onkeydown="if(event.key==='Enter') submitSecurityBarcodeScan()">
               <button class="btn-primary" onclick="submitSecurityBarcodeScan()">VERIFY BARCODE</button>
             </div>
             <div id="sec-scan-result" style="margin-top:14px;"></div>
+
+            <!-- HEAD OF SECURITY: ISSUE STUDENT VISITATION CARD FOR PARENT DOWNLOAD -->
+            <div style="margin-top:20px; padding-top:16px; border-top:2px solid #e2e8f0;">
+              <h3 style="margin-bottom:6px; font-weight:900; color:#0f172a;">Head of Security — Issue Student Visitation Card</h3>
+              <p style="font-size:12px; color:#64748b; margin-bottom:10px;">Cards issued here appear immediately in the parent's portal with the student's name for download.</p>
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <select id="sec-vis-student-id" class="field-input"></select>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <input type="text" id="sec-vis-name" class="field-input" style="flex:1; min-width:150px;" placeholder="Visitor Full Name">
+                  <input type="tel" id="sec-vis-phone" class="field-input" style="flex:1; min-width:140px;" placeholder="Visitor Phone">
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <input type="text" id="sec-vis-purpose" class="field-input" style="flex:2; min-width:160px;" placeholder="Purpose (e.g. Visitation Day / Guardian Pickup)">
+                  <input type="date" id="sec-vis-date" class="field-input" style="flex:1; min-width:130px;">
+                </div>
+                <button class="btn-emerald" onclick="securityIssueVisitorCard()">Generate &amp; Publish Card to Parent</button>
+              </div>
+              <div id="sec-issued-card-preview" style="margin-top:10px;"></div>
+            </div>
           </div>
 
           <div class="panel-card">
@@ -2215,7 +2322,7 @@
     </div>
   </div>
 
-  <script src="/app_architecture.js?v=7"></script>
+  <script src="/app_architecture.js?v=8"></script>
 </body>
 
 </html>

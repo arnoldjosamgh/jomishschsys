@@ -1,11 +1,33 @@
 module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT_SECRET) {
     const jwt = require("jsonwebtoken");
+    const { uploadMedia } = require("./s3_storage.js");
 
     // Auth middleware wrapper (uses server's authenticateToken)
     const auth = (req, res, next) => {
         if (!authenticateToken) return res.status(500).json({ error: "Auth not configured" });
         authenticateToken(req, res, next);
     };
+
+    const isTechRole = (user) => user && ["Tech", "System Technician"].includes(user.role);
+    const hasSecurityAccess = (user) => user && (
+        ["Security", "DOS", "Admin", "Headteacher", "Tech", "System Technician", "CEO"].includes(user.role) ||
+        user.is_head_of_security === 1 ||
+        (user.permissions && user.permissions.can_see_security === 1)
+    );
+
+    function getAppSetting(key, cb) {
+        db.get(`SELECT setting_value FROM app_settings WHERE setting_key = ?`, [key], (err, row) => {
+            cb(row ? row.setting_value : null);
+        });
+    }
+
+    function getS3Config(cb) {
+        getAppSetting("s3_config", (raw) => {
+            let parsed = {};
+            try { if (raw) parsed = JSON.parse(raw); } catch (e) {}
+            cb(parsed);
+        });
+    }
 
     function normalizePhoneDigits(phone) {
         if (!phone) return "";
@@ -129,7 +151,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     });
 
     app.put("/api/school/students/:id", auth, (req, res) => {
-        const { first_name, last_name, grade, class_id, gender, parent_name, parent_phone, phone, email, barcode, fingerprint_id, uniform_expected, status } = req.body;
+        const { first_name, last_name, grade, class_id, gender, parent_name, parent_phone, phone, email, barcode, fingerprint_id, uniform_expected, status, photo_url } = req.body;
         db.get(`SELECT * FROM students WHERE id = ?`, [req.params.id], (err, existing) => {
             if (err) return res.status(500).json({ error: err.message });
             if (!existing) return res.status(404).json({ error: "Student not found" });
@@ -147,10 +169,11 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             const nextFp = fingerprint_id !== undefined ? fingerprint_id : existing.fingerprint_id;
             const nextUniformExp = uniform_expected !== undefined ? parseFloat(uniform_expected) || 0 : (existing.uniform_expected || 0);
             const nextStatus = status !== undefined ? status : existing.status;
+            const nextPhotoUrl = photo_url !== undefined ? photo_url : (existing.photo_url || null);
 
             db.run(
-                `UPDATE students SET first_name=?, last_name=?, grade=?, class_id=?, gender=?, parent_name=?, parent_phone=?, phone=?, email=?, barcode=?, fingerprint_id=?, uniform_expected=?, status=? WHERE id=?`,
-                [nextFirst, nextLast, nextGrade, nextClassId, nextGender, nextParentName, nextParentPhone, nextPhone, nextEmail, nextBarcode, nextFp, nextUniformExp, nextStatus, req.params.id],
+                `UPDATE students SET first_name=?, last_name=?, grade=?, class_id=?, gender=?, parent_name=?, parent_phone=?, phone=?, email=?, barcode=?, fingerprint_id=?, uniform_expected=?, status=?, photo_url=? WHERE id=?`,
+                [nextFirst, nextLast, nextGrade, nextClassId, nextGender, nextParentName, nextParentPhone, nextPhone, nextEmail, nextBarcode, nextFp, nextUniformExp, nextStatus, nextPhotoUrl, req.params.id],
                 function(err2) {
                     if (err2) return res.status(500).json({ error: err2.message });
                     res.json({ success: true });
@@ -391,18 +414,26 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
 
     app.get("/api/school/profile", (req, res) => {
         getSchoolProfile((profile) => {
-            res.json({
-                ...profile,
-                all_levels: Object.keys(EDUCATION_LEVELS_MAP),
-                levels_map: EDUCATION_LEVELS_MAP,
-                tenant_prefix: req.tenantPrefix || (req.user && req.user.prefix) || req.query.tenant || process.env.SCHOOL_PREFIX || "TSCH"
+            getS3Config((s3Cfg) => {
+                db.all(`SELECT id, title, subtitle, image_url, image_data, target_url FROM school_posters WHERE COALESCE(is_active, 1) = 1 ORDER BY id DESC LIMIT 12`, [], (errP, posters) => {
+                    res.json({
+                        ...profile,
+                        posters: posters || [],
+                        s3_configured: Boolean((s3Cfg.bucket || process.env.AWS_S3_BUCKET) && (s3Cfg.access_key || process.env.AWS_ACCESS_KEY_ID)),
+                        all_levels: Object.keys(EDUCATION_LEVELS_MAP),
+                        levels_map: EDUCATION_LEVELS_MAP,
+                        tenant_prefix: req.tenantPrefix || (req.user && req.user.prefix) || req.query.tenant || process.env.SCHOOL_PREFIX || "TSCH"
+                    });
+                });
             });
         });
     });
 
+    // School Onboarding Profile — STRICTLY visible/editable by Tech only
     app.post("/api/school/profile", auth, async (req, res) => {
-        const allowed = ["DOS", "Admin", "Headteacher", "CEO", "System Technician", "Tech"];
-        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+        if (!isTechRole(req.user)) {
+            return res.status(403).json({ error: "Access denied: School Onboarding is restricted to System Tech only." });
+        }
 
         const { school_name, school_badge, levels } = req.body;
         try {
@@ -435,6 +466,104 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         } catch (err) {
             res.status(500).json({ error: err.message });
         }
+    });
+
+    // Tech-only Amazon S3 Storage Configuration
+    app.get("/api/school/s3-config", auth, (req, res) => {
+        if (!isTechRole(req.user)) return res.status(403).json({ error: "Only Tech can view storage configuration." });
+        getS3Config((cfg) => {
+            res.json({
+                bucket: cfg.bucket || "",
+                region: cfg.region || "us-east-1",
+                access_key: cfg.access_key || "",
+                secret_key_set: Boolean(cfg.secret_key),
+                endpoint: cfg.endpoint || "",
+                public_url: cfg.public_url || ""
+            });
+        });
+    });
+
+    app.post("/api/school/s3-config", auth, (req, res) => {
+        if (!isTechRole(req.user)) return res.status(403).json({ error: "Only Tech can update Amazon S3 storage settings." });
+        const { bucket, region, access_key, secret_key, endpoint, public_url } = req.body;
+        getS3Config((prev) => {
+            const nextCfg = {
+                bucket: (bucket || "").trim(),
+                region: (region || "us-east-1").trim(),
+                access_key: (access_key || "").trim(),
+                secret_key: (secret_key && secret_key.trim()) ? secret_key.trim() : (prev.secret_key || ""),
+                endpoint: (endpoint || "").trim(),
+                public_url: (public_url || "").trim()
+            };
+            db.run(
+                `INSERT INTO app_settings (setting_key, setting_value) VALUES ('s3_config', ?)
+                 ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
+                [JSON.stringify(nextCfg)],
+                (err) => {
+                    if (err) return res.status(500).json({ error: err.message });
+                    res.json({ success: true, s3_configured: Boolean(nextCfg.bucket && nextCfg.access_key && nextCfg.secret_key) });
+                }
+            );
+        });
+    });
+
+    // Amazon S3 / Local Media Upload (Ebooks, Profile Pics, Badges, Banner Posters)
+    app.post("/api/school/media/upload", auth, async (req, res) => {
+        const { data_url, folder, file_name, mime_type } = req.body;
+        if (!data_url) return res.status(400).json({ error: "No file data provided." });
+        try {
+            const s3Cfg = await new Promise(resolve => getS3Config(resolve));
+            const out = await uploadMedia({
+                dataUrl: data_url,
+                folder: folder || "general",
+                fileName: file_name || "upload.bin",
+                mimeType: mime_type,
+                s3Config: s3Cfg
+            });
+            res.json({ success: true, ...out });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    // School Banner Posters
+    app.get("/api/school/posters", (req, res) => {
+        db.all(`SELECT * FROM school_posters WHERE COALESCE(is_active, 1) = 1 ORDER BY id DESC LIMIT 15`, [], (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json(rows || []);
+        });
+    });
+
+    app.post("/api/school/posters", auth, async (req, res) => {
+        const allowed = ["Tech", "System Technician", "DOS", "Admin", "Headteacher", "CEO"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+        const { title, subtitle, image_data, image_url, target_url } = req.body;
+        if (!title) return res.status(400).json({ error: "Poster title is required." });
+        let storedUrl = image_url || "";
+        if (!storedUrl && image_data) {
+            try {
+                const s3Cfg = await new Promise(resolve => getS3Config(resolve));
+                const up = await uploadMedia({ dataUrl: image_data, folder: "posters", fileName: `${title}.png`, s3Config: s3Cfg });
+                storedUrl = up.url;
+            } catch (e) {}
+        }
+        db.run(
+            `INSERT INTO school_posters (title, subtitle, image_url, image_data, target_url, is_active) VALUES (?, ?, ?, ?, ?, 1)`,
+            [title.trim(), subtitle || "", storedUrl || null, storedUrl ? null : (image_data || null), target_url || ""],
+            function(err) {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json({ success: true, id: this.lastID, image_url: storedUrl });
+            }
+        );
+    });
+
+    app.delete("/api/school/posters/:id", auth, (req, res) => {
+        const allowed = ["Tech", "System Technician", "DOS", "Admin", "Headteacher", "CEO"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+        db.run(`DELETE FROM school_posters WHERE id = ?`, [req.params.id], function(err) {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json({ success: true });
+        });
     });
 
     app.post("/api/school/levels", auth, async (req, res) => {
@@ -1215,9 +1344,91 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     });
 
-    // SchoolPay API Sync / Update
+    // SchoolPay Integration Configuration
+    app.get("/api/school/finance/schoolpay-config", auth, (req, res) => {
+        getAppSetting("schoolpay_config", (raw) => {
+            let cfg = {};
+            try { if (raw) cfg = JSON.parse(raw); } catch (e) {}
+            res.json({
+                school_code: cfg.school_code || "",
+                api_url: cfg.api_url || "",
+                api_key_set: Boolean(cfg.api_key),
+                webhook_secret: cfg.webhook_secret || "",
+                last_sync_at: cfg.last_sync_at || null
+            });
+        });
+    });
+
+    app.post("/api/school/finance/schoolpay-config", auth, (req, res) => {
+        const allowed = ["Finance", "Accounts", "Bursar", "DOS", "Admin", "Headteacher", "CEO", "Tech", "System Technician"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+        getAppSetting("schoolpay_config", (raw) => {
+            let prev = {};
+            try { if (raw) prev = JSON.parse(raw); } catch (e) {}
+            const nextCfg = {
+                school_code: (req.body.school_code ?? prev.school_code ?? "").trim(),
+                api_url: (req.body.api_url ?? prev.api_url ?? "").trim(),
+                api_key: (req.body.api_key && req.body.api_key.trim()) ? req.body.api_key.trim() : (prev.api_key || ""),
+                webhook_secret: (req.body.webhook_secret ?? prev.webhook_secret ?? "").trim(),
+                last_sync_at: prev.last_sync_at || null
+            };
+            db.run(
+                `INSERT INTO app_settings (setting_key, setting_value) VALUES ('schoolpay_config', ?)
+                 ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
+                [JSON.stringify(nextCfg)],
+                (err) => {
+                    if (err) return res.status(500).json({ error: err.message });
+                    res.json({ success: true });
+                }
+            );
+        });
+    });
+
+    // SchoolPay Webhook Receiver (automatic real-time fee posting from SchoolPay)
+    app.post("/api/school/finance/schoolpay-webhook", async (req, res) => {
+        const cfgRaw = await new Promise(resolve => getAppSetting("schoolpay_config", resolve));
+        let cfg = {};
+        try { if (cfgRaw) cfg = JSON.parse(cfgRaw); } catch (e) {}
+        if (cfg.webhook_secret) {
+            const incomingSecret = req.headers["x-schoolpay-secret"] || req.body.secret || "";
+            if (incomingSecret !== cfg.webhook_secret) {
+                return res.status(401).json({ error: "Invalid SchoolPay webhook secret" });
+            }
+        }
+        const stCode = String(req.body.studentPaymentCode || req.body.student_id || req.body.reg_no || "").trim();
+        const amt = parseFloat(req.body.amount || req.body.amountPaid || 0);
+        const refCode = req.body.schoolpayReceiptNumber || req.body.reference_code || req.body.receiptNumber || `SPW-${Date.now()}`;
+        if (!stCode || amt <= 0) return res.status(400).json({ error: "Invalid SchoolPay payload" });
+
+        const st = await new Promise(r => db.get(`SELECT id FROM students WHERE student_id = ? OR CAST(id AS TEXT) = ?`, [stCode, stCode], (e, row) => r(row)));
+        if (!st) return res.status(404).json({ error: `Student ${stCode} not found` });
+
+        const dup = await new Promise(r => db.get(`SELECT id FROM fees WHERE reference_code = ?`, [refCode], (e, row) => r(row)));
+        if (dup) return res.json({ success: true, duplicate: true, message: "Already posted" });
+
+        db.run(
+            `INSERT INTO fees (student_id, amount, fee_type, status, paid_at, recorded_by, term, year, source, reference_code)
+             VALUES (?, ?, ?, 'PAID', ?, 0, ?, ?, 'SchoolPay Webhook', ?)`,
+            [st.id, amt, req.body.fee_type || "Tuition", req.body.paymentDateAndTime || new Date().toISOString(), req.body.term || "Term 1", req.body.year || new Date().getFullYear().toString(), refCode],
+            function(err) {
+                if (err) return res.status(500).json({ error: err.message });
+                if (io) io.emit("db_updated", { module: "finance" });
+                res.json({ success: true, fee_id: this.lastID, reference_code: refCode });
+            }
+        );
+    });
+
+    // SchoolPay API Sync / Update (uses saved credentials automatically when omitted)
     app.post("/api/school/finance/schoolpay-sync", auth, async (req, res) => {
-        const { mode, api_url, school_code, api_key, payments, term, year } = req.body;
+        const savedRaw = await new Promise(resolve => getAppSetting("schoolpay_config", resolve));
+        let savedCfg = {};
+        try { if (savedRaw) savedCfg = JSON.parse(savedRaw); } catch (e) {}
+
+        const mode = req.body.mode || "api";
+        const api_url = req.body.api_url || savedCfg.api_url;
+        const school_code = req.body.school_code || savedCfg.school_code;
+        const api_key = req.body.api_key || savedCfg.api_key;
+        const { payments, term, year } = req.body;
         const targetTerm = term || "Term 1";
         const targetYear = year || new Date().getFullYear().toString();
 
@@ -1433,90 +1644,226 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
 
     app.get("/api/parent/dashboard", auth, (req, res) => {
         const normPhone = req.user.phone || normalizePhoneDigits(req.query.phone || "");
-        db.all(
-            `SELECT s.*, c.name as class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE s.status != 'REJECTED'`,
-            [],
-            (err, students) => {
-                if (err) return res.status(500).json({ error: err.message });
-                const children = req.user.role === "Parent"
-                    ? (students || []).filter(s => normalizePhoneDigits(s.parent_phone) === normPhone)
-                    : (students || []).slice(0, 5);
+        const maxKids = 20;
+        getSchoolProfile((school) => {
+            db.all(
+                `SELECT s.*, c.name as class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE s.status != 'REJECTED' ORDER BY s.first_name, s.last_name`,
+                [],
+                (err, students) => {
+                    if (err) return res.status(500).json({ error: err.message });
+                    // Support 1 parent having up to 20 kids in one school
+                    const matched = req.user.role === "Parent"
+                        ? (students || []).filter(s => normalizePhoneDigits(s.parent_phone) === normPhone)
+                        : (students || []);
+                    const children = matched.slice(0, maxKids);
+                    const childIds = children.map(c => c.id);
 
-                db.all(`SELECT * FROM fees WHERE status = 'PAID' ORDER BY paid_at DESC`, [], (e2, fees) => {
-                    db.all(`SELECT m.*, sub.name as subject_name FROM marks m LEFT JOIN subjects sub ON m.subject_id = sub.id ORDER BY m.created_at DESC`, [], (e3, marks) => {
-                        db.all(`SELECT * FROM student_gate_attendance ORDER BY id DESC`, [], (e4, gateLogs) => {
-                            db.all(`SELECT * FROM visitor_cards WHERE parent_phone = ? ORDER BY id DESC`, [normPhone], (e5, cards) => {
-                                db.all(
-                                    `SELECT ca.*, sub.name as subject_name, c.name as class_name,
-                                            u.first_name as teacher_first, u.last_name as teacher_last
-                                     FROM class_attendance ca
-                                     LEFT JOIN subjects sub ON ca.subject_id = sub.id
-                                     LEFT JOIN classes c ON ca.class_id = c.id
-                                     LEFT JOIN users u ON ca.teacher_id = u.id
-                                     ORDER BY ca.date DESC, ca.id DESC`,
-                                    [],
-                                    (e6, classAttRows) => {
+                    db.get(`SELECT * FROM term_fees ORDER BY year DESC, id DESC LIMIT 1`, [], (eTf, termFeeRow) => {
+                        const baseTuition = parseFloat(termFeeRow?.amount || 0);
+                        const defaultUniform = parseFloat(termFeeRow?.uniform_amount || 0);
+                        const activeTermName = termFeeRow?.term || "Term 1";
+                        const activeYearStr = termFeeRow?.year || new Date().getFullYear().toString();
+
+                        db.all(`SELECT * FROM school_trips ORDER BY trip_date ASC, id DESC`, [], (eTr, tripRows) => {
+                            db.all(`SELECT * FROM fees WHERE status = 'PAID' ORDER BY paid_at DESC`, [], (e2, fees) => {
+                                db.all(`SELECT m.*, sub.name as subject_name FROM marks m LEFT JOIN subjects sub ON m.subject_id = sub.id ORDER BY m.created_at DESC`, [], (e3, marks) => {
+                                    db.all(`SELECT * FROM student_gate_attendance ORDER BY id DESC`, [], (e4, gateLogs) => {
                                         db.all(
-                                            `SELECT n.*, u.first_name as teacher_first, u.last_name as teacher_last
-                                             FROM student_notes n
-                                             LEFT JOIN users u ON n.teacher_id = u.id
-                                             ORDER BY n.created_at DESC, n.id DESC`,
+                                            `SELECT v.*, s.first_name as student_first, s.last_name as student_last, s.grade as student_grade, s.student_id as student_code
+                                             FROM visitor_cards v
+                                             LEFT JOIN students s ON v.student_id = s.id
+                                             ORDER BY v.id DESC`,
                                             [],
-                                            (e7, noteRows) => {
-                                                const enrichedChildren = children.map(c => {
-                                                    const cFees = (fees || []).filter(f => f.student_id === c.id);
-                                                    const cMarks = (marks || []).filter(m => m.student_id === c.id);
-                                                    const cGateAtt = (gateLogs || []).filter(g => g.student_id === c.id);
-                                                    const cClassAtt = (classAttRows || []).filter(a => a.student_id === c.id).map(a => ({
-                                                        ...a,
-                                                        teacher_name: `${a.teacher_first || ""} ${a.teacher_last || ""}`.trim() || "Teacher"
-                                                    }));
-                                                    const cNotes = (noteRows || []).filter(n => n.student_id === c.id).map(n => ({
-                                                        ...n,
-                                                        teacher_name: `${n.teacher_first || ""} ${n.teacher_last || ""}`.trim() || "Class Teacher"
-                                                    }));
+                                            (e5, allCards) => {
+                                                const cards = (allCards || []).filter(v =>
+                                                    (normPhone && normalizePhoneDigits(v.parent_phone) === normPhone) ||
+                                                    childIds.includes(v.student_id)
+                                                ).map(v => ({
+                                                    ...v,
+                                                    student_name: `${v.student_first || ""} ${v.student_last || ""}`.trim() || "Student"
+                                                }));
 
-                                                    const presentCnt = cClassAtt.filter(a => a.status === "PRESENT").length;
-                                                    const absentCnt = cClassAtt.filter(a => a.status === "ABSENT").length;
-                                                    const lateCnt = cClassAtt.filter(a => a.status === "LATE").length;
-                                                    const totalAtt = cClassAtt.length;
-                                                    const attRate = totalAtt > 0 ? Math.round(((presentCnt + lateCnt) / totalAtt) * 100) : 0;
+                                                db.all(
+                                                    `SELECT ca.*, sub.name as subject_name, c.name as class_name,
+                                                            u.first_name as teacher_first, u.last_name as teacher_last
+                                                     FROM class_attendance ca
+                                                     LEFT JOIN subjects sub ON ca.subject_id = sub.id
+                                                     LEFT JOIN classes c ON ca.class_id = c.id
+                                                     LEFT JOIN users u ON ca.teacher_id = u.id
+                                                     ORDER BY ca.date DESC, ca.id DESC`,
+                                                    [],
+                                                    (e6, classAttRows) => {
+                                                        db.all(
+                                                            `SELECT n.*, u.first_name as teacher_first, u.last_name as teacher_last
+                                                             FROM student_notes n
+                                                             LEFT JOIN users u ON n.teacher_id = u.id
+                                                             ORDER BY n.created_at DESC, n.id DESC`,
+                                                            [],
+                                                            (e7, noteRows) => {
+                                                                const enrichedChildren = children.map(c => {
+                                                                    const cFees = (fees || []).filter(f => f.student_id === c.id);
+                                                                    const cMarks = (marks || []).filter(m => m.student_id === c.id);
+                                                                    const cGateAtt = (gateLogs || []).filter(g => g.student_id === c.id);
+                                                                    const cClassName = c.class_name || c.grade || "-";
+                                                                    const cTrips = (tripRows || []).filter(t =>
+                                                                        !t.class_id ||
+                                                                        t.class_id === c.class_id ||
+                                                                        (t.class_name || "ALL").toUpperCase() === "ALL" ||
+                                                                        (t.class_name || "").toLowerCase() === cClassName.toLowerCase()
+                                                                    );
+                                                                    const tripsTotal = cTrips.reduce((sum, t) => sum + (parseFloat(t.fee_amount) || 0), 0);
+                                                                    const uniformExp = parseFloat(c.uniform_expected) || defaultUniform;
+                                                                    const totalExpected = baseTuition + uniformExp + tripsTotal;
+                                                                    const totalPaid = cFees.reduce((a, b) => a + (parseFloat(b.amount) || 0), 0);
+                                                                    const balanceDue = Math.max(0, totalExpected - totalPaid);
+                                                                    const paidPct = totalExpected > 0 ? Math.min(100, Math.round((totalPaid / totalExpected) * 100)) : 100;
 
-                                                    return {
-                                                        ...c,
-                                                        class_name: c.class_name || c.grade || "-",
-                                                        total_paid: cFees.reduce((a, b) => a + (parseFloat(b.amount) || 0), 0),
-                                                        payments: cFees,
-                                                        marks: cMarks.slice(0, 15),
-                                                        recent_attendance: cGateAtt.slice(0, 10),
-                                                        class_attendance: cClassAtt.slice(0, 25),
-                                                        class_attendance_summary: {
-                                                            total: totalAtt,
-                                                            present: presentCnt,
-                                                            absent: absentCnt,
-                                                            late: lateCnt,
-                                                            rate_pct: attRate
-                                                        },
-                                                        teacher_comments: cNotes.slice(0, 20)
-                                                    };
-                                                });
+                                                                    const cClassAtt = (classAttRows || []).filter(a => a.student_id === c.id).map(a => ({
+                                                                        ...a,
+                                                                        teacher_name: `${a.teacher_first || ""} ${a.teacher_last || ""}`.trim() || "Teacher"
+                                                                    }));
+                                                                    const cNotes = (noteRows || []).filter(n => n.student_id === c.id).map(n => ({
+                                                                        ...n,
+                                                                        teacher_name: `${n.teacher_first || ""} ${n.teacher_last || ""}`.trim() || "Class Teacher"
+                                                                    }));
 
-                                                res.json({
-                                                    parent_name: req.user.name,
-                                                    phone: normPhone,
-                                                    children: enrichedChildren,
-                                                    visitor_cards: cards || []
-                                                });
+                                                                    const presentCnt = cClassAtt.filter(a => a.status === "PRESENT").length;
+                                                                    const absentCnt = cClassAtt.filter(a => a.status === "ABSENT").length;
+                                                                    const lateCnt = cClassAtt.filter(a => a.status === "LATE").length;
+                                                                    const totalAtt = cClassAtt.length;
+                                                                    const attRate = totalAtt > 0 ? Math.round(((presentCnt + lateCnt) / totalAtt) * 100) : 0;
+
+                                                                    return {
+                                                                        ...c,
+                                                                        class_name: cClassName,
+                                                                        total_paid: totalPaid,
+                                                                        fees_summary: {
+                                                                            term: activeTermName,
+                                                                            year: activeYearStr,
+                                                                            tuition_expected: baseTuition,
+                                                                            uniform_expected: uniformExp,
+                                                                            trips_expected: tripsTotal,
+                                                                            total_expected: totalExpected,
+                                                                            total_paid: totalPaid,
+                                                                            balance_due: balanceDue,
+                                                                            paid_pct: paidPct
+                                                                        },
+                                                                        trips: cTrips,
+                                                                        payments: cFees,
+                                                                        marks: cMarks.slice(0, 15),
+                                                                        recent_attendance: cGateAtt.slice(0, 10),
+                                                                        class_attendance: cClassAtt.slice(0, 25),
+                                                                        class_attendance_summary: {
+                                                                            total: totalAtt,
+                                                                            present: presentCnt,
+                                                                            absent: absentCnt,
+                                                                            late: lateCnt,
+                                                                            rate_pct: attRate
+                                                                        },
+                                                                        teacher_comments: cNotes.slice(0, 20)
+                                                                    };
+                                                                });
+
+                                                                res.json({
+                                                                    school,
+                                                                    parent_name: req.user.name,
+                                                                    phone: normPhone,
+                                                                    max_children_supported: maxKids,
+                                                                    children_count: enrichedChildren.length,
+                                                                    children: enrichedChildren,
+                                                                    visitor_cards: cards
+                                                                });
+                                                            }
+                                                        );
+                                                    }
+                                                );
                                             }
                                         );
-                                    }
-                                );
+                                    });
+                                });
                             });
                         });
                     });
-                });
+                }
+            );
+        });
+    });
+
+    // Head of Security / Teacher-Security issues Official Visitation Card for a Student (Parent downloads it with student name)
+    app.post("/api/security/visitor-cards/issue", auth, (req, res) => {
+        if (!hasSecurityAccess(req.user)) {
+            return res.status(403).json({ error: "Only Head of Security, Security, or DOS can issue official visitation cards." });
+        }
+        const { student_id, visitor_name, visitor_phone, purpose, valid_date } = req.body;
+        if (!student_id || !visitor_name) {
+            return res.status(400).json({ error: "Student and visitor full name are required." });
+        }
+        db.get(`SELECT id, first_name, last_name, grade, parent_name, parent_phone FROM students WHERE id = ?`, [student_id], (err, st) => {
+            if (err || !st) return res.status(404).json({ error: "Student not found." });
+            const dateStr = (valid_date || todayISO()).trim();
+            const rand4 = Math.floor(1000 + Math.random() * 9000);
+            const cardCode = `VIS-${dateStr.replace(/-/g, "")}-${rand4}`;
+            const barcode = `VIS${dateStr.replace(/-/g, "").slice(2)}${rand4}`;
+            const normParentPhone = normalizePhoneDigits(st.parent_phone || "") || normalizePhoneDigits(visitor_phone || "") || "000000000";
+
+            db.run(
+                `INSERT INTO visitor_cards (card_code, barcode, visitor_name, visitor_phone, parent_phone, student_id, purpose, valid_date, status, scanned_by_security)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)`,
+                [cardCode, barcode, visitor_name.trim(), visitor_phone || normParentPhone, normParentPhone, st.id, purpose || `Visitation Card (Issued by ${req.user.name || req.user.role})`, dateStr, req.user.id || 0],
+                function(err2) {
+                    if (err2) return res.status(500).json({ error: err2.message });
+                    if (io) io.emit("db_updated", { module: "visitor_cards" });
+                    res.json({
+                        success: true,
+                        card: {
+                            id: this.lastID,
+                            card_code: cardCode,
+                            barcode,
+                            visitor_name: visitor_name.trim(),
+                            visitor_phone: visitor_phone || normParentPhone,
+                            parent_phone: normParentPhone,
+                            student_id: st.id,
+                            student_name: `${st.first_name} ${st.last_name}`,
+                            student_grade: st.grade || "",
+                            purpose: purpose || `Visitation Card (Issued by ${req.user.name || req.user.role})`,
+                            valid_date: dateStr,
+                            status: "ACTIVE"
+                        }
+                    });
+                }
+            );
+        });
+    });
+
+    // Term Trips & Parent Excursion Schedule
+    app.get("/api/school/trips", (req, res) => {
+        db.all(`SELECT * FROM school_trips ORDER BY trip_date ASC, id DESC`, [], (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json(rows || []);
+        });
+    });
+
+    app.post("/api/school/trips", auth, (req, res) => {
+        const allowed = ["DOS", "Admin", "Headteacher", "CEO", "Teacher", "Finance", "Accounts", "Tech", "System Technician"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+        const { title, destination, term, year, trip_date, fee_amount, class_id, class_name, notes } = req.body;
+        if (!title) return res.status(400).json({ error: "Trip title is required." });
+        db.run(
+            `INSERT INTO school_trips (title, destination, term, year, trip_date, fee_amount, class_id, class_name, notes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [title.trim(), destination || "", term || "Term 1", year || new Date().getFullYear().toString(), trip_date || todayISO(), parseFloat(fee_amount) || 0, class_id || null, class_name || "ALL", notes || ""],
+            function(err) {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json({ success: true, id: this.lastID });
             }
         );
+    });
+
+    app.delete("/api/school/trips/:id", auth, (req, res) => {
+        db.run(`DELETE FROM school_trips WHERE id = ?`, [req.params.id], function(err) {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json({ success: true });
+        });
     });
 
     // Parent requests OTP specifically for Visitor Card issuance
@@ -1893,7 +2240,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
 
     app.get("/api/school/users", (req, res) => {
         db.all(
-            `SELECT id, first_name, last_name, email, phone, role, username, is_active FROM users ORDER BY id`,
+            `SELECT id, first_name, last_name, email, phone, role, username, is_active, COALESCE(is_head_of_security, 0) as is_head_of_security, photo_url FROM users ORDER BY id`,
             [],
             (err, rows) => {
                 if (err) return res.status(500).json({ error: err.message });
@@ -1944,7 +2291,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     });
 
-    app.post("/api/school/library", auth, (req, res) => {
+    app.post("/api/school/library", auth, async (req, res) => {
         const allowed = ["DOS", "Admin", "Teacher", "Headteacher", "CEO", "System Technician", "Tech"];
         if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Only DOS, Admin, or Teachers can upload library resources." });
 
@@ -1955,6 +2302,23 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             return res.status(400).json({ error: "Category must be EBOOK, PAST_PAPER, HOLIDAY_WORK, TEXTBOOK, or NOTES." });
         }
         const shareCode = "BK" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+
+        let storedExternalUrl = external_url || null;
+        let storedFileData = file_data || null;
+        if (file_data && !storedExternalUrl) {
+            try {
+                const s3Cfg = await new Promise(resolve => getS3Config(resolve));
+                const uploaded = await uploadMedia({
+                    dataUrl: file_data,
+                    folder: "ebooks",
+                    fileName: file_name || `${title}.pdf`,
+                    mimeType: file_mime,
+                    s3Config: s3Cfg
+                });
+                storedExternalUrl = uploaded.url;
+                if (uploaded.provider === "aws-s3") storedFileData = null;
+            } catch (e) {}
+        }
 
         db.run(
             `INSERT INTO library_resources (title, category, subject, class_name, level_category, description, file_name, file_mime, file_data, external_url, uploaded_by, share_code)
@@ -1968,14 +2332,14 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 description || "",
                 file_name || null,
                 file_mime || null,
-                file_data || null,
-                external_url || null,
+                storedFileData,
+                storedExternalUrl,
                 req.user.name || req.user.role,
                 shareCode
             ],
             function(err) {
                 if (err) return res.status(500).json({ error: err.message });
-                res.json({ success: true, id: this.lastID, share_code: shareCode });
+                res.json({ success: true, id: this.lastID, share_code: shareCode, file_url: storedExternalUrl });
             }
         );
     });

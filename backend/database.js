@@ -68,7 +68,7 @@ if (process.env.DATABASE_URL) {
 }
 
 let db;
-const CURRENT_VERSION = 212;
+const CURRENT_VERSION = 213;
 
 if (config.dbType === 'postgres') {
     const poolConfig = { ...config.postgres, max: 100, idleTimeoutMillis: 30000 };
@@ -576,6 +576,29 @@ const schema = [
         external_url TEXT,
         share_code TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS school_posters (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        subtitle TEXT,
+        image_url TEXT,
+        image_data TEXT,
+        target_url TEXT,
+        is_active INTEGER DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS school_trips (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        destination TEXT,
+        term TEXT DEFAULT 'Term 1',
+        year TEXT DEFAULT '2026',
+        trip_date TEXT,
+        fee_amount REAL DEFAULT 0,
+        class_id INTEGER,
+        class_name TEXT DEFAULT 'ALL',
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`
 ];
 
@@ -689,6 +712,19 @@ function runMigrations(fromVersion) {
             : `CREATE TABLE IF NOT EXISTS lesson_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, class_id INTEGER, subject_id INTEGER, teacher_id INTEGER, title TEXT NOT NULL, content TEXT, attachment_name TEXT, attachment_mime TEXT, attachment_data TEXT, external_url TEXT, share_code TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`;
         db.run(lnSql, [], () => {});
         db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "212"]);
+    }
+    if (fromVersion < 213) {
+        db.run('ALTER TABLE users ADD COLUMN is_head_of_security INTEGER DEFAULT 0', [], () => {});
+        db.run('ALTER TABLE users ADD COLUMN photo_url TEXT', [], () => {});
+        db.run('ALTER TABLE students ADD COLUMN photo_url TEXT', [], () => {});
+        const isPg = config.dbType === 'postgres';
+        const pkCol = isPg ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        const tsCol = isPg ? 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : 'DATETIME DEFAULT CURRENT_TIMESTAMP';
+        db.run(`CREATE TABLE IF NOT EXISTS school_posters (id ${pkCol}, title TEXT NOT NULL, subtitle TEXT, image_url TEXT, image_data TEXT, target_url TEXT, is_active INTEGER DEFAULT 1, created_at ${tsCol})`, [], () => {});
+        db.run(`CREATE TABLE IF NOT EXISTS school_trips (id ${pkCol}, title TEXT NOT NULL, destination TEXT, term TEXT DEFAULT 'Term 1', year TEXT DEFAULT '2026', trip_date TEXT, fee_amount REAL DEFAULT 0, class_id INTEGER, class_name TEXT DEFAULT 'ALL', notes TEXT, created_at ${tsCol})`, [], () => {});
+        db.run('ALTER TABLE passkey_credentials ADD COLUMN user_role TEXT', [], () => {});
+        db.run('ALTER TABLE passkey_credentials ADD COLUMN user_phone TEXT', [], () => {});
+        db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "213"]);
     }
 }
 

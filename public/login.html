@@ -32,14 +32,14 @@
       color: #0f172a;
       display: flex;
       justify-content: center;
-      min-height: 100vh;
-      width: 100vw;
+      min-height: 100dvh;
+      width: 100%;
       overflow-x: hidden;
     }
 
     .app-viewport {
-      width: 100vw;
-      min-height: 100vh;
+      width: 100%;
+      min-height: 100dvh;
       background: var(--app-bg);
       display: flex;
       flex-direction: column;
@@ -328,9 +328,68 @@
     }
 
     @media (max-width: 600px) {
-      .login-row { flex-direction: column; align-items: stretch; gap: 8px; }
-      .login-row label { width: auto; }
-      .title-systems { margin-left: 40px; }
+      .top-hero-banner { border-bottom-left-radius: 30px; border-bottom-right-radius: 30px; padding: 20px 14px 26px 14px; }
+      .login-content { padding: 18px 16px 16px 16px; gap: 14px; }
+      .mode-switcher { flex-wrap: wrap; border-radius: 16px; justify-content: center; }
+      .mode-pill { font-size: 12px; padding: 8px 14px; }
+      .login-row { flex-direction: column; align-items: stretch; gap: 6px; }
+      .login-row label { width: auto; font-size: 13px; }
+      .btn-login { width: 100%; padding: 13px 20px; }
+      .title-systems { margin-left: 32px; }
+      .news-reminders-banner { width: calc(100% - 24px); padding: 16px 12px; }
+    }
+    .btn-biometric {
+      background: #059669;
+      color: #ffffff;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 14px;
+      padding: 12px 22px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      box-shadow: 0 8px 20px rgba(5, 150, 105, 0.28);
+      transition: transform 0.15s, background 0.16s;
+      width: 100%;
+      max-width: 340px;
+    }
+    .btn-biometric:hover { background: #047857; transform: translateY(-1px); }
+    .login-poster-strip {
+      display: none;
+      width: 100%;
+      max-width: 640px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      background: #0f172a;
+      color: #fff;
+      position: relative;
+    }
+    .login-poster-strip img {
+      width: 100%;
+      max-height: 150px;
+      object-fit: cover;
+      display: block;
+    }
+    .login-school-chip {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      color: #f8fafc;
+      font-weight: 800;
+      font-size: 15px;
+    }
+    .login-school-chip img {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      object-fit: cover;
+      border: 1px solid rgba(255,255,255,0.3);
     }
   </style>
 </head>
@@ -339,6 +398,10 @@
   <div class="app-viewport">
     <!-- TOP BANNER -->
     <div class="top-hero-banner">
+      <div id="login-school-chip" class="login-school-chip">
+        <img id="login-school-badge" src="" alt="" style="display:none;">
+        <span id="login-school-name"></span>
+      </div>
       <span class="title-school">SCHOOL</span>
       <span class="title-management">MANAGEMENT</span>
       <span class="title-systems">systems</span>
@@ -346,6 +409,11 @@
 
     <!-- LOGIN AREA -->
     <div class="login-content">
+      <div id="login-poster-strip" class="login-poster-strip">
+        <img id="login-poster-img" src="" alt="School Poster">
+        <div id="login-poster-caption" style="padding:8px 14px; font-size:12px; font-weight:700; color:#e2e8f0;"></div>
+      </div>
+
       <div class="mode-switcher">
         <button type="button" class="mode-pill active" id="tab-staff" onclick="switchAuthMode('staff')">Staff / DOS / Finance / Teacher / Security</button>
         <button type="button" class="mode-pill" id="tab-parent" onclick="switchAuthMode('parent')">Parent (Phone &amp; OTP)</button>
@@ -353,6 +421,12 @@
 
       <div id="error-msg" class="msg-box msg-error"></div>
       <div id="info-msg" class="msg-box msg-info"></div>
+
+      <!-- BIOMETRIC PASSKEY UNLOCK (FINGERPRINT / FACE ID) -->
+      <button type="button" class="btn-biometric" id="btn-passkey-unlock" onclick="unlockWithPasskey()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
+        <span>Sign In with Fingerprint / Face ID</span>
+      </button>
 
       <!-- STAFF LOGIN -->
       <form class="auth-panel active" id="staff-login-form">
@@ -375,6 +449,7 @@
             <button type="button" class="demo-chip" onclick="tryRoleDemo('Finance')">Finance</button>
             <button type="button" class="demo-chip" onclick="tryRoleDemo('Teacher')">Teacher</button>
             <button type="button" class="demo-chip" onclick="tryRoleDemo('Security')">Security Gate</button>
+            <button type="button" class="demo-chip" onclick="tryRoleDemo('Tech')">System Tech</button>
           </div>
         </div>
       </form>
@@ -473,10 +548,111 @@
       localStorage.setItem('jomish_name', data.name || data.role);
       localStorage.setItem('jomish_user_id', data.user_id || '');
       if (data.phone) localStorage.setItem('jomish_phone', data.phone);
-      if (data.prefix) localStorage.setItem('jomish_prefix', data.prefix);
+      if (data.prefix) {
+        localStorage.setItem('jomish_prefix', data.prefix);
+        localStorage.setItem('jomish_passkey_prefix', data.prefix);
+      }
+      localStorage.setItem('jomish_head_security', data.is_head_of_security ? '1' : '0');
       if (data.permissions) localStorage.setItem('jomish_permissions', JSON.stringify(data.permissions));
       window.location.href = 'index.html';
     }
+
+    function b64UrlToUint8(b64u) {
+      const pad = '='.repeat((4 - b64u.length % 4) % 4);
+      const b64 = (b64u + pad).replace(/-/g, '+').replace(/_/g, '/');
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+
+    function uint8ToB64Url(buf) {
+      const bytes = new Uint8Array(buf);
+      let s = '';
+      for (let i = 0; i < bytes.byteLength; i++) s += String.fromCharCode(bytes[i]);
+      return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    async function unlockWithPasskey() {
+      if (!window.PublicKeyCredential || !navigator.credentials) {
+        return showErr('Fingerprint / Face ID Passkeys require a modern mobile or desktop browser over HTTPS/localhost.');
+      }
+      const btn = document.getElementById('btn-passkey-unlock');
+      btn.disabled = true;
+      try {
+        const prefix = localStorage.getItem('jomish_passkey_prefix') || localStorage.getItem('jomish_prefix') || 'tsch';
+        const optRes = await fetch(`${BASE}/api/passkey/auth-options`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prefix })
+        });
+        const opt = await optRes.json();
+        if (!optRes.ok) throw new Error(opt.error || 'Could not start passkey sign-in');
+
+        const allowCredId = localStorage.getItem('jomish_passkey_cred_id');
+        const publicKey = {
+          challenge: b64UrlToUint8(opt.challenge),
+          rpId: opt.rpId,
+          userVerification: 'preferred',
+          timeout: 60000
+        };
+        if (allowCredId) {
+          publicKey.allowCredentials = [{ id: b64UrlToUint8(allowCredId), type: 'public-key' }];
+        }
+
+        const assertion = await navigator.credentials.get({ publicKey });
+        if (!assertion) throw new Error('Biometric prompt was cancelled.');
+
+        const authRes = await fetch(`${BASE}/api/passkey/authenticate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tempKey: opt.tempKey,
+            id: assertion.id,
+            response: {
+              clientDataJSON: uint8ToB64Url(assertion.response.clientDataJSON),
+              authenticatorData: uint8ToB64Url(assertion.response.authenticatorData),
+              signature: uint8ToB64Url(assertion.response.signature)
+            }
+          })
+        });
+        const data = await authRes.json();
+        if (!authRes.ok) throw new Error(data.error || 'Passkey not registered yet. Log in once and click "Enable Face ID / Fingerprint" in the top bar.');
+        saveSessionAndRedirect(data);
+      } catch (e) {
+        showErr(e.message || 'Biometric passkey sign-in failed.');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    (async function loadSchoolBrandingOnLogin() {
+      try {
+        const pref = localStorage.getItem('jomish_passkey_prefix') || '';
+        const res = await fetch(`${BASE}/api/school/profile${pref ? `?tenant=${encodeURIComponent(pref)}` : ''}`);
+        if (!res.ok) return;
+        const p = await res.json();
+        if (p.school_name && p.school_name !== 'School OS') {
+          const chip = document.getElementById('login-school-chip');
+          chip.style.display = 'flex';
+          document.getElementById('login-school-name').textContent = p.school_name;
+          if (p.school_badge) {
+            const b = document.getElementById('login-school-badge');
+            b.src = p.school_badge;
+            b.style.display = 'inline-block';
+          }
+        }
+        if (Array.isArray(p.posters) && p.posters.length > 0) {
+          const poster = p.posters[0];
+          const src = poster.image_url || poster.image_data;
+          if (src) {
+            document.getElementById('login-poster-img').src = src;
+            document.getElementById('login-poster-caption').textContent = `${poster.title}${poster.subtitle ? ' — ' + poster.subtitle : ''}`;
+            document.getElementById('login-poster-strip').style.display = 'block';
+          }
+        }
+      } catch (e) {}
+    })();
 
     async function tryRoleDemo(role) {
       try {

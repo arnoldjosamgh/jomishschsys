@@ -69,9 +69,122 @@ let activeTeacherSession = null;
 let gateQrInstance = null;
 let secQrInstance = null;
 let schoolTenantPrefix = localStorage.getItem('jomish_prefix') || 'TSCH';
+const IS_TECH_USER = ['Tech', 'System Technician'].includes(USER_ROLE);
+let schoolPosters = [];
+let currentPosterIdx = 0;
+
+function hasHeadSecurityAccess() {
+  try {
+    const perms = JSON.parse(localStorage.getItem('jomish_permissions') || '{}');
+    return ['Security', 'DOS', 'Admin', 'Headteacher', 'Tech', 'System Technician', 'CEO'].includes(USER_ROLE) ||
+      localStorage.getItem('jomish_head_security') === '1' ||
+      perms.can_see_security === 1;
+  } catch (e) {
+    return false;
+  }
+}
 
 function getAppOrigin() {
   return window.location.protocol === 'file:' ? 'http://localhost:3005' : window.location.origin;
+}
+
+function b64UrlToUint8(b64u) {
+  const pad = '='.repeat((4 - b64u.length % 4) % 4);
+  const b64 = (b64u + pad).replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function uint8ToB64Url(buf) {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.byteLength; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function enrollBiometricPasskey() {
+  if (!window.PublicKeyCredential || !navigator.credentials) {
+    return alert('Passkey biometrics require HTTPS or localhost in a supported phone/desktop browser.');
+  }
+  const btn = document.getElementById('btn-enroll-passkey');
+  if (btn) btn.disabled = true;
+  try {
+    const optRes = await apiFetch('/api/passkey/register-options');
+    const opt = await optRes.json();
+    if (!optRes.ok) throw new Error(opt.error || 'Could not start passkey setup');
+
+    const userBytes = new TextEncoder().encode(`${schoolTenantPrefix}:${USER_ROLE}:${USER_ID || USER_NAME}`);
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge: b64UrlToUint8(opt.challenge),
+        rp: { name: document.getElementById('top-school-name')?.textContent || 'School Management System', id: opt.rpId },
+        user: {
+          id: userBytes,
+          name: `${USER_NAME} (${USER_ROLE})`,
+          displayName: `${USER_NAME} - ${USER_ROLE}`
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 }
+        ],
+        authenticatorSelection: { userVerification: 'preferred', residentKey: 'preferred' },
+        timeout: 60000
+      }
+    });
+    if (!cred) throw new Error('Passkey creation cancelled.');
+
+    const regRes = await apiFetch('/api/passkey/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        id: cred.id,
+        rawId: uint8ToB64Url(cred.rawId),
+        type: cred.type,
+        response: {
+          clientDataJSON: uint8ToB64Url(cred.response.clientDataJSON),
+          attestationObject: uint8ToB64Url(cred.response.attestationObject)
+        }
+      })
+    });
+    const regData = await regRes.json();
+    if (!regRes.ok) throw new Error(regData.error || 'Passkey save failed');
+
+    localStorage.setItem('jomish_passkey_cred_id', cred.id);
+    localStorage.setItem('jomish_passkey_prefix', regData.prefix || schoolTenantPrefix);
+    if (btn) btn.textContent = 'Face ID / Fingerprint Enabled';
+    alert('Fingerprint / Face ID Passkey registered! Next time you visit Login, tap "Sign In with Fingerprint / Face ID".');
+  } catch (e) {
+    alert(e.message || 'Failed to enable biometric passkey.');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderPosterBanner() {
+  const wrap = document.getElementById('school-poster-banner');
+  if (!wrap) return;
+  if (!Array.isArray(schoolPosters) || schoolPosters.length === 0) {
+    wrap.style.display = 'none';
+    return;
+  }
+  const idx = ((currentPosterIdx % schoolPosters.length) + schoolPosters.length) % schoolPosters.length;
+  const p = schoolPosters[idx];
+  const src = p.image_url || p.image_data;
+  if (!src) {
+    wrap.style.display = 'none';
+    return;
+  }
+  document.getElementById('poster-banner-img').src = src;
+  document.getElementById('poster-banner-title').textContent = p.title || '';
+  document.getElementById('poster-banner-sub').textContent = p.subtitle || '';
+  wrap.style.display = 'block';
+}
+
+function cycleSchoolPoster(delta) {
+  if (schoolPosters.length === 0) return;
+  currentPosterIdx = (currentPosterIdx + delta + schoolPosters.length) % schoolPosters.length;
+  renderPosterBanner();
 }
 
 function buildBookShareUrl(bookId) {
@@ -133,6 +246,8 @@ async function loadSchoolProfile() {
         osDot.textContent = (name.trim().charAt(0) || 'S').toUpperCase();
       }
     }
+    schoolPosters = Array.isArray(p.posters) ? p.posters : [];
+    renderPosterBanner();
     return p;
   } catch (e) {
     return null;
@@ -141,13 +256,20 @@ async function loadSchoolProfile() {
 
 document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('user-display').textContent = USER_NAME;
-  document.getElementById('role-display').textContent = USER_ROLE;
+  document.getElementById('role-display').textContent = hasHeadSecurityAccess() && USER_ROLE === 'Teacher' ? 'TEACHER · HEAD OF SECURITY' : USER_ROLE;
+
+  const obTabBtn = document.getElementById('btn-dos-onboarding-tab');
+  if (obTabBtn) obTabBtn.style.display = IS_TECH_USER ? 'inline-block' : 'none';
 
   const today = new Date().toISOString().split('T')[0];
   const dosDateEl = document.getElementById('dos-graph-date');
   if (dosDateEl) dosDateEl.value = today;
   const visDateEl = document.getElementById('vis-date');
   if (visDateEl) visDateEl.value = today;
+  const secVisDateEl = document.getElementById('sec-vis-date');
+  if (secVisDateEl) secVisDateEl.value = today;
+  const tripDateEl = document.getElementById('trip-date');
+  if (tripDateEl) tripDateEl.value = today;
 
   buildTopModuleNav();
   await Promise.all([loadSchoolProfile(), loadClassesAndSubjects()]);
@@ -192,6 +314,10 @@ function buildTopModuleNav() {
       { id: 'page-teacher', label: 'My Timetable & Roll Call' },
       { id: 'page-library', label: 'Library (Upload / Browse)' }
     ];
+    if (hasHeadSecurityAccess()) {
+      buttons.push({ id: 'page-security', label: 'Head of Security · Cards' });
+      buttons.push({ id: 'page-attendance', label: 'Gate Scanner' });
+    }
   } else if (r === 'Parent') {
     buttons = [
       { id: 'page-parent', label: 'Parent & Visitor Cards' },
@@ -275,6 +401,10 @@ async function loadClassesAndSubjects() {
   const obBookCls = document.getElementById('ob-book-class');
   if (obBookCls) {
     obBookCls.innerHTML = `<option value="ALL">All Classes</option>` + allClasses.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
+  }
+  const tripCls = document.getElementById('trip-class');
+  if (tripCls) {
+    tripCls.innerHTML = `<option value="ALL">All Classes</option>` + allClasses.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
   }
   const dosSubSel = document.getElementById('dos-tt-subject');
   if (dosSubSel && Array.isArray(allSubjects)) {
@@ -371,6 +501,32 @@ function filterClassTableStudents() {
 // ============================================================================
 // PAGE 4: STUDENT ADD / EDIT / DELETE FORM
 // ============================================================================
+async function uploadStudentPhoto(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) return alert('Photo must be under 5MB.');
+  const dataUrl = await readFileAsDataUrl(file);
+  const prev = document.getElementById('form-photo-preview');
+  if (prev) {
+    prev.src = dataUrl;
+    prev.style.display = 'block';
+  }
+  try {
+    const res = await apiFetch('/api/school/media/upload', {
+      method: 'POST',
+      body: JSON.stringify({ data_url: dataUrl, folder: 'profiles', file_name: file.name, mime_type: file.type })
+    });
+    const d = await res.json();
+    if (res.ok && d.url) {
+      document.getElementById('form-photo-url').value = d.url;
+    } else {
+      document.getElementById('form-photo-url').value = dataUrl;
+    }
+  } catch (e) {
+    document.getElementById('form-photo-url').value = dataUrl;
+  }
+}
+
 function openAddStudent() {
   studentFormReturnPage = document.getElementById('page-finance').classList.contains('active') ? 'page-finance' : 'page-class-table';
   document.getElementById('form-db-id').value = '';
@@ -383,6 +539,9 @@ function openAddStudent() {
   document.getElementById('form-barcode').value = '';
   document.getElementById('form-fingerprint').value = '';
   document.getElementById('form-uniform-exp').value = '80000';
+  if (document.getElementById('form-photo-url')) document.getElementById('form-photo-url').value = '';
+  if (document.getElementById('form-photo-preview')) document.getElementById('form-photo-preview').style.display = 'none';
+  if (document.getElementById('form-photo-file')) document.getElementById('form-photo-file').value = '';
   document.getElementById('btn-delete-student').style.display = 'none';
   if (currentClassObj) {
     document.getElementById('form-class-id').value = currentClassObj.id;
@@ -409,6 +568,13 @@ async function editStudentById(dbId) {
   document.getElementById('form-barcode').value = st.barcode || '';
   document.getElementById('form-fingerprint').value = st.fingerprint_id || '';
   document.getElementById('form-uniform-exp').value = st.uniform_expected || 0;
+  const pUrl = st.photo_url || st.photo_base64 || '';
+  if (document.getElementById('form-photo-url')) document.getElementById('form-photo-url').value = pUrl;
+  const pPrev = document.getElementById('form-photo-preview');
+  if (pPrev) {
+    pPrev.src = pUrl;
+    pPrev.style.display = pUrl ? 'block' : 'none';
+  }
   document.getElementById('btn-delete-student').style.display = 'inline-block';
   navigateModule('page-student-form');
 }
@@ -434,12 +600,13 @@ async function saveStudent() {
   const barcode = document.getElementById('form-barcode').value.trim();
   const fingerprint_id = document.getElementById('form-fingerprint').value.trim();
   const uniform_expected = document.getElementById('form-uniform-exp').value;
+  const photo_url = document.getElementById('form-photo-url')?.value || '';
 
   if (!first_name || !last_name) return alert('First name and last name are required.');
 
   const payload = {
     first_name, last_name, class_id, grade, gender,
-    parent_name, parent_phone, barcode, fingerprint_id, uniform_expected
+    parent_name, parent_phone, barcode, fingerprint_id, uniform_expected, photo_url
   };
 
   const url = dbId ? `/api/school/students/${dbId}` : '/api/students';
@@ -670,24 +837,50 @@ async function openFinanceSubModal(type, ctx = {}) {
       </div>
     `;
   } else if (type === 'schoolpay') {
+    body.innerHTML = '<p>Loading SchoolPay configuration...</p>';
+    let cfg = {};
+    try {
+      const cfgRes = await apiFetch('/api/school/finance/schoolpay-config');
+      if (cfgRes.ok) cfg = await cfgRes.json();
+    } catch (e) {}
+    const webhookUrl = `${getAppOrigin()}/api/school/finance/schoolpay-webhook?tenant=${encodeURIComponent(schoolTenantPrefix)}`;
     body.innerHTML = `
-      <h3 style="font-weight:900; margin-bottom:8px;">SchoolPay API Sync &amp; Bulk Updater</h3>
-      <p style="font-size:12px; color:#64748b; margin-bottom:12px;">Pull directly from a SchoolPay API URL or paste SchoolPay CSV/rows (<code>StudentNumber,Amount,FeeType,Reference</code>).</p>
+      <h3 style="font-weight:900; margin-bottom:8px;">SchoolPay Direct API &amp; Webhook Engine</h3>
+      <p style="font-size:12px; color:#64748b; margin-bottom:10px;">Configure your live SchoolPay Merchant credentials, copy your webhook URL for instant fee updates, or paste CSV batches.</p>
       <div style="display:flex; flex-direction:column; gap:10px;">
-        <input type="text" id="sp-api-url" class="field-input" placeholder="SchoolPay API Endpoint URL (optional for live pull)">
-        <div style="display:flex; gap:10px;">
-          <input type="text" id="sp-school-code" class="field-input" placeholder="School Code">
-          <input type="password" id="sp-api-key" class="field-input" placeholder="SchoolPay API Key">
+        <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:10px; padding:9px 12px; font-size:11px;">
+          <div style="font-weight:800; color:#166534;">Live SchoolPay Webhook Endpoint:</div>
+          <code style="word-break:break-all; color:#0f172a;">${escapeHtml(webhookUrl)}</code>
         </div>
-        <textarea id="sp-bulk-text" class="field-input" style="height:95px; padding:10px;" placeholder="Or paste rows: TSCH-20261212-001, 250000, Tuition, SP-99210"></textarea>
+        <input type="text" id="sp-api-url" class="field-input" value="${escapeHtml(cfg.api_url || '')}" placeholder="SchoolPay API Endpoint URL (e.g. https://schoolpay.co.ug/api/...)">
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <button class="btn-primary" onclick="runSchoolPaySync('payload')">Sync Pasted / API Data</button>
-          <button class="btn-dark" onclick="runSchoolPaySync('simulate_sync')">Pull Sample SchoolPay Batch</button>
+          <input type="text" id="sp-school-code" class="field-input" style="flex:1;" value="${escapeHtml(cfg.school_code || '')}" placeholder="SchoolPay School Code">
+          <input type="password" id="sp-api-key" class="field-input" style="flex:1;" placeholder="${cfg.api_key_set ? 'API Key Saved (enter to replace)' : 'SchoolPay API Key'}">
+          <input type="text" id="sp-webhook-secret" class="field-input" style="flex:1;" value="${escapeHtml(cfg.webhook_secret || '')}" placeholder="Webhook Secret">
+        </div>
+        <textarea id="sp-bulk-text" class="field-input" style="height:82px; padding:10px;" placeholder="Or paste rows: TSCH-20261212-001, 250000, Tuition, SP-99210"></textarea>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn-emerald" onclick="saveSchoolPayConfig()">Save SchoolPay Settings</button>
+          <button class="btn-primary" onclick="runSchoolPaySync('payload')">Sync API / Pasted Rows</button>
+          <button class="btn-amber" onclick="runSchoolPaySync('simulate_sync')">Simulate SchoolPay Sync</button>
           <button class="btn-danger" onclick="closeFinanceSubModal()">Close</button>
         </div>
       </div>
     `;
   }
+}
+
+async function saveSchoolPayConfig() {
+  const api_url = document.getElementById('sp-api-url').value.trim();
+  const school_code = document.getElementById('sp-school-code').value.trim();
+  const api_key = document.getElementById('sp-api-key').value.trim();
+  const webhook_secret = document.getElementById('sp-webhook-secret').value.trim();
+  const res = await apiFetch('/api/school/finance/schoolpay-config', {
+    method: 'POST',
+    body: JSON.stringify({ api_url, school_code, api_key, webhook_secret })
+  });
+  if (!res.ok) return alert('Failed to save SchoolPay configuration.');
+  alert('SchoolPay integration credentials saved!');
 }
 
 function closeFinanceSubModal() {
@@ -773,6 +966,10 @@ async function runSchoolPaySync(mode) {
 // DOS OVERSIGHT, TEACHERS, TIMETABLE & ATTENDANCE COMPARISON GRAPH
 // ============================================================================
 function switchDosTab(tabName, btnEl) {
+  if (tabName === 'onboarding' && !IS_TECH_USER) {
+    alert('School Onboarding is restricted to System Tech only.');
+    tabName = 'overview';
+  }
   ['overview', 'onboarding', 'teachers', 'performance', 'notices'].forEach(t => {
     const el = document.getElementById('dos-tab-' + t);
     if (el) el.style.display = t === tabName ? 'block' : 'none';
@@ -796,11 +993,19 @@ async function previewOnboardingBadge(input) {
   if (file.size > 4 * 1024 * 1024) return alert('Badge image must be under 4MB.');
   const dataUrl = await readFileAsDataUrl(file);
   const urlEl = document.getElementById('ob-school-badge-url');
-  if (urlEl) urlEl.value = dataUrl;
   const prev = document.getElementById('ob-badge-preview');
-  if (prev) {
-    prev.src = dataUrl;
-    prev.style.display = 'block';
+  try {
+    const up = await apiFetch('/api/school/media/upload', {
+      method: 'POST',
+      body: JSON.stringify({ data_url: dataUrl, folder: 'badges', file_name: file.name, mime_type: file.type })
+    });
+    const ud = await up.json();
+    const finalUrl = (up.ok && ud.url) ? ud.url : dataUrl;
+    if (urlEl) urlEl.value = finalUrl;
+    if (prev) { prev.src = finalUrl; prev.style.display = 'block'; }
+  } catch (e) {
+    if (urlEl) urlEl.value = dataUrl;
+    if (prev) { prev.src = dataUrl; prev.style.display = 'block'; }
   }
 }
 
@@ -825,7 +1030,82 @@ async function loadSchoolOnboardingTab() {
       cb.checked = active.length === 0 ? true : active.includes(cb.value);
     });
   }
+  try {
+    const s3Res = await apiFetch('/api/school/s3-config');
+    if (s3Res.ok) {
+      const s3 = await s3Res.json();
+      if (document.getElementById('ob-s3-bucket')) document.getElementById('ob-s3-bucket').value = s3.bucket || '';
+      if (document.getElementById('ob-s3-region')) document.getElementById('ob-s3-region').value = s3.region || 'us-east-1';
+      if (document.getElementById('ob-s3-public-url')) document.getElementById('ob-s3-public-url').value = s3.public_url || '';
+      if (document.getElementById('ob-s3-access')) document.getElementById('ob-s3-access').value = s3.access_key || '';
+      if (document.getElementById('ob-s3-endpoint')) document.getElementById('ob-s3-endpoint').value = s3.endpoint || '';
+    }
+  } catch (e) {}
   loadOnboardingBooks();
+  loadOnboardingPosters();
+}
+
+async function saveOnboardingS3Config() {
+  const bucket = document.getElementById('ob-s3-bucket').value.trim();
+  const region = document.getElementById('ob-s3-region').value.trim() || 'us-east-1';
+  const public_url = document.getElementById('ob-s3-public-url').value.trim();
+  const access_key = document.getElementById('ob-s3-access').value.trim();
+  const secret_key = document.getElementById('ob-s3-secret').value.trim();
+  const endpoint = document.getElementById('ob-s3-endpoint').value.trim();
+  const res = await apiFetch('/api/school/s3-config', {
+    method: 'POST',
+    body: JSON.stringify({ bucket, region, public_url, access_key, secret_key, endpoint })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to save S3 settings.');
+  document.getElementById('ob-s3-secret').value = '';
+  alert('Amazon S3 Storage configuration saved!');
+}
+
+async function publishSchoolPoster() {
+  const title = document.getElementById('ob-poster-title').value.trim();
+  const subtitle = document.getElementById('ob-poster-sub').value.trim();
+  const image_url = document.getElementById('ob-poster-url').value.trim();
+  const fileEl = document.getElementById('ob-poster-file');
+  const file = fileEl && fileEl.files && fileEl.files[0];
+  if (!title) return alert('Enter a poster title.');
+  if (!file && !image_url) return alert('Upload a poster image or provide a URL.');
+  let image_data = '';
+  if (file) {
+    if (file.size > 6 * 1024 * 1024) return alert('Max poster image size is 6MB.');
+    image_data = await readFileAsDataUrl(file);
+  }
+  const res = await apiFetch('/api/school/posters', {
+    method: 'POST',
+    body: JSON.stringify({ title, subtitle, image_url, image_data })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to publish poster.');
+  document.getElementById('ob-poster-title').value = '';
+  document.getElementById('ob-poster-sub').value = '';
+  document.getElementById('ob-poster-url').value = '';
+  if (fileEl) fileEl.value = '';
+  await loadSchoolProfile();
+  loadOnboardingPosters();
+}
+
+async function loadOnboardingPosters() {
+  const box = document.getElementById('ob-posters-list');
+  if (!box) return;
+  const res = await apiFetch('/api/school/posters');
+  const rows = res.ok ? await res.json() : [];
+  box.innerHTML = rows.map(p => `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px;">
+      <div style="font-size:12px;"><strong>${escapeHtml(p.title)}</strong> <span style="color:#64748b;">${escapeHtml(p.subtitle || '')}</span></div>
+      <button class="btn-danger btn-sm" onclick="deleteSchoolPoster(${p.id})">Remove</button>
+    </div>
+  `).join('') || '<div style="font-size:12px; color:#64748b;">No posters published yet.</div>';
+}
+
+async function deleteSchoolPoster(id) {
+  await apiFetch(`/api/school/posters/${id}`, { method: 'DELETE' });
+  await loadSchoolProfile();
+  loadOnboardingPosters();
 }
 
 async function saveSchoolOnboarding() {
@@ -1144,6 +1424,7 @@ async function loadDosTeachersAndTimetable() {
   const tBody = document.getElementById('dos-teachers-tbody');
   tBody.innerHTML = users.filter(u => ['Teacher', 'Finance', 'Security', 'DOS'].includes(u.role)).map(u => {
     const myA = assigns.filter(a => a.teacher_id === u.id).map(a => `${a.class_name} - ${a.subject_name}`).join(', ');
+    const isHSec = u.is_head_of_security === 1 || u.role === 'Security';
     return `
       <tr>
         <td><code>${escapeHtml(u.username)}</code></td>
@@ -1151,9 +1432,17 @@ async function loadDosTeachersAndTimetable() {
         <td>${escapeHtml(u.phone || '-')}</td>
         <td>${escapeHtml(u.email || '-')}</td>
         <td>${escapeHtml(myA || '-')}</td>
+        <td>
+          ${u.role === 'Teacher'
+            ? `<button class="btn-sm ${isHSec ? 'btn-emerald' : 'btn-amber'}" onclick="toggleTeacherSecurityRole(${u.id}, ${isHSec ? 0 : 1})">${isHSec ? 'Head of Security (Active)' : 'Appoint Security Head'}</button>`
+            : `<span class="badge-pill ${isHSec ? 'badge-good' : 'badge-info'}">${isHSec ? 'Security Enabled' : '-'}</span>`
+          }
+        </td>
       </tr>
     `;
-  }).join('') || '<tr><td colspan="5">No teachers/staff added yet.</td></tr>';
+  }).join('') || '<tr><td colspan="6">No teachers/staff added yet.</td></tr>';
+
+  loadDosTrips();
 
   const ttBody = document.getElementById('dos-timetable-tbody');
   ttBody.innerHTML = tt.map(r => `
@@ -1169,25 +1458,66 @@ async function loadDosTeachersAndTimetable() {
   `).join('') || '<tr><td colspan="7">No timetable slots configured yet.</td></tr>';
 }
 
+async function toggleTeacherSecurityRole(userId, nextVal) {
+  const res = await apiFetch(`/api/dos/teachers/${userId}/security-role`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_head_of_security: nextVal === 1 })
+  });
+  if (res.ok) loadDosTeachersAndTimetable();
+}
+
+async function dosAddTermTrip() {
+  const title = document.getElementById('trip-title').value.trim();
+  const destination = document.getElementById('trip-dest').value.trim();
+  const trip_date = document.getElementById('trip-date').value;
+  const fee_amount = document.getElementById('trip-fee').value || 0;
+  const class_name = document.getElementById('trip-class').value || 'ALL';
+  if (!title) return alert('Trip title required.');
+  const res = await apiFetch('/api/school/trips', {
+    method: 'POST',
+    body: JSON.stringify({ title, destination, trip_date, fee_amount, class_name })
+  });
+  if (!res.ok) return alert('Failed to save term trip.');
+  document.getElementById('trip-title').value = '';
+  document.getElementById('trip-dest').value = '';
+  document.getElementById('trip-fee').value = '';
+  loadDosTrips();
+}
+
+async function loadDosTrips() {
+  const box = document.getElementById('dos-trips-list');
+  if (!box) return;
+  const res = await apiFetch('/api/school/trips');
+  const rows = res.ok ? await res.json() : [];
+  box.innerHTML = rows.map(t => `
+    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:8px 12px; font-size:12px; display:flex; align-items:center; gap:10px;">
+      <span><strong>${escapeHtml(t.title)}</strong> (${escapeHtml(t.destination || 'Trip')}) · ${escapeHtml(t.trip_date || '')} · Fee: <strong>${fmtMoney(t.fee_amount)}</strong> · ${escapeHtml(t.class_name || 'ALL')}</span>
+      <button class="btn-danger btn-sm" onclick="apiFetch('/api/school/trips/${t.id}', {method:'DELETE'}).then(loadDosTrips)">Del</button>
+    </div>
+  `).join('') || '<div style="font-size:12px; color:#64748b;">No term trips posted yet.</div>';
+}
+
 async function dosAddTeacher() {
   const first_name = document.getElementById('dos-t-first').value.trim();
   const last_name = document.getElementById('dos-t-last').value.trim();
   const email = document.getElementById('dos-t-email').value.trim();
   const phone = document.getElementById('dos-t-phone').value.trim();
   const role = document.getElementById('dos-t-role').value;
+  const is_head_of_security = Boolean(document.getElementById('dos-t-head-security')?.checked);
   const password = document.getElementById('dos-t-pass').value;
   if (!first_name || !last_name || !password) return alert('First name, last name, and password required.');
 
   const res = await apiFetch('/api/dos/teachers', {
     method: 'POST',
-    body: JSON.stringify({ first_name, last_name, email, phone, role, password })
+    body: JSON.stringify({ first_name, last_name, email, phone, role, is_head_of_security, password })
   });
   const data = await res.json();
   if (!res.ok) return alert(data.error || 'Error creating user.');
-  alert(`Created ${data.role}: Username = ${data.username}`);
+  alert(`Created ${data.role}${data.is_head_of_security ? ' + Head of Security' : ''}: Username = ${data.username}`);
   document.getElementById('dos-t-first').value = '';
   document.getElementById('dos-t-last').value = '';
   document.getElementById('dos-t-pass').value = '';
+  if (document.getElementById('dos-t-head-security')) document.getElementById('dos-t-head-security').checked = false;
   loadDosTeachersAndTimetable();
 }
 
@@ -1713,47 +2043,98 @@ async function loadRecentGateScans() {
 }
 
 // ============================================================================
-// PARENT PORTAL (PHONE + OTP) & VISITOR CARD GENERATOR
+// PARENT PORTAL (UP TO 20 KIDS · FEES BALANCE · TERM TRIPS · DOWNLOAD VISITOR CARDS)
 // ============================================================================
-async function loadParentDashboard() {
-  const res = await apiFetch('/api/parent/dashboard');
-  if (!res.ok) return;
-  const data = await res.json();
+let parentChildrenData = [];
+let parentSchoolMeta = { school_name: 'School OS', school_badge: '' };
+let selectedParentChildId = 'ALL';
 
+function selectParentChildFilter(id) {
+  selectedParentChildId = id;
+  renderParentChildrenCards();
+}
+
+function renderParentChildrenCards() {
+  const switcher = document.getElementById('parent-children-switcher');
   const grid = document.getElementById('parent-children-grid');
-  const children = data.children || [];
-  grid.innerHTML = children.map(c => {
+  if (!grid) return;
+  const children = parentChildrenData || [];
+
+  if (switcher) {
+    if (children.length > 1) {
+      switcher.innerHTML = `<button type="button" class="pill-btn pill-cobalt ${selectedParentChildId === 'ALL' ? 'active-tab' : ''}" onclick="selectParentChildFilter('ALL')">All Children (${children.length}/20)</button>` +
+        children.map(c => `<button type="button" class="pill-btn pill-emerald ${String(selectedParentChildId) === String(c.id) ? 'active-tab' : ''}" onclick="selectParentChildFilter(${c.id})">${escapeHtml(c.first_name)} (${escapeHtml(c.class_name)})</button>`).join('');
+    } else {
+      switcher.innerHTML = '';
+    }
+  }
+
+  const shown = selectedParentChildId === 'ALL'
+    ? children
+    : children.filter(c => String(c.id) === String(selectedParentChildId));
+
+  grid.innerHTML = shown.map(c => {
     const attSum = c.class_attendance_summary || { total: 0, present: 0, absent: 0, late: 0, rate_pct: 0 };
     const classAttRows = c.class_attendance || [];
     const comments = c.teacher_comments || [];
+    const fees = c.fees_summary || { tuition_expected: 0, uniform_expected: 0, trips_expected: 0, total_expected: 0, total_paid: c.total_paid || 0, balance_due: 0, paid_pct: 100 };
+    const trips = c.trips || [];
+    const avatar = c.photo_url || c.photo_base64 || '';
+
     return `
       <div class="panel-card" style="display:flex; flex-direction:column; gap:14px;">
-        <div>
-          <h3 style="font-weight:900; color:var(--brand-primary); font-size:20px;">${escapeHtml(c.first_name)} ${escapeHtml(c.last_name)}</h3>
-          <div style="font-size:13px; color:#475569; margin-top:4px;">
-            Student No: <strong>${escapeHtml(c.student_id)}</strong> | Class: <strong>${escapeHtml(c.class_name)}</strong> | Appointed Parent: <strong>${escapeHtml(c.parent_name || data.parent_name || '-')}</strong>
+        <div style="display:flex; align-items:center; gap:12px;">
+          ${avatar
+            ? `<img src="${escapeHtml(avatar)}" alt="" style="width:54px; height:54px; border-radius:14px; object-fit:cover; border:2px solid #cbd5e1; flex-shrink:0;">`
+            : `<div style="width:54px; height:54px; border-radius:14px; background:#2563eb; color:#fff; font-weight:900; font-size:18px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">${escapeHtml((c.first_name || 'S')[0])}</div>`
+          }
+          <div>
+            <h3 style="font-weight:900; color:var(--brand-primary); font-size:20px;">${escapeHtml(c.first_name)} ${escapeHtml(c.last_name)}</h3>
+            <div style="font-size:13px; color:#475569; margin-top:2px;">
+              Student No: <strong>${escapeHtml(c.student_id)}</strong> | Class: <strong>${escapeHtml(c.class_name)}</strong>
+            </div>
           </div>
         </div>
 
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <span class="badge-pill badge-good">Fees Paid: ${fmtMoney(c.total_paid)}</span>
-          <span class="badge-pill badge-info">Class Attendance: ${attSum.rate_pct}% (${attSum.present}/${attSum.total})</span>
-          <span class="badge-pill badge-warn">Gate Scans: ${(c.recent_attendance || []).length}</span>
-          <span class="badge-pill badge-info">Teacher Comments: ${comments.length}</span>
+        <!-- FEES BALANCE SUMMARY -->
+        <div style="background:#141820; color:#f8fafc; border-radius:14px; padding:12px 14px; display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px;">
+          <div>
+            <div style="font-size:10px; color:#94a3b8; font-weight:800; text-transform:uppercase;">Total Fees (${escapeHtml(fees.term || 'Term')})</div>
+            <div style="font-size:16px; font-weight:900;">${fmtMoney(fees.total_expected)}</div>
+          </div>
+          <div>
+            <div style="font-size:10px; color:#6ee7b7; font-weight:800; text-transform:uppercase;">Paid (${fees.paid_pct}%)</div>
+            <div style="font-size:16px; font-weight:900; color:#34d399;">${fmtMoney(fees.total_paid)}</div>
+          </div>
+          <div>
+            <div style="font-size:10px; color:#fda4af; font-weight:800; text-transform:uppercase;">Fees Balance Due</div>
+            <div style="font-size:16px; font-weight:900; color:${fees.balance_due > 0 ? '#fb7185' : '#34d399'};">${fmtMoney(fees.balance_due)}</div>
+          </div>
+        </div>
+
+        <!-- TERM TRIPS & EXCURSIONS -->
+        <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:14px; padding:12px;">
+          <div style="font-weight:900; font-size:12px; text-transform:uppercase; color:#b45309; margin-bottom:6px;">
+            Trips in Term (${trips.length})
+          </div>
+          ${trips.length === 0
+            ? '<div style="font-size:12px; color:#78716c;">No term trips scheduled for this class yet.</div>'
+            : trips.map(t => `<div style="font-size:12px; padding:4px 0; border-bottom:1px solid #fef3c7;"><strong>${escapeHtml(t.title)}</strong> (${escapeHtml(t.destination || 'Excursion')}) · Date: <strong>${escapeHtml(t.trip_date || '-')}</strong> · Trip Fee: <strong>${fmtMoney(t.fee_amount)}</strong></div>`).join('')
+          }
         </div>
 
         <!-- CLASS ATTENDANCE SECTION -->
         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:12px;">
           <div style="font-weight:900; font-size:12px; text-transform:uppercase; color:#0f172a; margin-bottom:8px;">
-            Class Attendance (Present: ${attSum.present} | Absent: ${attSum.absent} | Late: ${attSum.late})
+            Class Attendance: ${attSum.rate_pct}% (Present: ${attSum.present} | Absent: ${attSum.absent} | Late: ${attSum.late})
           </div>
           ${classAttRows.length === 0
             ? '<div style="font-size:12px; color:#64748b;">No class roll-call records logged yet.</div>'
-            : `<div style="display:flex; flex-direction:column; gap:6px; max-height:170px; overflow-y:auto;">
+            : `<div style="display:flex; flex-direction:column; gap:6px; max-height:150px; overflow-y:auto;">
                 ${classAttRows.slice(0, 10).map(a => {
                   const bClass = a.status === 'PRESENT' ? 'badge-good' : (a.status === 'LATE' ? 'badge-warn' : 'badge-bad');
                   return `<div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; border-bottom:1px solid #e2e8f0; padding-bottom:4px;">
-                    <span><strong>${escapeHtml(a.date)}</strong> • ${escapeHtml(a.subject_name || 'Class')} <span style="color:#64748b;">(${escapeHtml(a.teacher_name)})</span></span>
+                    <span><strong>${escapeHtml(a.date)}</strong> · ${escapeHtml(a.subject_name || 'Class')} <span style="color:#64748b;">(${escapeHtml(a.teacher_name)})</span></span>
                     <span class="badge-pill ${bClass}">${escapeHtml(a.status)}</span>
                   </div>`;
                 }).join('')}
@@ -1764,11 +2145,11 @@ async function loadParentDashboard() {
         <!-- COMMENTS FROM TEACHERS -->
         <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:14px; padding:12px;">
           <div style="font-weight:900; font-size:12px; text-transform:uppercase; color:#0369a1; margin-bottom:8px;">
-            Comments from Teachers
+            Comments from Teachers (${comments.length})
           </div>
           ${comments.length === 0
             ? '<div style="font-size:12px; color:#64748b;">No teacher comments posted yet.</div>'
-            : `<div style="display:flex; flex-direction:column; gap:8px; max-height:170px; overflow-y:auto;">
+            : `<div style="display:flex; flex-direction:column; gap:8px; max-height:150px; overflow-y:auto;">
                 ${comments.map(cm => `
                   <div style="background:#ffffff; border-radius:10px; padding:8px 10px; border:1px solid #e0f2fe; font-size:12px;">
                     <div style="display:flex; justify-content:space-between; color:#0369a1; font-weight:800; margin-bottom:2px;">
@@ -1790,21 +2171,85 @@ async function loadParentDashboard() {
       </div>
     `;
   }).join('') || '<div class="panel-card">No linked children found for this phone number.</div>';
+}
+
+async function loadParentDashboard() {
+  const res = await apiFetch('/api/parent/dashboard');
+  if (!res.ok) return;
+  const data = await res.json();
+  parentSchoolMeta = data.school || { school_name: 'School OS', school_badge: '' };
+  parentChildrenData = data.children || [];
+  renderParentChildrenCards();
 
   const sel = document.getElementById('vis-student-id');
-  sel.innerHTML = children.map(c => `<option value="${c.id}">${escapeHtml(c.first_name)} ${escapeHtml(c.last_name)} (${escapeHtml(c.class_name)})</option>`).join('');
+  sel.innerHTML = parentChildrenData.map(c => `<option value="${c.id}">${escapeHtml(c.first_name)} ${escapeHtml(c.last_name)} (${escapeHtml(c.class_name)})</option>`).join('');
 
   const vBody = document.getElementById('parent-visitors-tbody');
-  vBody.innerHTML = (data.visitor_cards || []).map(v => `
-    <tr>
-      <td><code>${escapeHtml(v.card_code)}</code></td>
-      <td>${escapeHtml(v.visitor_name)}</td>
-      <td>#${v.student_id}</td>
-      <td>${escapeHtml(v.valid_date)}</td>
-      <td><span class="badge-pill ${v.status === 'ACTIVE' ? 'badge-good' : (v.status === 'CHECKED_IN' ? 'badge-warn' : 'badge-info')}">${escapeHtml(v.status)}</span></td>
-      <td><button class="btn-dark btn-sm" onclick="renderVisitorCardVisual(${JSON.stringify(v).replace(/"/g, '&quot;')})">View Pass</button></td>
-    </tr>
-  `).join('') || '<tr><td colspan="6">No visitor cards generated yet.</td></tr>';
+  vBody.innerHTML = (data.visitor_cards || []).map(v => {
+    const safeV = JSON.stringify(v).replace(/"/g, '&quot;');
+    return `
+      <tr>
+        <td><code>${escapeHtml(v.card_code)}</code></td>
+        <td>${escapeHtml(v.visitor_name)}</td>
+        <td><strong>${escapeHtml(v.student_name || ('#' + v.student_id))}</strong></td>
+        <td>${escapeHtml(v.valid_date)}</td>
+        <td><span class="badge-pill ${v.status === 'ACTIVE' ? 'badge-good' : (v.status === 'CHECKED_IN' ? 'badge-warn' : 'badge-info')}">${escapeHtml(v.status)}</span></td>
+        <td><button class="btn-dark btn-sm" onclick="renderVisitorCardVisual(${safeV})">Preview Pass</button></td>
+        <td><button class="btn-emerald btn-sm" onclick="downloadVisitorCardPng(${safeV})">Download Card</button></td>
+      </tr>
+    `;
+  }).join('') || '<tr><td colspan="7">No visitation cards generated yet.</td></tr>';
+}
+
+function downloadVisitorCardPng(card) {
+  renderVisitorCardVisual(card);
+  const canvas = document.createElement('canvas');
+  canvas.width = 760;
+  canvas.height = 440;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#0e1117';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#3b82f6';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
+
+  ctx.fillStyle = '#93c5fd';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.fillText((parentSchoolMeta.school_name || 'SCHOOL VISITATION PASS').toUpperCase(), 36, 54);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 28px sans-serif';
+  ctx.fillText('OFFICIAL STUDENT VISITATION CARD', 36, 92);
+
+  ctx.fillStyle = '#34d399';
+  ctx.font = 'bold 24px sans-serif';
+  ctx.fillText(`STUDENT: ${card.student_name || ('#' + card.student_id)}`, 36, 142);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 20px sans-serif';
+  ctx.fillText(`VISITOR: ${card.visitor_name || '-'}`, 36, 184);
+  ctx.font = '18px sans-serif';
+  ctx.fillText(`DATE: ${card.valid_date || '-'}   ·   PURPOSE: ${card.purpose || 'Visitation'}`, 36, 220);
+  ctx.fillText(`CARD CODE: ${card.card_code || ''}   ·   BARCODE: ${card.barcode || ''}`, 36, 254);
+
+  // Copy QR & Barcode from rendered pass if available
+  const qrCanvas = document.getElementById('vis-qr-canvas');
+  if (qrCanvas) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(580, 145, 136, 136);
+    ctx.drawImage(qrCanvas, 588, 153, 120, 120);
+  }
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '14px sans-serif';
+  ctx.fillText('Present this downloaded card at Security Gate for anti-buddy-punch barcode verification.', 36, 396);
+
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `Visitation-Card-${(card.student_name || 'Student').replace(/\s+/g, '_')}-${card.card_code || 'PASS'}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 async function requestVisitorCardOTP() {
@@ -1839,16 +2284,21 @@ async function generateVisitorCard() {
 
 function renderVisitorCardVisual(card) {
   const box = document.getElementById('visitor-card-preview');
+  const safeCard = JSON.stringify(card).replace(/"/g, '&quot;');
   box.innerHTML = `
     <div class="visitor-pass-card">
-      <div style="font-weight:900; font-size:16px; color:#0f172a;">SCHOOL SECURITY VISITOR PASS</div>
-      <div style="font-size:11px; color:#64748b; margin-bottom:10px;">Parent Phone &amp; OTP Verified | Anti-Buddy-Punch Protected</div>
-      <div style="font-size:18px; font-weight:900; color:var(--brand-primary);">${escapeHtml(card.visitor_name)}</div>
+      <div style="font-weight:900; font-size:15px; color:#0f172a;">${escapeHtml(parentSchoolMeta.school_name || 'SCHOOL SECURITY VISITOR PASS')}</div>
+      <div style="font-size:11px; color:#64748b; margin-bottom:8px;">Official Student Visitation Pass</div>
+      <div style="font-size:16px; font-weight:900; color:#059669;">Student: ${escapeHtml(card.student_name || ('#' + card.student_id))}</div>
+      <div style="font-size:18px; font-weight:900; color:var(--brand-primary); margin-top:4px;">Visitor: ${escapeHtml(card.visitor_name)}</div>
       <div style="font-size:12px; margin:4px 0;">Card: <strong>${escapeHtml(card.card_code)}</strong> | Date: <strong>${escapeHtml(card.valid_date)}</strong></div>
       <div style="font-size:12px; margin-bottom:10px;">Purpose: ${escapeHtml(card.purpose || 'Visit')}</div>
       <svg id="vis-barcode-svg"></svg>
       <div style="margin-top:8px;"><canvas id="vis-qr-canvas"></canvas></div>
-      <button class="btn-primary btn-sm" style="margin-top:10px;" onclick="window.print()">Print Visitor Card</button>
+      <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:10px;">
+        <button class="btn-emerald btn-sm" onclick="downloadVisitorCardPng(${safeCard})">Download Pass (PNG)</button>
+        <button class="btn-primary btn-sm" onclick="window.print()">Print Pass</button>
+      </div>
     </div>
   `;
   if (typeof JsBarcode !== 'undefined') {
@@ -1860,8 +2310,72 @@ function renderVisitorCardVisual(card) {
 }
 
 // ============================================================================
-// SECURITY GATE: BARCODE SCANNING & ANTI-BUDDY-PUNCHING
+// SECURITY GATE & HEAD OF SECURITY VISITATION CARDS + HARDWARE WEDGE SCANNER
 // ============================================================================
+let hwWedgeBuffer = '';
+let hwWedgeLastTs = 0;
+
+function toggleHardwareWedge(scope) {
+  const cb = document.getElementById(scope === 'att' ? 'att-hw-wedge' : 'sec-hw-wedge');
+  if (cb && cb.checked) {
+    const inp = document.getElementById(scope === 'att' ? 'att-scan-input' : 'sec-barcode-input');
+    if (inp) inp.focus();
+  }
+}
+
+document.addEventListener('keydown', (e) => {
+  const attActive = document.getElementById('page-attendance')?.classList.contains('active') && document.getElementById('att-hw-wedge')?.checked;
+  const secActive = document.getElementById('page-security')?.classList.contains('active') && document.getElementById('sec-hw-wedge')?.checked;
+  if (!attActive && !secActive) return;
+  const activeTag = (document.activeElement?.tagName || '').toLowerCase();
+  if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') return;
+
+  const now = Date.now();
+  if (now - hwWedgeLastTs > 80) hwWedgeBuffer = '';
+  hwWedgeLastTs = now;
+
+  if (e.key === 'Enter' && hwWedgeBuffer.length >= 4) {
+    const scanned = hwWedgeBuffer.trim();
+    hwWedgeBuffer = '';
+    if (secActive) {
+      document.getElementById('sec-barcode-input').value = scanned;
+      submitSecurityBarcodeScan();
+    } else if (attActive) {
+      document.getElementById('att-scan-input').value = scanned;
+      submitAttendanceScan();
+    }
+  } else if (e.key.length === 1) {
+    hwWedgeBuffer += e.key;
+  }
+});
+
+async function securityIssueVisitorCard() {
+  const student_id = document.getElementById('sec-vis-student-id')?.value;
+  const visitor_name = document.getElementById('sec-vis-name')?.value.trim();
+  const visitor_phone = document.getElementById('sec-vis-phone')?.value.trim();
+  const purpose = document.getElementById('sec-vis-purpose')?.value.trim();
+  const valid_date = document.getElementById('sec-vis-date')?.value;
+
+  if (!student_id || !visitor_name) return alert('Select a student and enter visitor full name.');
+  const res = await apiFetch('/api/security/visitor-cards/issue', {
+    method: 'POST',
+    body: JSON.stringify({ student_id, visitor_name, visitor_phone, purpose, valid_date })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to issue visitation card.');
+
+  const c = data.card;
+  document.getElementById('sec-vis-name').value = '';
+  document.getElementById('sec-vis-phone').value = '';
+  document.getElementById('sec-issued-card-preview').innerHTML = `
+    <div class="scan-alert-ok">
+      <div><strong>Issued Card ${escapeHtml(c.card_code)}</strong> for Student: <strong>${escapeHtml(c.student_name)}</strong></div>
+      <div style="font-size:12px; margin-top:4px;">Visitor: ${escapeHtml(c.visitor_name)} · Barcode: <code>${escapeHtml(c.barcode)}</code> · Now available in Parent Portal for download!</div>
+    </div>
+  `;
+  loadSecurityDashboard();
+}
+
 function toggleSecurityCamera() {
   const box = document.getElementById('sec-qr-reader');
   if (box.style.display === 'block') {
@@ -1913,12 +2427,19 @@ async function submitSecurityBarcodeScan() {
 }
 
 async function loadSecurityDashboard() {
-  const [lRes, vRes] = await Promise.all([
+  const [lRes, vRes, stRes] = await Promise.all([
     apiFetch('/api/security/logs'),
-    apiFetch('/api/security/visitors')
+    apiFetch('/api/security/visitors'),
+    apiFetch('/api/school/students')
   ]);
   const logs = lRes.ok ? await lRes.json() : [];
   const visitors = vRes.ok ? await vRes.json() : [];
+  const students = stRes.ok ? await stRes.json() : [];
+
+  const stSel = document.getElementById('sec-vis-student-id');
+  if (stSel) {
+    stSel.innerHTML = students.map(s => `<option value="${s.id}">${escapeHtml(s.first_name)} ${escapeHtml(s.last_name)} (${escapeHtml(s.class_name || s.grade || '-')}) · ${escapeHtml(s.student_id)}</option>`).join('') || '<option value="">No students found</option>';
+  }
 
   document.getElementById('sec-logs-tbody').innerHTML = logs.map(l => {
     const isBlocked = (l.action || '').startsWith('DENIED');
