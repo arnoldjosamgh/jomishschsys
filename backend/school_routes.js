@@ -1,16 +1,44 @@
-module.exports = function(app, db, io, asyncLocalStorage) {
-    function getSchema() {
-        return asyncLocalStorage.getStore() || "public";
+module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT_SECRET) {
+    const jwt = require("jsonwebtoken");
+
+    // Auth middleware wrapper (uses server's authenticateToken)
+    const auth = (req, res, next) => {
+        if (!authenticateToken) return res.status(500).json({ error: "Auth not configured" });
+        authenticateToken(req, res, next);
+    };
+
+    function normalizePhoneDigits(phone) {
+        if (!phone) return "";
+        const digits = String(phone).replace(/\D/g, "");
+        return digits.length > 9 ? digits.slice(-9) : digits;
+    }
+
+    function todayISO() {
+        return new Date().toISOString().split("T")[0];
+    }
+
+    const dbNowExpr = db.createCompanySchema ? "LOCALTIMESTAMP" : "CURRENT_TIMESTAMP";
+
+    function parseMinutes(hhmm) {
+        if (!hhmm || typeof hhmm !== "string") return 0;
+        const parts = hhmm.split(":");
+        return (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
+    }
+
+    function formatMinutes(mins) {
+        const h = Math.floor((mins || 0) / 60);
+        const m = (mins || 0) % 60;
+        return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
     }
 
     // =====================================================
-    // STUDENTS
+    // STUDENTS (CRUD + Exact Class Matching)
     // =====================================================
 
     app.post("/api/school/students/apply", (req, res) => {
-        const { first_name, last_name, email, phone, grade, parent_name, parent_phone } = req.body;
-        const query = `INSERT INTO students (first_name, last_name, email, phone, grade, parent_name, parent_phone, status) VALUES (?,?,?,?,?,?,?,'PENDING')`;
-        db.run(query, [first_name, last_name, email, phone, grade, parent_name, parent_phone], function(err) {
+        const { first_name, last_name, email, phone, grade, parent_name, parent_phone, gender } = req.body;
+        const query = `INSERT INTO students (first_name, last_name, email, phone, grade, gender, parent_name, parent_phone, status) VALUES (?,?,?,?,?,?,?,?,'PENDING')`;
+        db.run(query, [first_name, last_name, email, phone, grade, gender || 'M', parent_name, parent_phone], function(err) {
             if (err) return res.status(500).json({ error: err.message });
             const student_id = this.lastID;
             db.run(`INSERT INTO applications (student_id) VALUES (?)`, [student_id], function(err2) {
@@ -23,7 +51,7 @@ module.exports = function(app, db, io, asyncLocalStorage) {
     app.get("/api/school/applications", (req, res) => {
         db.all(`SELECT a.id as app_id, a.application_date, a.status, a.fee_paid, s.* FROM applications a JOIN students s ON a.student_id = s.id ORDER BY a.application_date DESC`, [], (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json(rows);
+            res.json(rows || []);
         });
     });
 
@@ -34,7 +62,7 @@ module.exports = function(app, db, io, asyncLocalStorage) {
             db.serialize(() => {
                 db.run(`UPDATE applications SET status = 'APPROVED', fee_paid = 1 WHERE id = ?`, [app_id]);
                 db.run(`UPDATE students SET status = 'ACTIVE' WHERE id = ?`, [row.student_id]);
-                db.run(`INSERT INTO fees (student_id, amount, fee_type, status, paid_at, recorded_by) VALUES (?, ?, 'REGISTRATION', 'PAID', CURRENT_TIMESTAMP, ?)`, [row.student_id, fee_amount, recorded_by], (err2) => {
+                db.run(`INSERT INTO fees (student_id, amount, fee_type, status, paid_at, recorded_by) VALUES (?, ?, 'REGISTRATION', 'PAID', CURRENT_TIMESTAMP, ?)`, [row.student_id, fee_amount || 0, recorded_by || 0], (err2) => {
                     if (err2) return res.status(500).json({ error: err2.message });
                     res.json({ success: true });
                 });
@@ -43,45 +71,242 @@ module.exports = function(app, db, io, asyncLocalStorage) {
     });
 
     app.get("/api/school/students", (req, res) => {
-        const { class_id, status } = req.query;
-        let sql = `SELECT * FROM students WHERE 1=1`;
+        const { class_id, grade, status } = req.query;
+        let sql = `SELECT s.*, c.name as class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE 1=1`;
         const params = [];
-        if (status) { sql += ` AND status = ?`; params.push(status); }
-        if (class_id) { sql += ` AND class_id = ?`; params.push(class_id); }
-        sql += ` ORDER BY last_name, first_name`;
+        if (status) { sql += ` AND s.status = ?`; params.push(status); }
+        if (class_id) {
+            sql += ` AND (s.class_id = ? OR LOWER(s.grade) = (SELECT LOWER(name) FROM classes WHERE id = ?))`;
+            params.push(class_id, class_id);
+        } else if (grade) {
+            sql += ` AND (LOWER(s.grade) = LOWER(?) OR LOWER(c.name) = LOWER(?))`;
+            params.push(grade, grade);
+        }
+        sql += ` ORDER BY s.last_name, s.first_name`;
         db.all(sql, params, (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json(rows);
+            res.json(rows || []);
         });
     });
 
-    app.post("/api/school/attendance/clock", (req, res) => {
-        const { barcode, type } = req.body;
-        db.get(`SELECT id FROM students WHERE barcode = ? OR student_id = ?`, [barcode, barcode], (err, row) => {
+    app.put("/api/school/students/:id", auth, (req, res) => {
+        const { first_name, last_name, grade, class_id, gender, parent_name, parent_phone, phone, email, barcode, fingerprint_id, uniform_expected, status } = req.body;
+        db.get(`SELECT * FROM students WHERE id = ?`, [req.params.id], (err, existing) => {
             if (err) return res.status(500).json({ error: err.message });
-            if (!row) return res.status(404).json({ error: "Student not found" });
-            db.run(`INSERT INTO attendance_logs (user_type, user_id, scan_type, status) VALUES ('STUDENT', ?, ?, 'PRESENT')`, [row.id, type], function(err2) {
-                if (err2) return res.status(500).json({ error: err2.message });
-                res.json({ success: true, message: `Clocked ${type}` });
+            if (!existing) return res.status(404).json({ error: "Student not found" });
+
+            const nextFirst = first_name !== undefined ? first_name : existing.first_name;
+            const nextLast = last_name !== undefined ? last_name : existing.last_name;
+            const nextGrade = grade !== undefined ? grade : existing.grade;
+            const nextClassId = class_id !== undefined ? class_id : existing.class_id;
+            const nextGender = gender !== undefined ? gender : existing.gender;
+            const nextParentName = parent_name !== undefined ? parent_name : existing.parent_name;
+            const nextParentPhone = parent_phone !== undefined ? parent_phone : existing.parent_phone;
+            const nextPhone = phone !== undefined ? phone : existing.phone;
+            const nextEmail = email !== undefined ? email : existing.email;
+            const nextBarcode = barcode !== undefined ? barcode : existing.barcode;
+            const nextFp = fingerprint_id !== undefined ? fingerprint_id : existing.fingerprint_id;
+            const nextUniformExp = uniform_expected !== undefined ? parseFloat(uniform_expected) || 0 : (existing.uniform_expected || 0);
+            const nextStatus = status !== undefined ? status : existing.status;
+
+            db.run(
+                `UPDATE students SET first_name=?, last_name=?, grade=?, class_id=?, gender=?, parent_name=?, parent_phone=?, phone=?, email=?, barcode=?, fingerprint_id=?, uniform_expected=?, status=? WHERE id=?`,
+                [nextFirst, nextLast, nextGrade, nextClassId, nextGender, nextParentName, nextParentPhone, nextPhone, nextEmail, nextBarcode, nextFp, nextUniformExp, nextStatus, req.params.id],
+                function(err2) {
+                    if (err2) return res.status(500).json({ error: err2.message });
+                    res.json({ success: true });
+                }
+            );
+        });
+    });
+
+    app.delete("/api/school/students/:id", auth, (req, res) => {
+        const allowed = ["Admin", "DOS", "Finance", "Accounts", "Bursar", "Headteacher", "HR", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+        const sid = req.params.id;
+        db.serialize(() => {
+            db.run(`DELETE FROM fees WHERE student_id = ?`, [sid], () => {});
+            db.run(`DELETE FROM marks WHERE student_id = ?`, [sid], () => {});
+            db.run(`DELETE FROM class_attendance WHERE student_id = ?`, [sid], () => {});
+            db.run(`DELETE FROM student_gate_attendance WHERE student_id = ?`, [sid], () => {});
+            db.run(`DELETE FROM applications WHERE student_id = ?`, [sid], () => {});
+            db.run(`DELETE FROM visitor_cards WHERE student_id = ?`, [sid], () => {});
+            db.run(`DELETE FROM students WHERE id = ?`, [sid], function(err) {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json({ success: true });
             });
         });
     });
 
     // =====================================================
-    // CLASSES
+    // SCHOOL GATE ATTENDANCE (FINGERPRINT / QR + CLASS GRAPH)
+    // =====================================================
+
+    app.post("/api/school/attendance/clock", (req, res) => {
+        const { barcode, type, scan_method } = req.body;
+        db.get(`SELECT id, class_id, first_name, last_name FROM students WHERE barcode = ? OR student_id = ? OR qr_hash = ? OR fingerprint_id = ?`, [barcode, barcode, barcode, barcode], (err, row) => {
+            if (err) return res.status(500).json({ error: err.message });
+            if (!row) return res.status(404).json({ error: "Student not found" });
+            const method = scan_method || "QR";
+            const scanType = type || "IN";
+            const dateStr = todayISO();
+            db.run(`INSERT INTO attendance_logs (user_type, user_id, scan_type, status) VALUES ('STUDENT', ?, ?, 'PRESENT')`, [row.id, scanType], () => {});
+            db.run(`INSERT INTO student_gate_attendance (student_id, class_id, scan_date, scan_type, scan_method, status) VALUES (?, ?, ?, ?, ?, 'PRESENT')`, [row.id, row.class_id || null, dateStr, scanType, method], function(err2) {
+                if (err2) return res.status(500).json({ error: err2.message });
+                if (io) io.emit("db_updated", { module: "gate_attendance" });
+                res.json({ success: true, message: `${row.first_name} ${row.last_name} clocked ${scanType} via ${method}` });
+            });
+        });
+    });
+
+    app.post("/api/school/attendance/scan", auth, (req, res) => {
+        const { identifier, scan_method, scan_type, scanner_id } = req.body;
+        if (!identifier) return res.status(400).json({ error: "Scan identifier (QR code, Fingerprint ID, or Student ID) is required" });
+        const raw = String(identifier).trim();
+        const method = ["QR", "FINGERPRINT", "BARCODE"].includes(String(scan_method || "").toUpperCase())
+            ? String(scan_method).toUpperCase()
+            : "QR";
+
+        db.get(
+            `SELECT s.*, c.name as class_name, c.id as resolved_class_id
+             FROM students s
+             LEFT JOIN classes c ON (s.class_id = c.id OR LOWER(s.grade) = LOWER(c.name))
+             WHERE s.student_id = ? OR s.barcode = ? OR s.qr_hash = ? OR s.fingerprint_id = ? OR CAST(s.id AS TEXT) = ?`,
+            [raw, raw, raw, raw, raw],
+            (err, student) => {
+                if (err) return res.status(500).json({ error: err.message });
+                if (!student) return res.status(404).json({ error: `No student matched "${raw}"` });
+
+                const dateStr = todayISO();
+                const classId = student.class_id || student.resolved_class_id || null;
+
+                // Check latest scan today for anti-duplicate cooldown & auto IN/OUT toggle
+                db.get(
+                    `SELECT *, ${dbNowExpr} as db_now FROM student_gate_attendance WHERE student_id = ? AND scan_date = ? ORDER BY id DESC LIMIT 1`,
+                    [student.id, dateStr],
+                    (err2, lastScan) => {
+                        if (err2) return res.status(500).json({ error: err2.message });
+                        if (lastScan && lastScan.scan_time && lastScan.db_now) {
+                            const diffSec = (new Date(lastScan.db_now).getTime() - new Date(lastScan.scan_time).getTime()) / 1000;
+                            if (!isNaN(diffSec) && diffSec >= 0 && diffSec < 120 && (!scan_type || scan_type === lastScan.scan_type)) {
+                                return res.status(409).json({
+                                    error: `Duplicate scan blocked: ${student.first_name} ${student.last_name} already scanned ${lastScan.scan_type} moments ago.`,
+                                    student
+                                });
+                            }
+                        }
+
+                        const nextType = scan_type && ["IN", "OUT"].includes(scan_type.toUpperCase())
+                            ? scan_type.toUpperCase()
+                            : (lastScan && lastScan.scan_type === "IN" ? "OUT" : "IN");
+
+                        db.run(
+                            `INSERT INTO student_gate_attendance (student_id, class_id, scan_date, scan_type, scan_method, scanner_id, status)
+                             VALUES (?, ?, ?, ?, ?, ?, 'PRESENT')`,
+                            [student.id, classId, dateStr, nextType, method, scanner_id || req.user.name || "Gate Scanner"],
+                            function(err3) {
+                                if (err3) return res.status(500).json({ error: err3.message });
+                                db.run(`INSERT INTO attendance_logs (user_type, user_id, scan_type, status) VALUES ('STUDENT', ?, ?, 'PRESENT')`, [student.id, nextType], () => {});
+                                if (io) io.emit("db_updated", { module: "gate_attendance" });
+                                res.json({
+                                    success: true,
+                                    scan_id: this.lastID,
+                                    scan_type: nextType,
+                                    scan_method: method,
+                                    student: {
+                                        id: student.id,
+                                        student_id: student.student_id,
+                                        name: `${student.first_name} ${student.last_name}`,
+                                        class_name: student.class_name || student.grade || "Unassigned",
+                                        fingerprint_id: student.fingerprint_id,
+                                        qr_hash: student.qr_hash
+                                    },
+                                    message: `${student.first_name} ${student.last_name} (${student.class_name || student.grade || ""}) clocked ${nextType} via ${method}`
+                                });
+                            }
+                        );
+                    }
+                );
+            }
+        );
+    });
+
+    // Graph comparing school attendance across classes
+    app.get("/api/school/attendance/class-comparison", auth, (req, res) => {
+        const dateStr = req.query.date || todayISO();
+        db.all(`SELECT id, name, grade_level, level_category FROM classes ORDER BY level_category, name`, [], (err, classes) => {
+            if (err) return res.status(500).json({ error: err.message });
+            db.all(`SELECT id, class_id, grade, status FROM students WHERE status != 'REJECTED'`, [], (err2, students) => {
+                if (err2) return res.status(500).json({ error: err2.message });
+                db.all(`SELECT student_id, class_id, scan_type, scan_method FROM student_gate_attendance WHERE scan_date = ?`, [dateStr], (err3, scans) => {
+                    if (err3) return res.status(500).json({ error: err3.message });
+
+                    const comparison = (classes || []).map(c => {
+                        const classStudents = (students || []).filter(s =>
+                            s.class_id === c.id || (s.grade && s.grade.toLowerCase() === c.name.toLowerCase())
+                        );
+                        const studentIds = new Set(classStudents.map(s => s.id));
+                        const classScans = (scans || []).filter(sc => sc.class_id === c.id || studentIds.has(sc.student_id));
+                        const presentIds = new Set(classScans.filter(sc => sc.scan_type === "IN").map(sc => sc.student_id));
+                        const qrCount = classScans.filter(sc => sc.scan_method === "QR").length;
+                        const fpCount = classScans.filter(sc => sc.scan_method === "FINGERPRINT").length;
+                        const barcodeCount = classScans.filter(sc => sc.scan_method === "BARCODE").length;
+                        const total = classStudents.length;
+                        const present = presentIds.size;
+                        const pct = total > 0 ? Math.round((present / total) * 100) : 0;
+
+                        return {
+                            class_id: c.id,
+                            class_name: c.name,
+                            level_category: c.level_category,
+                            total_students: total,
+                            present_count: present,
+                            absent_count: Math.max(0, total - present),
+                            attendance_pct: pct,
+                            qr_scans: qrCount,
+                            fingerprint_scans: fpCount,
+                            barcode_scans: barcodeCount
+                        };
+                    });
+
+                    res.json({ date: dateStr, classes: comparison });
+                });
+            });
+        });
+    });
+
+    app.get("/api/school/attendance/recent-scans", auth, (req, res) => {
+        const dateStr = req.query.date || todayISO();
+        db.all(
+            `SELECT g.*, s.first_name, s.last_name, s.student_id as student_code, s.grade, c.name as class_name
+             FROM student_gate_attendance g
+             LEFT JOIN students s ON g.student_id = s.id
+             LEFT JOIN classes c ON g.class_id = c.id
+             WHERE g.scan_date = ?
+             ORDER BY g.id DESC LIMIT 40`,
+            [dateStr],
+            (err, rows) => {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json(rows || []);
+            }
+        );
+    });
+
+    // =====================================================
+    // CLASSES & SUBJECTS
     // =====================================================
 
     app.get("/api/school/classes", (req, res) => {
         db.all(`SELECT * FROM classes ORDER BY grade_level, name`, [], (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json(rows);
+            res.json(rows || []);
         });
     });
 
     app.post("/api/school/classes", (req, res) => {
-        const { name, grade_level } = req.body;
+        const { name, grade_level, level_category } = req.body;
         if (!name) return res.status(400).json({ error: "Class name required" });
-        db.run(`INSERT INTO classes (name, grade_level) VALUES (?, ?)`, [name, grade_level || name], function(err) {
+        db.run(`INSERT INTO classes (name, grade_level, level_category) VALUES (?, ?, ?)`, [name, grade_level || name, level_category || name], function(err) {
             if (err) return res.status(500).json({ error: err.message });
             res.json({ success: true, class_id: this.lastID });
         });
@@ -94,11 +319,6 @@ module.exports = function(app, db, io, asyncLocalStorage) {
         });
     });
 
-    // =====================================================
-    // SUBJECTS
-    // =====================================================
-
-    // GET all subjects, optionally filtered by level
     app.get("/api/school/subjects", (req, res) => {
         const { level, class_id } = req.query;
         let sql = `SELECT * FROM subjects WHERE 1=1`;
@@ -112,7 +332,6 @@ module.exports = function(app, db, io, asyncLocalStorage) {
         });
     });
 
-    // GET subject counts grouped by level
     app.get("/api/school/subjects/by-level", (req, res) => {
         db.all(
             `SELECT level, COUNT(*) as count FROM subjects WHERE level IS NOT NULL GROUP BY level ORDER BY level`,
@@ -124,21 +343,13 @@ module.exports = function(app, db, io, asyncLocalStorage) {
         );
     });
 
-    // POST add subject — supports multiple levels
-    // Body: { name, code, level }  OR  { name, code, levels: ["Primary P1", "Primary P2", ...] }
     app.post("/api/school/subjects", async (req, res) => {
         const { name, code, level, levels } = req.body;
         if (!name) return res.status(400).json({ error: "Subject name is required" });
-
-        const subjectCode = code || name.substring(0, 5).toUpperCase().replace(/\s/g, '');
-        const targetLevels = levels && Array.isArray(levels) && levels.length > 0
-            ? levels
-            : [level || "General"];
-
+        const subjectCode = code || name.substring(0, 5).toUpperCase().replace(/\s/g, "");
+        const targetLevels = levels && Array.isArray(levels) && levels.length > 0 ? levels : [level || "General"];
         const errors = [];
         const inserted = [];
-
-        // Run inserts sequentially to avoid asyncLocalStorage schema context race conditions
         for (const lv of targetLevels) {
             await new Promise(resolve => {
                 db.run(
@@ -146,9 +357,7 @@ module.exports = function(app, db, io, asyncLocalStorage) {
                     [name, subjectCode, lv],
                     function(err) {
                         if (err) {
-                            if (err.code === '23505' || (err.message && err.message.includes('unique'))) {
-                                // duplicate — skip silently
-                            } else {
+                            if (!(err.code === "23505" || (err.message && err.message.includes("unique")))) {
                                 errors.push(`${lv}: ${err.message}`);
                             }
                         } else {
@@ -159,14 +368,10 @@ module.exports = function(app, db, io, asyncLocalStorage) {
                 );
             });
         }
-
-        if (inserted.length === 0 && errors.length > 0) {
-            return res.status(400).json({ error: errors.join("; ") });
-        }
+        if (inserted.length === 0 && errors.length > 0) return res.status(400).json({ error: errors.join("; ") });
         res.json({ success: true, inserted, errors });
     });
 
-    // DELETE a subject
     app.delete("/api/school/subjects/:id", (req, res) => {
         db.run(`DELETE FROM subjects WHERE id = ?`, [req.params.id], function(err) {
             if (err) return res.status(500).json({ error: err.message });
@@ -176,22 +381,25 @@ module.exports = function(app, db, io, asyncLocalStorage) {
     });
 
     // =====================================================
-    // TEACHER ASSIGNMENTS
+    // TEACHER ASSIGNMENTS & TIMETABLE (Teacher sees ONLY their timetable)
     // =====================================================
 
     app.get("/api/school/teacher-assignments", (req, res) => {
         const { teacher_id } = req.query;
         let sql = `SELECT ta.id, ta.teacher_id, ta.class_id, ta.subject_id,
-                   c.name as class_name, c.grade_level, s.name as subject_name
+                   c.name as class_name, c.grade_level, s.name as subject_name,
+                   u.first_name as teacher_first, u.last_name as teacher_last
                    FROM teacher_assignments ta
                    LEFT JOIN classes c ON ta.class_id = c.id
-                   LEFT JOIN subjects s ON ta.subject_id = s.id WHERE 1=1`;
+                   LEFT JOIN subjects s ON ta.subject_id = s.id
+                   LEFT JOIN users u ON ta.teacher_id = u.id
+                   WHERE 1=1`;
         const params = [];
         if (teacher_id) { sql += ` AND ta.teacher_id = ?`; params.push(teacher_id); }
         sql += ` ORDER BY c.grade_level, c.name, s.name`;
         db.all(sql, params, (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json(rows);
+            res.json(rows || []);
         });
     });
 
@@ -214,14 +422,126 @@ module.exports = function(app, db, io, asyncLocalStorage) {
         });
     });
 
-    // =====================================================
-    // TIMETABLE CURRENT SLOT
-    // =====================================================
+    // Timetable: Teachers ONLY see their own slots; DOS/Admin see all
+    app.get("/api/school/timetable", auth, (req, res) => {
+        const isTeacher = req.user.role === "Teacher";
+        const filterTeacherId = isTeacher ? req.user.id : req.query.teacher_id;
+        const filterClassId = req.query.class_id;
+
+        let sql = `
+            SELECT tt.*,
+                   c.name as class_name,
+                   s.name as subject_name,
+                   u.first_name as teacher_first, u.last_name as teacher_last
+            FROM school_timetable tt
+            LEFT JOIN classes c ON tt.class_id = c.id
+            LEFT JOIN subjects s ON tt.subject_id = s.id
+            LEFT JOIN users u ON tt.teacher_id = u.id
+            WHERE 1=1
+        `;
+        const params = [];
+        if (filterTeacherId) {
+            sql += ` AND tt.teacher_id = ?`;
+            params.push(filterTeacherId);
+        }
+        if (filterClassId) {
+            sql += ` AND tt.class_id = ?`;
+            params.push(filterClassId);
+        }
+        sql += ` ORDER BY CASE tt.day_of_week WHEN 'MON' THEN 1 WHEN 'TUE' THEN 2 WHEN 'WED' THEN 3 WHEN 'THU' THEN 4 WHEN 'FRI' THEN 5 WHEN 'SAT' THEN 6 ELSE 7 END, tt.start_minutes ASC`;
+
+        db.all(sql, params, (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            const formatted = (rows || []).map(r => ({
+                ...r,
+                start_time: formatMinutes(r.start_minutes),
+                end_time: formatMinutes(r.end_minutes)
+            }));
+            res.json(formatted);
+        });
+    });
+
+    app.post("/api/school/timetable", auth, (req, res) => {
+        const allowed = ["DOS", "Admin", "Headteacher", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Only DOS or Admin can manage timetable slots" });
+
+        const { teacher_id, class_id, subject_id, day_of_week, start_time, end_time, start_minutes, end_minutes, room } = req.body;
+        if (!teacher_id || !class_id || !subject_id || !day_of_week) {
+            return res.status(400).json({ error: "Teacher, class, subject, and day are required" });
+        }
+        const startMins = start_minutes !== undefined ? parseInt(start_minutes, 10) : parseMinutes(start_time || "08:00");
+        const endMins = end_minutes !== undefined ? parseInt(end_minutes, 10) : parseMinutes(end_time || "09:00");
+
+        db.run(
+            `INSERT INTO school_timetable (teacher_id, class_id, subject_id, day_of_week, start_minutes, end_minutes, room) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [teacher_id, class_id, subject_id, String(day_of_week).toUpperCase(), startMins, endMins, room || "Main Block"],
+            function(err) {
+                if (err) return res.status(500).json({ error: err.message });
+                // Ensure teacher_assignments also links this teacher to class+subject so roll call/marks work seamlessly
+                db.run(
+                    `INSERT INTO teacher_assignments (teacher_id, class_id, subject_id) VALUES (?, ?, ?) ON CONFLICT(teacher_id, class_id, subject_id) DO NOTHING`,
+                    [teacher_id, class_id, subject_id],
+                    () => {}
+                );
+                res.json({ success: true, id: this.lastID });
+            }
+        );
+    });
+
+    app.delete("/api/school/timetable/:id", auth, (req, res) => {
+        const allowed = ["DOS", "Admin", "Headteacher", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+        db.run(`DELETE FROM school_timetable WHERE id = ?`, [req.params.id], function(err) {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json({ success: true });
+        });
+    });
+
+    // Teacher Roll Call: ONLY students enrolled in that exact class
+    app.get("/api/school/teacher/class-students", auth, (req, res) => {
+        const { class_id } = req.query;
+        if (!class_id) return res.status(400).json({ error: "class_id required" });
+
+        const fetchExactClassStudents = () => {
+            db.get(`SELECT id, name FROM classes WHERE id = ?`, [class_id], (err, cls) => {
+                if (err || !cls) return res.status(404).json({ error: "Class not found" });
+                db.all(
+                    `SELECT id, student_id, first_name, last_name, gender, grade, class_id, barcode, status
+                     FROM students
+                     WHERE status != 'REJECTED' AND (class_id = ? OR LOWER(grade) = LOWER(?))
+                     ORDER BY last_name, first_name`,
+                    [cls.id, cls.name],
+                    (err2, students) => {
+                        if (err2) return res.status(500).json({ error: err2.message });
+                        res.json({ class: cls, students: students || [] });
+                    }
+                );
+            });
+        };
+
+        if (req.user.role === "Teacher") {
+            // Verify teacher actually takes this class
+            db.get(
+                `SELECT 1 as ok FROM teacher_assignments WHERE teacher_id = ? AND class_id = ?
+                 UNION
+                 SELECT 1 as ok FROM school_timetable WHERE teacher_id = ? AND class_id = ?
+                 LIMIT 1`,
+                [req.user.id, class_id, req.user.id, class_id],
+                (err, allowedRow) => {
+                    if (err) return res.status(500).json({ error: err.message });
+                    if (!allowedRow) return res.status(403).json({ error: "Access denied: You are not assigned to this class." });
+                    fetchExactClassStudents();
+                }
+            );
+        } else {
+            fetchExactClassStudents();
+        }
+    });
 
     app.get("/api/school/timetable/current-slot", (req, res) => {
         const { teacher_id } = req.query;
         if (!teacher_id) return res.status(400).json({ error: "teacher_id required" });
-        const days = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+        const days = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
         const now = new Date();
         const dayName = days[now.getDay()];
         const nowMinutes = now.getHours() * 60 + now.getMinutes();
@@ -239,32 +559,28 @@ module.exports = function(app, db, io, asyncLocalStorage) {
     });
 
     // =====================================================
-    // ACTIVE TERM (auto-fill for marks form)
-    // Returns the most recently configured term & year from term_fees
+    // ACTIVE TERM & CLASS ATTENDANCE (ROLL CALL)
     // =====================================================
+
     app.get("/api/school/active-term", (req, res) => {
         db.get(
             `SELECT term, year FROM term_fees ORDER BY year DESC, CASE term WHEN 'Term 3' THEN 3 WHEN 'Term 2' THEN 2 WHEN 'Term 1' THEN 1 ELSE 0 END DESC LIMIT 1`,
             [],
             (err, row) => {
                 if (err || !row) {
-                    return res.json({ term: 'Term 1', year: new Date().getFullYear().toString() });
+                    return res.json({ term: "Term 1", year: new Date().getFullYear().toString() });
                 }
                 res.json({ term: row.term, year: row.year.toString() });
             }
         );
     });
 
-    // =====================================================
-    // CLASS ATTENDANCE (ROLL CALL)
-    // =====================================================
-
     app.post("/api/school/class-attendance", (req, res) => {
         const { class_id, subject_id, teacher_id, date, attendance } = req.body;
         if (!class_id || !subject_id || !teacher_id || !attendance) {
             return res.status(400).json({ error: "Missing required fields" });
         }
-        const today = date || new Date().toISOString().split('T')[0];
+        const today = date || todayISO();
         if (attendance.length === 0) return res.json({ success: true, inserted: 0 });
         let completed = 0, errors = 0;
         attendance.forEach(a => {
@@ -286,10 +602,10 @@ module.exports = function(app, db, io, asyncLocalStorage) {
     });
 
     app.get("/api/school/class-attendance/missing", (req, res) => {
-        const date = req.query.date || new Date().toISOString().split('T')[0];
+        const date = req.query.date || todayISO();
         db.all(`
             SELECT ca.date, ca.status,
-                   s.first_name, s.last_name, s.id as student_id,
+                   s.first_name, s.last_name, s.id as student_id, s.student_id as student_code,
                    c.name as class_name, sub.name as subject_name
             FROM class_attendance ca
             LEFT JOIN students s ON ca.student_id = s.id
@@ -299,12 +615,12 @@ module.exports = function(app, db, io, asyncLocalStorage) {
             ORDER BY c.name, sub.name, s.last_name
         `, [date], (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json(rows);
+            res.json(rows || []);
         });
     });
 
     // =====================================================
-    // MARKS
+    // MARKS, NOTES, REPORTS & DOS OVERSIGHT
     // =====================================================
 
     app.post("/api/school/marks", (req, res) => {
@@ -312,16 +628,15 @@ module.exports = function(app, db, io, asyncLocalStorage) {
         if (!student_id || !subject_id || !term || !year || score === undefined)
             return res.status(400).json({ error: "Missing required fields: student_id, subject_id, term, year, score" });
 
-        // Auto-calculate grade if not provided
         let finalGrade = grade;
         if (!finalGrade && score !== undefined) {
             const s = parseFloat(score);
-            if (s >= 90) finalGrade = 'A';
-            else if (s >= 80) finalGrade = 'B';
-            else if (s >= 70) finalGrade = 'C';
-            else if (s >= 60) finalGrade = 'D';
-            else if (s >= 50) finalGrade = 'E';
-            else finalGrade = 'F';
+            if (s >= 90) finalGrade = "A";
+            else if (s >= 80) finalGrade = "B";
+            else if (s >= 70) finalGrade = "C";
+            else if (s >= 60) finalGrade = "D";
+            else if (s >= 50) finalGrade = "E";
+            else finalGrade = "F";
         }
 
         db.run(
@@ -334,23 +649,24 @@ module.exports = function(app, db, io, asyncLocalStorage) {
         );
     });
 
-
     app.get("/api/school/marks", (req, res) => {
-        const { student_id, term, year } = req.query;
-        let query = `SELECT m.*, s.name as subject_name FROM marks m LEFT JOIN subjects s ON m.subject_id = s.id WHERE 1=1`;
+        const { student_id, term, year, class_id } = req.query;
+        let query = `SELECT m.*, s.name as subject_name, st.first_name, st.last_name, st.student_id as student_code, st.grade as student_grade
+                     FROM marks m
+                     LEFT JOIN subjects s ON m.subject_id = s.id
+                     LEFT JOIN students st ON m.student_id = st.id
+                     WHERE 1=1`;
         let params = [];
         if (student_id) { query += ` AND m.student_id = ?`; params.push(student_id); }
         if (term) { query += ` AND m.term = ?`; params.push(term); }
         if (year) { query += ` AND m.year = ?`; params.push(year); }
+        if (class_id) { query += ` AND (m.class_id = ? OR st.class_id = ?)`; params.push(class_id, class_id); }
+        query += ` ORDER BY m.created_at DESC`;
         db.all(query, params, (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json(rows);
+            res.json(rows || []);
         });
     });
-
-    // =====================================================
-    // NOTES
-    // =====================================================
 
     app.post("/api/school/notes", (req, res) => {
         const { student_id, teacher_id, note_text } = req.body;
@@ -362,15 +678,15 @@ module.exports = function(app, db, io, asyncLocalStorage) {
     });
 
     app.get("/api/school/notes", (req, res) => {
-        db.all(`SELECT n.*, s.first_name, s.last_name FROM student_notes n LEFT JOIN students s ON n.student_id = s.id ORDER BY n.created_at DESC`, [], (err, rows) => {
+        db.all(`SELECT n.*, s.first_name, s.last_name, u.first_name as teacher_first, u.last_name as teacher_last
+                FROM student_notes n
+                LEFT JOIN students s ON n.student_id = s.id
+                LEFT JOIN users u ON n.teacher_id = u.id
+                ORDER BY n.created_at DESC`, [], (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json(rows);
+            res.json(rows || []);
         });
     });
-
-    // =====================================================
-    // REPORTS
-    // =====================================================
 
     app.post("/api/school/reports/generate", (req, res) => {
         const { term, year } = req.body;
@@ -378,61 +694,416 @@ module.exports = function(app, db, io, asyncLocalStorage) {
             if (err) return res.status(500).json({ error: err.message });
             let pos = 1;
             db.serialize(() => {
-                rows.forEach(r => {
+                (rows || []).forEach(r => {
                     db.run(`INSERT INTO reports (student_id, term, year, total_score, average_score, position) VALUES (?,?,?,?,?,?)`, [r.student_id, term, year, r.total_score, r.average_score, pos]);
                     pos++;
                 });
-                res.json({ success: true, message: `Generated reports for ${rows.length} students.` });
+                res.json({ success: true, message: `Generated reports for ${(rows || []).length} students.` });
             });
         });
     });
 
     app.get("/api/school/reports", (req, res) => {
         const { term, year } = req.query;
-        db.all(`SELECT r.*, s.first_name, s.last_name FROM reports r LEFT JOIN students s ON r.student_id = s.id WHERE r.term = ? AND r.year = ? ORDER BY r.position ASC`, [term, year], (err, rows) => {
+        db.all(`SELECT r.*, s.first_name, s.last_name, s.student_id as student_code, s.grade
+                FROM reports r
+                LEFT JOIN students s ON r.student_id = s.id
+                WHERE r.term = ? AND r.year = ?
+                ORDER BY r.position ASC`, [term, year], (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json(rows);
+            res.json(rows || []);
         });
     });
 
     app.post("/api/school/reports/sign", (req, res) => {
         const { report_id, dos_id } = req.body;
-        db.run(`UPDATE reports SET signed_by_dos = ? WHERE id = ?`, [dos_id, report_id], function(err) {
+        db.run(`UPDATE reports SET signed_by_dos = ? WHERE id = ?`, [dos_id || 1, report_id], function(err) {
             if (err) return res.status(500).json({ error: err.message });
             res.json({ success: true });
         });
     });
 
+    // DOS Global Oversight Dashboard Summary
+    app.get("/api/school/dos/overview", auth, (req, res) => {
+        const dateStr = todayISO();
+        db.all(`SELECT id, status FROM students WHERE status != 'REJECTED'`, [], (e1, students) => {
+            db.all(`SELECT id, role FROM users WHERE is_active = 1`, [], (e2, users) => {
+                db.all(`SELECT DISTINCT student_id FROM student_gate_attendance WHERE scan_date = ? AND scan_type = 'IN'`, [dateStr], (e3, presentToday) => {
+                    db.all(`SELECT amount, fee_type FROM fees WHERE status = 'PAID'`, [], (e4, fees) => {
+                        db.all(`SELECT score, class_id FROM marks`, [], (e5, marks) => {
+                            db.all(`SELECT id FROM security_scan_logs WHERE action = 'DENIED_BUDDY_PUNCH'`, [], (e6, blockedLogs) => {
+                                const totalStudents = (students || []).length;
+                                const totalTeachers = (users || []).filter(u => u.role === "Teacher").length;
+                                const presentCount = (presentToday || []).length;
+                                const totalRevenue = (fees || []).reduce((acc, f) => acc + (parseFloat(f.amount) || 0), 0);
+                                const avgScore = (marks || []).length > 0
+                                    ? Math.round(((marks || []).reduce((acc, m) => acc + (parseFloat(m.score) || 0), 0) / marks.length) * 10) / 10
+                                    : 0;
+                                res.json({
+                                    total_students: totalStudents,
+                                    total_teachers: totalTeachers,
+                                    present_today: presentCount,
+                                    attendance_rate: totalStudents > 0 ? Math.round((presentCount / totalStudents) * 100) : 0,
+                                    total_fees_collected: totalRevenue,
+                                    average_performance: avgScore,
+                                    blocked_buddy_punches: (blockedLogs || []).length
+                                });
+                            });
+                        });
+                    });
+                });
+            });
+        });
+    });
+
     // =====================================================
-    // FINANCE
+    // FINANCE ENGINE (Full Database, Queries, Uniform, <50%, Report, SchoolPay API)
     // =====================================================
 
     app.post("/api/school/term-fees", (req, res) => {
-        const { term, year, amount } = req.body;
-        db.run(`INSERT INTO term_fees (term, year, amount) VALUES (?, ?, ?) ON CONFLICT(term, year) DO UPDATE SET amount = excluded.amount`, [term, year, amount], function(err) {
-            if (err) return res.status(500).json({ error: err.message });
-            res.json({ success: true });
-        });
+        const { term, year, amount, uniform_amount } = req.body;
+        if (!term || !year) return res.status(400).json({ error: "Term and year required" });
+        db.run(
+            `INSERT INTO term_fees (term, year, amount, uniform_amount) VALUES (?, ?, ?, ?)
+             ON CONFLICT(term, year) DO UPDATE SET amount = excluded.amount, uniform_amount = excluded.uniform_amount`,
+            [term, year, parseFloat(amount) || 0, parseFloat(uniform_amount) || 0],
+            function(err) {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json({ success: true });
+            }
+        );
     });
 
     app.get("/api/school/term-fees", (req, res) => {
         const { term, year } = req.query;
-        db.get(`SELECT amount FROM term_fees WHERE term = ? AND year = ?`, [term, year], (err, row) => {
+        db.get(`SELECT amount, uniform_amount FROM term_fees WHERE term = ? AND year = ?`, [term || "Term 1", year || new Date().getFullYear().toString()], (err, row) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json({ amount: row ? row.amount : 0 });
+            res.json({ amount: row ? row.amount : 0, uniform_amount: row ? (row.uniform_amount || 0) : 0 });
+        });
+    });
+
+    // Full Students + Payments Database & Smart Queries
+    app.get("/api/school/finance/students-ledger", auth, (req, res) => {
+        const term = req.query.term || "Term 1";
+        const year = req.query.year || new Date().getFullYear().toString();
+        const search = (req.query.search || "").trim().toLowerCase();
+        const queryType = req.query.query_type || "all";
+        const classId = req.query.class_id || "";
+
+        db.get(`SELECT amount, uniform_amount FROM term_fees WHERE term = ? AND year = ?`, [term, year], (err, tf) => {
+            if (err) return res.status(500).json({ error: err.message });
+            const expectedTuition = tf ? (parseFloat(tf.amount) || 0) : 500000;
+            const defaultUniformExp = tf ? (parseFloat(tf.uniform_amount) || 0) : 80000;
+
+            db.all(
+                `SELECT s.*, c.name as class_name
+                 FROM students s
+                 LEFT JOIN classes c ON (s.class_id = c.id OR LOWER(s.grade) = LOWER(c.name))
+                 WHERE s.status != 'REJECTED'
+                 ORDER BY s.last_name, s.first_name`,
+                [],
+                (err2, students) => {
+                    if (err2) return res.status(500).json({ error: err2.message });
+                    db.all(`SELECT * FROM fees WHERE status = 'PAID' ORDER BY paid_at DESC, id DESC`, [], (err3, allFees) => {
+                        if (err3) return res.status(500).json({ error: err3.message });
+
+                        const ledger = (students || []).map(st => {
+                            const studentFees = (allFees || []).filter(f => f.student_id === st.id);
+                            const termFees = studentFees.filter(f => (!f.term || f.term === term) && (!f.year || String(f.year) === String(year)));
+
+                            const uniformPaid = studentFees
+                                .filter(f => (f.fee_type || "").toLowerCase().includes("uniform"))
+                                .reduce((sum, f) => sum + (parseFloat(f.amount) || 0), 0);
+
+                            const tuitionPaid = termFees
+                                .filter(f => !(f.fee_type || "").toLowerCase().includes("uniform"))
+                                .reduce((sum, f) => sum + (parseFloat(f.amount) || 0), 0);
+
+                            const uniformExpected = (parseFloat(st.uniform_expected) || 0) > 0 ? parseFloat(st.uniform_expected) : defaultUniformExp;
+                            const totalPaid = tuitionPaid + uniformPaid;
+                            const totalExpected = expectedTuition + uniformExpected;
+                            const tuitionPct = expectedTuition > 0 ? Math.round((tuitionPaid / expectedTuition) * 1000) / 10 : (tuitionPaid > 0 ? 100 : 0);
+                            const overallPct = totalExpected > 0 ? Math.round((totalPaid / totalExpected) * 1000) / 10 : 0;
+
+                            let uniformStatus = "UNPAID";
+                            if (uniformPaid > 0 && (uniformExpected === 0 || uniformPaid >= uniformExpected)) uniformStatus = "PAID";
+                            else if (uniformPaid > 0) uniformStatus = "PARTIAL";
+
+                            return {
+                                id: st.id,
+                                student_id: st.student_id,
+                                first_name: st.first_name,
+                                last_name: st.last_name,
+                                full_name: `${st.first_name || ""} ${st.last_name || ""}`.trim(),
+                                gender: st.gender || "-",
+                                class_id: st.class_id,
+                                class_name: st.class_name || st.grade || "-",
+                                parent_name: st.parent_name || "-",
+                                parent_phone: st.parent_phone || "-",
+                                barcode: st.barcode || "",
+                                tuition_expected: expectedTuition,
+                                tuition_paid: tuitionPaid,
+                                uniform_expected: uniformExpected,
+                                uniform_paid: uniformPaid,
+                                uniform_status: uniformStatus,
+                                total_expected: totalExpected,
+                                total_paid: totalPaid,
+                                balance: Math.max(0, totalExpected - totalPaid),
+                                percentage: tuitionPct,
+                                overall_percentage: overallPct,
+                                payment_count: studentFees.length,
+                                payments: studentFees
+                            };
+                        });
+
+                        let filtered = ledger;
+                        if (classId) {
+                            filtered = filtered.filter(s => String(s.class_id) === String(classId) || s.class_name.toLowerCase() === String(classId).toLowerCase());
+                        }
+                        if (search) {
+                            filtered = filtered.filter(s =>
+                                s.full_name.toLowerCase().includes(search) ||
+                                (s.student_id || "").toLowerCase().includes(search) ||
+                                (s.parent_phone || "").toLowerCase().includes(search) ||
+                                (s.barcode || "").toLowerCase().includes(search)
+                            );
+                        }
+
+                        if (queryType === "no_uniform") filtered = filtered.filter(s => s.uniform_paid <= 0);
+                        else if (queryType === "under_50") filtered = filtered.filter(s => s.percentage < 50);
+                        else if (queryType === "unpaid") filtered = filtered.filter(s => s.total_paid <= 0);
+                        else if (queryType === "partial") filtered = filtered.filter(s => s.percentage > 0 && s.percentage < 100);
+                        else if (queryType === "paid_full") filtered = filtered.filter(s => s.percentage >= 100);
+
+                        const summary = {
+                            total_students: ledger.length,
+                            filtered_count: filtered.length,
+                            total_collected: ledger.reduce((a, b) => a + b.total_paid, 0),
+                            total_expected: ledger.reduce((a, b) => a + b.total_expected, 0),
+                            total_balance: ledger.reduce((a, b) => a + b.balance, 0),
+                            no_uniform_count: ledger.filter(s => s.uniform_paid <= 0).length,
+                            under_50_count: ledger.filter(s => s.percentage < 50).length,
+                            paid_full_count: ledger.filter(s => s.percentage >= 100).length
+                        };
+
+                        res.json({ term, year, expected_tuition: expectedTuition, expected_uniform: defaultUniformExp, summary, students: filtered });
+                    });
+                }
+            );
+        });
+    });
+
+    // All payments transaction list
+    app.get("/api/school/finance/all-payments", auth, (req, res) => {
+        const search = (req.query.search || "").trim().toLowerCase();
+        const feeType = (req.query.fee_type || "").trim().toLowerCase();
+        const source = (req.query.source || "").trim().toLowerCase();
+
+        db.all(
+            `SELECT f.*, s.first_name, s.last_name, s.student_id as student_number, s.grade, c.name as class_name
+             FROM fees f
+             LEFT JOIN students s ON f.student_id = s.id
+             LEFT JOIN classes c ON s.class_id = c.id
+             ORDER BY f.paid_at DESC, f.id DESC`,
+            [],
+            (err, rows) => {
+                if (err) return res.status(500).json({ error: err.message });
+                let list = rows || [];
+                if (search) {
+                    list = list.filter(r =>
+                        `${r.first_name || ""} ${r.last_name || ""}`.toLowerCase().includes(search) ||
+                        (r.student_number || "").toLowerCase().includes(search) ||
+                        (r.reference_code || "").toLowerCase().includes(search)
+                    );
+                }
+                if (feeType) list = list.filter(r => (r.fee_type || "").toLowerCase() === feeType);
+                if (source) list = list.filter(r => (r.source || "").toLowerCase() === source);
+                res.json(list);
+            }
+        );
+    });
+
+    // Individual student payment report by name OR student number
+    app.get("/api/school/finance/student-report", auth, (req, res) => {
+        const q = (req.query.q || "").trim();
+        const term = req.query.term || "Term 1";
+        const year = req.query.year || new Date().getFullYear().toString();
+        if (!q) return res.status(400).json({ error: "Enter student name or student number" });
+
+        const likeQ = `%${q.toLowerCase()}%`;
+        db.get(`SELECT amount, uniform_amount FROM term_fees WHERE term = ? AND year = ?`, [term, year], (err, tf) => {
+            const expectedTuition = tf ? (parseFloat(tf.amount) || 0) : 500000;
+            const defaultUniformExp = tf ? (parseFloat(tf.uniform_amount) || 0) : 80000;
+
+            db.all(
+                `SELECT s.*, c.name as class_name
+                 FROM students s
+                 LEFT JOIN classes c ON s.class_id = c.id
+                 WHERE LOWER(s.student_id) LIKE ?
+                    OR LOWER(COALESCE(s.barcode, '')) LIKE ?
+                    OR LOWER(COALESCE(s.first_name, '') || ' ' || COALESCE(s.last_name, '')) LIKE ?
+                 LIMIT 10`,
+                [likeQ, likeQ, likeQ],
+                (err2, students) => {
+                    if (err2) return res.status(500).json({ error: err2.message });
+                    if (!students || students.length === 0) return res.status(404).json({ error: `No student found matching "${q}"` });
+
+                    const student = students[0];
+                    db.all(`SELECT * FROM fees WHERE student_id = ? ORDER BY paid_at DESC, id DESC`, [student.id], (err3, payments) => {
+                        if (err3) return res.status(500).json({ error: err3.message });
+                        const paidRows = (payments || []).filter(p => p.status === "PAID");
+                        const uniformPaid = paidRows.filter(p => (p.fee_type || "").toLowerCase().includes("uniform")).reduce((a, b) => a + (parseFloat(b.amount) || 0), 0);
+                        const tuitionPaid = paidRows.filter(p => !(p.fee_type || "").toLowerCase().includes("uniform")).reduce((a, b) => a + (parseFloat(b.amount) || 0), 0);
+                        const uniformExpected = (parseFloat(student.uniform_expected) || 0) > 0 ? parseFloat(student.uniform_expected) : defaultUniformExp;
+                        const totalExpected = expectedTuition + uniformExpected;
+                        const totalPaid = tuitionPaid + uniformPaid;
+
+                        res.json({
+                            student: { ...student, class_name: student.class_name || student.grade || "-" },
+                            matches: students.map(m => ({ id: m.id, student_id: m.student_id, name: `${m.first_name} ${m.last_name}`, grade: m.grade })),
+                            term,
+                            year,
+                            tuition_expected: expectedTuition,
+                            tuition_paid: tuitionPaid,
+                            uniform_expected: uniformExpected,
+                            uniform_paid: uniformPaid,
+                            total_expected: totalExpected,
+                            total_paid: totalPaid,
+                            balance: Math.max(0, totalExpected - totalPaid),
+                            percentage: expectedTuition > 0 ? Math.round((tuitionPaid / expectedTuition) * 1000) / 10 : 0,
+                            payments: payments || []
+                        });
+                    });
+                }
+            );
+        });
+    });
+
+    // Record manual/direct payment (Tuition, Uniform, Registration, Boarding, etc.)
+    app.post("/api/school/finance/payments", auth, (req, res) => {
+        const { student_id, amount, fee_type, term, year, source, reference_code } = req.body;
+        if (!student_id || !amount) return res.status(400).json({ error: "student_id and amount are required" });
+
+        db.get(`SELECT id, student_id, first_name, last_name FROM students WHERE id = ? OR student_id = ?`, [isNaN(student_id) ? -1 : student_id, String(student_id)], (err, st) => {
+            if (err) return res.status(500).json({ error: err.message });
+            if (!st) return res.status(404).json({ error: "Student not found" });
+
+            const ref = reference_code || `PAY-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+            db.run(
+                `INSERT INTO fees (student_id, amount, fee_type, status, paid_at, recorded_by, term, year, source, reference_code)
+                 VALUES (?, ?, ?, 'PAID', CURRENT_TIMESTAMP, ?, ?, ?, ?, ?)`,
+                [st.id, parseFloat(amount), fee_type || "Tuition", req.user.id || 0, term || "Term 1", year || new Date().getFullYear().toString(), source || "Manual", ref],
+                function(err2) {
+                    if (err2) return res.status(500).json({ error: err2.message });
+                    if (io) io.emit("db_updated", { module: "finance" });
+                    res.json({ success: true, id: this.lastID, reference_code: ref, student_name: `${st.first_name} ${st.last_name}` });
+                }
+            );
+        });
+    });
+
+    // SchoolPay API Sync / Update
+    app.post("/api/school/finance/schoolpay-sync", auth, async (req, res) => {
+        const { mode, api_url, school_code, api_key, payments, term, year } = req.body;
+        const targetTerm = term || "Term 1";
+        const targetYear = year || new Date().getFullYear().toString();
+
+        let incomingPayments = Array.isArray(payments) ? payments : [];
+
+        // Live external SchoolPay API endpoint mode
+        if (mode === "api" && api_url) {
+            try {
+                const response = await fetch(api_url, {
+                    method: "GET",
+                    headers: {
+                        "Accept": "application/json",
+                        ...(api_key ? { "Authorization": `Bearer ${api_key}`, "X-API-Key": api_key } : {}),
+                        ...(school_code ? { "X-School-Code": school_code } : {})
+                    }
+                });
+                if (!response.ok) {
+                    return res.status(502).json({ error: `SchoolPay API returned HTTP ${response.status}` });
+                }
+                const payload = await response.json();
+                incomingPayments = Array.isArray(payload) ? payload : (payload.transactions || payload.payments || payload.data || []);
+            } catch (err) {
+                return res.status(502).json({ error: `Failed to reach SchoolPay API: ${err.message}` });
+            }
+        }
+
+        // Simulated SchoolPay API sync for testing when no external endpoint is available
+        if (mode === "simulate_sync") {
+            const activeStudents = await new Promise(resolve =>
+                db.all(`SELECT id, student_id, first_name, last_name FROM students WHERE status != 'REJECTED' LIMIT 5`, [], (e, r) => resolve(r || []))
+            );
+            incomingPayments = activeStudents.map((st, idx) => ({
+                student_id: st.student_id,
+                amount: idx % 2 === 0 ? 250000 : 80000,
+                fee_type: idx % 2 === 0 ? "Tuition" : "Uniform",
+                reference_code: `SP-${todayISO().replace(/-/g, "")}-${st.id}-${idx + 1}`,
+                date: new Date().toISOString()
+            }));
+        }
+
+        if (incomingPayments.length === 0) {
+            return res.json({ success: true, inserted: 0, skipped_duplicates: 0, unmatched: 0, message: "No new transactions found in SchoolPay feed." });
+        }
+
+        let inserted = 0, skipped_duplicates = 0, unmatched = 0;
+
+        for (const p of incomingPayments) {
+            const stCode = String(p.student_id || p.studentNumber || p.reg_no || "").trim();
+            const amt = parseFloat(p.amount || p.amountPaid || 0);
+            const feeType = p.fee_type || p.feeType || "Tuition";
+            const refCode = p.reference_code || p.receiptNumber || p.transactionId || `SP-${stCode}-${amt}-${p.date || todayISO()}`;
+
+            if (!stCode || amt <= 0) { unmatched++; continue; }
+
+            const student = await new Promise(resolve =>
+                db.get(`SELECT id FROM students WHERE student_id = ? OR CAST(id AS TEXT) = ?`, [stCode, stCode], (e, r) => resolve(r))
+            );
+            if (!student) { unmatched++; continue; }
+
+            const existingRef = await new Promise(resolve =>
+                db.get(`SELECT id FROM fees WHERE reference_code = ?`, [refCode], (e, r) => resolve(r))
+            );
+            if (existingRef) { skipped_duplicates++; continue; }
+
+            await new Promise(resolve =>
+                db.run(
+                    `INSERT INTO fees (student_id, amount, fee_type, status, paid_at, recorded_by, term, year, source, reference_code)
+                     VALUES (?, ?, ?, 'PAID', ?, ?, ?, ?, 'SchoolPay API', ?)`,
+                    [student.id, amt, feeType, p.date || new Date().toISOString(), req.user.id || 0, targetTerm, targetYear, refCode],
+                    err2 => { if (!err2) inserted++; resolve(); }
+                )
+            );
+        }
+
+        if (io) io.emit("db_updated", { module: "finance" });
+        res.json({
+            success: true,
+            inserted,
+            skipped_duplicates,
+            unmatched,
+            message: `SchoolPay Sync Complete: ${inserted} new payments posted, ${skipped_duplicates} duplicates skipped, ${unmatched} unmatched.`
         });
     });
 
     app.post("/api/school/payments/bulk-import", (req, res) => {
         const { payments, term, year, recorded_by } = req.body;
-        if (!payments || !Array.isArray(payments)) return res.status(400).json({ error: 'Invalid payments data' });
+        if (!payments || !Array.isArray(payments)) return res.status(400).json({ error: "Invalid payments data" });
         if (payments.length === 0) return res.json({ success: true, inserted: 0 });
         let insertedCount = 0, processedCount = 0;
         const checkDone = () => { processedCount++; if (processedCount === payments.length) res.json({ success: true, inserted: insertedCount }); };
         payments.forEach(p => {
-            db.get(`SELECT id FROM students WHERE student_id = ? OR id = ?`, [p.student_id, p.student_id], (err, student) => {
+            db.get(`SELECT id FROM students WHERE student_id = ? OR CAST(id AS TEXT) = ?`, [String(p.student_id), String(p.student_id)], (err, student) => {
                 if (student) {
-                    db.run(`INSERT INTO fees (student_id, amount, fee_type, status, paid_at, recorded_by, term, year, source) VALUES (?, ?, 'Tuition', 'PAID', ?, ?, ?, ?, 'SchoolPay')`, [student.id, p.amount, p.date || new Date().toISOString(), recorded_by, term, year], (err2) => { if (!err2) insertedCount++; checkDone(); });
+                    db.run(
+                        `INSERT INTO fees (student_id, amount, fee_type, status, paid_at, recorded_by, term, year, source, reference_code)
+                         VALUES (?, ?, ?, 'PAID', ?, ?, ?, ?, 'SchoolPay', ?)`,
+                        [student.id, p.amount, p.fee_type || "Tuition", p.date || new Date().toISOString(), recorded_by || 0, term || "Term 1", year || new Date().getFullYear().toString(), p.reference_code || `BULK-${Date.now()}-${Math.random()}`],
+                        (err2) => { if (!err2) insertedCount++; checkDone(); }
+                    );
                 } else { checkDone(); }
             });
         });
@@ -440,28 +1111,507 @@ module.exports = function(app, db, io, asyncLocalStorage) {
 
     app.get("/api/school/payments/reports", (req, res) => {
         const { term, year, filter } = req.query;
-        db.get(`SELECT amount FROM term_fees WHERE term = ? AND year = ?`, [term, year], (err, tf) => {
+        db.get(`SELECT amount FROM term_fees WHERE term = ? AND year = ?`, [term || "Term 1", year || new Date().getFullYear().toString()], (err, tf) => {
             if (err) return res.status(500).json({ error: err.message });
             const expectedAmount = tf ? tf.amount : 0;
-            db.all(`SELECT s.id, s.first_name, s.last_name, s.student_id, COALESCE(SUM(f.amount), 0) as total_paid FROM students s LEFT JOIN fees f ON s.id = f.student_id AND f.term = ? AND f.year = ? AND f.status = 'PAID' GROUP BY s.id`, [term, year], (err2, students) => {
+            db.all(`SELECT s.id, s.first_name, s.last_name, s.student_id, COALESCE(SUM(f.amount), 0) as total_paid FROM students s LEFT JOIN fees f ON s.id = f.student_id AND f.term = ? AND f.year = ? AND f.status = 'PAID' GROUP BY s.id`, [term || "Term 1", year || new Date().getFullYear().toString()], (err2, students) => {
                 if (err2) return res.status(500).json({ error: err2.message });
-                const report = students.map(s => { const pct = expectedAmount > 0 ? (s.total_paid / expectedAmount) * 100 : 0; return { ...s, expected: expectedAmount, balance: expectedAmount - s.total_paid, percentage: pct }; });
+                const report = (students || []).map(s => {
+                    const pct = expectedAmount > 0 ? (s.total_paid / expectedAmount) * 100 : 0;
+                    return { ...s, expected: expectedAmount, balance: expectedAmount - s.total_paid, percentage: pct };
+                });
                 let filtered = report;
-                if (filter === '100') filtered = report.filter(s => s.percentage >= 100);
-                else if (filter === '50') filtered = report.filter(s => s.percentage < 100 && s.percentage > 0);
-                else if (filter === 'unpaid') filtered = report.filter(s => s.percentage === 0);
+                if (filter === "100") filtered = report.filter(s => s.percentage >= 100);
+                else if (filter === "50") filtered = report.filter(s => s.percentage < 50);
+                else if (filter === "unpaid") filtered = report.filter(s => s.percentage === 0);
                 res.json(filtered);
             });
         });
     });
-    // ==========================================
-    // School Calendar Events
-    // ==========================================
+
+    // =====================================================
+    // PARENT PHONE + OTP LOGIN & VISITOR CARD GENERATION
+    // =====================================================
+
+    app.post("/api/parent/request-otp", (req, res) => {
+        const { phone } = req.body;
+        const norm = normalizePhoneDigits(phone);
+        if (!norm || norm.length < 7) return res.status(400).json({ error: "Enter a valid phone number submitted to the school." });
+
+        db.all(`SELECT id, first_name, last_name, parent_name, parent_phone, grade, student_id FROM students WHERE status != 'REJECTED'`, [], (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            const matchingChildren = (rows || []).filter(r => normalizePhoneDigits(r.parent_phone) === norm);
+            if (matchingChildren.length === 0) {
+                return res.status(404).json({ error: "This phone number is not linked to any student in school records. Use the exact parent phone submitted at admission." });
+            }
+
+            const otp = String(Math.floor(100000 + Math.random() * 900000));
+            const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
+            db.run(
+                `INSERT INTO parent_otps (phone, otp_code, expires_at, verified) VALUES (?, ?, ?, 0)`,
+                [norm, otp, expiresAt],
+                function(err2) {
+                    if (err2) return res.status(500).json({ error: err2.message });
+                    console.log(`[PARENT OTP] Phone: ${phone} (norm: ${norm}) -> OTP: ${otp}`);
+                    res.json({
+                        success: true,
+                        message: `OTP sent to ${phone}. Valid for 10 minutes.`,
+                        children_count: matchingChildren.length,
+                        parent_name: matchingChildren[0].parent_name || "Parent",
+                        dev_otp: otp
+                    });
+                }
+            );
+        });
+    });
+
+    app.post("/api/parent/verify-otp", (req, res) => {
+        const { phone, otp } = req.body;
+        const norm = normalizePhoneDigits(phone);
+        if (!norm || !otp) return res.status(400).json({ error: "Phone number and OTP are required." });
+
+        db.get(
+            `SELECT * FROM parent_otps WHERE phone = ? AND otp_code = ? AND verified = 0 ORDER BY id DESC LIMIT 1`,
+            [norm, String(otp).trim()],
+            (err, otpRow) => {
+                if (err) return res.status(500).json({ error: err.message });
+                if (!otpRow) return res.status(401).json({ error: "Invalid OTP code." });
+                if (new Date(otpRow.expires_at) < new Date()) return res.status(401).json({ error: "OTP has expired. Request a new one." });
+
+                db.run(`UPDATE parent_otps SET verified = 1 WHERE id = ?`, [otpRow.id], () => {});
+
+                db.all(`SELECT id, first_name, last_name, parent_name, parent_phone, student_id, grade FROM students WHERE status != 'REJECTED'`, [], (err2, rows) => {
+                    if (err2) return res.status(500).json({ error: err2.message });
+                    const children = (rows || []).filter(r => normalizePhoneDigits(r.parent_phone) === norm);
+                    if (children.length === 0) return res.status(404).json({ error: "No linked students found." });
+
+                    const parentName = children[0].parent_name || "Parent / Guardian";
+                    const prefix = db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public";
+                    const permissions = { can_see_parent: 1 };
+                    const token = jwt.sign(
+                        {
+                            id: children[0].id,
+                            role: "Parent",
+                            name: parentName,
+                            phone: norm,
+                            raw_phone: phone,
+                            student_ids: children.map(c => c.id),
+                            permissions,
+                            prefix
+                        },
+                        JWT_SECRET,
+                        { expiresIn: "8h" }
+                    );
+
+                    res.json({
+                        success: true,
+                        token,
+                        role: "Parent",
+                        name: parentName,
+                        phone: norm,
+                        children,
+                        prefix
+                    });
+                });
+            }
+        );
+    });
+
+    app.get("/api/parent/dashboard", auth, (req, res) => {
+        const normPhone = req.user.phone || normalizePhoneDigits(req.query.phone || "");
+        db.all(
+            `SELECT s.*, c.name as class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE s.status != 'REJECTED'`,
+            [],
+            (err, students) => {
+                if (err) return res.status(500).json({ error: err.message });
+                const children = req.user.role === "Parent"
+                    ? (students || []).filter(s => normalizePhoneDigits(s.parent_phone) === normPhone)
+                    : (students || []).slice(0, 5);
+
+                const childIds = children.map(c => c.id);
+                db.all(`SELECT * FROM fees WHERE status = 'PAID' ORDER BY paid_at DESC`, [], (e2, fees) => {
+                    db.all(`SELECT m.*, sub.name as subject_name FROM marks m LEFT JOIN subjects sub ON m.subject_id = sub.id ORDER BY m.created_at DESC`, [], (e3, marks) => {
+                        db.all(`SELECT * FROM student_gate_attendance ORDER BY id DESC`, [], (e4, gateLogs) => {
+                            db.all(`SELECT * FROM visitor_cards WHERE parent_phone = ? ORDER BY id DESC`, [normPhone], (e5, cards) => {
+                                const enrichedChildren = children.map(c => {
+                                    const cFees = (fees || []).filter(f => f.student_id === c.id);
+                                    const cMarks = (marks || []).filter(m => m.student_id === c.id);
+                                    const cAttendance = (gateLogs || []).filter(g => g.student_id === c.id);
+                                    return {
+                                        ...c,
+                                        class_name: c.class_name || c.grade || "-",
+                                        total_paid: cFees.reduce((a, b) => a + (parseFloat(b.amount) || 0), 0),
+                                        payments: cFees,
+                                        marks: cMarks.slice(0, 15),
+                                        recent_attendance: cAttendance.slice(0, 10)
+                                    };
+                                });
+
+                                res.json({
+                                    parent_name: req.user.name,
+                                    phone: normPhone,
+                                    children: enrichedChildren,
+                                    visitor_cards: cards || []
+                                });
+                            });
+                        });
+                    });
+                });
+            }
+        );
+    });
+
+    // Parent requests OTP specifically for Visitor Card issuance
+    app.post("/api/parent/visitor-cards/request-otp", auth, (req, res) => {
+        const phone = req.user.phone || normalizePhoneDigits(req.body.phone);
+        if (!phone) return res.status(400).json({ error: "Registered parent phone required" });
+        const otp = String(Math.floor(100000 + Math.random() * 900000));
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+        db.run(`INSERT INTO parent_otps (phone, otp_code, expires_at, verified) VALUES (?, ?, ?, 0)`, [phone, otp, expiresAt], function(err) {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json({ success: true, message: "Visitor Card authorization OTP sent to your phone.", dev_otp: otp });
+        });
+    });
+
+    // Generate a Visitor Card (validated by Parent Phone + OTP)
+    app.post("/api/parent/visitor-cards", auth, (req, res) => {
+        const { student_id, visitor_name, visitor_phone, purpose, valid_date, otp } = req.body;
+        const parentPhone = req.user.phone || normalizePhoneDigits(req.body.parent_phone);
+
+        if (!student_id || !visitor_name || !otp) {
+            return res.status(400).json({ error: "Student, visitor name, and OTP verification are required." });
+        }
+
+        db.get(
+            `SELECT * FROM parent_otps WHERE phone = ? AND otp_code = ? AND verified = 0 ORDER BY id DESC LIMIT 1`,
+            [parentPhone, String(otp).trim()],
+            (err, otpRow) => {
+                if (err) return res.status(500).json({ error: err.message });
+                if (!otpRow) return res.status(401).json({ error: "Invalid OTP. Please request a Visitor Card OTP first." });
+                if (new Date(otpRow.expires_at) < new Date()) return res.status(401).json({ error: "OTP expired. Request a new code." });
+
+                db.get(`SELECT id, first_name, last_name, parent_phone FROM students WHERE id = ?`, [student_id], (err2, st) => {
+                    if (err2 || !st) return res.status(404).json({ error: "Student not found." });
+                    if (req.user.role === "Parent" && normalizePhoneDigits(st.parent_phone) !== parentPhone) {
+                        return res.status(403).json({ error: "You can only generate visitor cards for your own child." });
+                    }
+
+                    db.run(`UPDATE parent_otps SET verified = 1 WHERE id = ?`, [otpRow.id], () => {});
+
+                    const dateStr = (valid_date || todayISO()).trim();
+                    const rand4 = Math.floor(1000 + Math.random() * 9000);
+                    const cardCode = `VIS-${dateStr.replace(/-/g, "")}-${rand4}`;
+                    const barcode = `VIS${dateStr.replace(/-/g, "").slice(2)}${rand4}`;
+
+                    db.run(
+                        `INSERT INTO visitor_cards (card_code, barcode, visitor_name, visitor_phone, parent_phone, student_id, purpose, valid_date, status)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
+                        [cardCode, barcode, visitor_name.trim(), visitor_phone || parentPhone, parentPhone, st.id, purpose || "Parent / Guardian Visit", dateStr],
+                        function(err3) {
+                            if (err3) return res.status(500).json({ error: err3.message });
+                            if (io) io.emit("db_updated", { module: "visitor_cards" });
+                            res.json({
+                                success: true,
+                                card: {
+                                    id: this.lastID,
+                                    card_code: cardCode,
+                                    barcode,
+                                    visitor_name: visitor_name.trim(),
+                                    visitor_phone: visitor_phone || parentPhone,
+                                    parent_phone: parentPhone,
+                                    student_id: st.id,
+                                    student_name: `${st.first_name} ${st.last_name}`,
+                                    purpose: purpose || "Parent / Guardian Visit",
+                                    valid_date: dateStr,
+                                    status: "ACTIVE"
+                                }
+                            });
+                        }
+                    );
+                });
+            }
+        );
+    });
+
+    // =====================================================
+    // SECURITY GATE: BARCODE SCANNING & ANTI-BUDDY-PUNCHING
+    // =====================================================
+
+    app.post("/api/security/scan-barcode", auth, (req, res) => {
+        const { barcode, gate_action } = req.body;
+        if (!barcode) return res.status(400).json({ error: "Barcode is required." });
+        const code = String(barcode).trim();
+        const requestedAction = (gate_action || "AUTO").toUpperCase();
+        const today = todayISO();
+
+        const logSecurityEvent = (entityType, entityId, entityName, action, reason, cb) => {
+            db.run(
+                `INSERT INTO security_scan_logs (barcode, entity_type, entity_id, entity_name, action, reason, photo_verified, security_user_id)
+                 VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
+                [code, entityType, entityId || null, entityName || "Unknown", action, reason || "", req.user.id || 0],
+                () => {
+                    if (io) io.emit("db_updated", { module: "security_logs" });
+                    if (cb) cb();
+                }
+            );
+        };
+
+        // 1. Check Visitor Cards first
+        db.get(
+            `SELECT v.*, ${dbNowExpr} as db_now, s.first_name as student_first, s.last_name as student_last, s.grade as student_grade
+             FROM visitor_cards v
+             LEFT JOIN students s ON v.student_id = s.id
+             WHERE v.barcode = ? OR v.card_code = ?`,
+            [code, code],
+            (err, vCard) => {
+                if (err) return res.status(500).json({ error: err.message });
+                if (vCard) {
+                    if (vCard.status === "REVOKED") {
+                        return logSecurityEvent("VISITOR", vCard.id, vCard.visitor_name, "DENIED_REVOKED", "Visitor card was revoked.", () => {
+                            res.status(403).json({ blocked: true, alert_type: "REVOKED", error: "ACCESS DENIED: This visitor card has been REVOKED." });
+                        });
+                    }
+                    if (vCard.valid_date && vCard.valid_date !== today) {
+                        return logSecurityEvent("VISITOR", vCard.id, vCard.visitor_name, "DENIED_EXPIRED", `Valid date ${vCard.valid_date} != today ${today}`, () => {
+                            res.status(403).json({ blocked: true, alert_type: "EXPIRED", error: `ACCESS DENIED: Visitor card is only valid for ${vCard.valid_date}, not today (${today}).` });
+                        });
+                    }
+                    if (vCard.status === "CHECKED_OUT") {
+                        return logSecurityEvent("VISITOR", vCard.id, vCard.visitor_name, "DENIED_BUDDY_PUNCH", "Visitor card already checked OUT — pass-back attempt blocked.", () => {
+                            res.status(403).json({
+                                blocked: true,
+                                alert_type: "BUDDY_PUNCH",
+                                error: `ANTI-BUDDY-PUNCH BLOCKED: Visitor card ${vCard.card_code} was already used and checked OUT! A new OTP visitor card is required.`
+                            });
+                        });
+                    }
+                    if (vCard.status === "CHECKED_IN") {
+                        // Cooldown check (< 2 mins since check-in -> buddy punch pass-back)
+                        const checkedInMs = vCard.checked_in_at ? new Date(vCard.checked_in_at).getTime() : 0;
+                        const nowMs = vCard.db_now ? new Date(vCard.db_now).getTime() : Date.now();
+                        const elapsedSec = (nowMs - checkedInMs) / 1000;
+                        if (requestedAction === "IN" || (requestedAction === "AUTO" && !isNaN(elapsedSec) && elapsedSec >= 0 && elapsedSec < 120)) {
+                            return logSecurityEvent("VISITOR", vCard.id, vCard.visitor_name, "DENIED_BUDDY_PUNCH", "Card already CHECKED_IN inside gate — pass-back attempt blocked.", () => {
+                                res.status(403).json({
+                                    blocked: true,
+                                    alert_type: "BUDDY_PUNCH",
+                                    error: `ANTI-BUDDY-PUNCH BLOCKED: ${vCard.visitor_name} is ALREADY inside campus! Card cannot be handed back through the gate.`
+                                });
+                            });
+                        }
+                        // Check OUT
+                        db.run(`UPDATE visitor_cards SET status = 'CHECKED_OUT', checked_out_at = CURRENT_TIMESTAMP, scanned_by_security = ? WHERE id = ?`, [req.user.id || 0, vCard.id], () => {
+                            logSecurityEvent("VISITOR", vCard.id, vCard.visitor_name, "OUT", "Visitor checked OUT", () => {
+                                res.json({
+                                    success: true,
+                                    action: "OUT",
+                                    entity_type: "VISITOR",
+                                    entity_name: vCard.visitor_name,
+                                    details: `Visiting ${vCard.student_first} ${vCard.student_last} (${vCard.student_grade || ""}) — Purpose: ${vCard.purpose}`,
+                                    parent_phone: vCard.parent_phone,
+                                    message: `Visitor Checked OUT: ${vCard.visitor_name}`
+                                });
+                            });
+                        });
+                        return;
+                    }
+
+                    // Status is ACTIVE -> Check IN
+                    db.run(`UPDATE visitor_cards SET status = 'CHECKED_IN', checked_in_at = CURRENT_TIMESTAMP, scanned_by_security = ? WHERE id = ?`, [req.user.id || 0, vCard.id], () => {
+                        logSecurityEvent("VISITOR", vCard.id, vCard.visitor_name, "IN", "OTP-verified visitor checked IN", () => {
+                            res.json({
+                                success: true,
+                                action: "IN",
+                                entity_type: "VISITOR",
+                                entity_name: vCard.visitor_name,
+                                details: `Authorized for ${vCard.student_first} ${vCard.student_last} (${vCard.student_grade || ""}) | Parent Phone: ${vCard.parent_phone} | Purpose: ${vCard.purpose}`,
+                                card_code: vCard.card_code,
+                                message: `VERIFIED VISITOR IN: ${vCard.visitor_name}`
+                            });
+                        });
+                    });
+                    return;
+                }
+
+                // 2. Check Student Barcode / Student ID
+                db.get(
+                    `SELECT s.*, c.name as class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE s.barcode = ? OR s.student_id = ?`,
+                    [code, code],
+                    (err2, student) => {
+                        if (err2) return res.status(500).json({ error: err2.message });
+                        if (student) {
+                            const fullName = `${student.first_name} ${student.last_name}`;
+                            db.get(
+                                `SELECT *, ${dbNowExpr} as db_now FROM security_scan_logs WHERE entity_type = 'STUDENT' AND entity_id = ? AND action IN ('IN', 'OUT') ORDER BY id DESC LIMIT 1`,
+                                [student.id],
+                                (err3, lastLog) => {
+                                    const lastIsToday = lastLog && lastLog.scanned_at && lastLog.db_now &&
+                                        new Date(lastLog.scanned_at).toISOString().slice(0, 10) === new Date(lastLog.db_now).toISOString().slice(0, 10);
+                                    const nowMs = lastLog && lastLog.db_now ? new Date(lastLog.db_now).getTime() : Date.now();
+                                    const elapsedSec = lastLog && lastLog.scanned_at ? (nowMs - new Date(lastLog.scanned_at).getTime()) / 1000 : 99999;
+
+                                    if (lastIsToday && !isNaN(elapsedSec) && elapsedSec >= 0 && elapsedSec < 180) {
+                                        return logSecurityEvent("STUDENT", student.id, fullName, "DENIED_BUDDY_PUNCH", `Cooldown lock (${Math.round(elapsedSec)}s) — pass-back attempt blocked`, () => {
+                                            res.status(403).json({
+                                                blocked: true,
+                                                alert_type: "BUDDY_PUNCH",
+                                                entity_name: fullName,
+                                                error: `ANTI-BUDDY-PUNCH BLOCKED: ${fullName} (${student.student_id}) was already scanned ${lastLog.action} ${Math.round(elapsedSec)}s ago! Badge pass-back denied.`
+                                            });
+                                        });
+                                    }
+
+                                    if (lastIsToday && lastLog.action === "IN" && requestedAction === "IN") {
+                                        return logSecurityEvent("STUDENT", student.id, fullName, "DENIED_BUDDY_PUNCH", "Student already checked IN — duplicate IN blocked", () => {
+                                            res.status(403).json({
+                                                blocked: true,
+                                                alert_type: "BUDDY_PUNCH",
+                                                entity_name: fullName,
+                                                error: `ANTI-BUDDY-PUNCH BLOCKED: ${fullName} is ALREADY checked IN! Confirm identity before checking out.`
+                                            });
+                                        });
+                                    }
+
+                                    const nextAction = ["IN", "OUT"].includes(requestedAction)
+                                        ? requestedAction
+                                        : (lastIsToday && lastLog.action === "IN" ? "OUT" : "IN");
+
+                                    db.run(
+                                        `INSERT INTO student_gate_attendance (student_id, class_id, scan_date, scan_type, scan_method, scanner_id, status) VALUES (?, ?, ?, ?, 'BARCODE', 'Security Gate', 'PRESENT')`,
+                                        [student.id, student.class_id || null, today, nextAction],
+                                        () => {}
+                                    );
+                                    logSecurityEvent("STUDENT", student.id, fullName, nextAction, `Student verified at gate (${student.class_name || student.grade || ""})`, () => {
+                                        res.json({
+                                            success: true,
+                                            action: nextAction,
+                                            entity_type: "STUDENT",
+                                            entity_name: fullName,
+                                            details: `Student ID: ${student.student_id} | Class: ${student.class_name || student.grade || "-"} | Parent: ${student.parent_name || "-"} (${student.parent_phone || "-"})`,
+                                            photo_base64: student.photo_base64 || null,
+                                            message: `Student Verified ${nextAction}: ${fullName}`
+                                        });
+                                    });
+                                }
+                            );
+                            return;
+                        }
+
+                        // 3. Check Staff / Teacher Barcode (username or user_code)
+                        db.get(
+                            `SELECT id, first_name, last_name, role, username, user_code, photo_base64 FROM users WHERE username = ? OR user_code = ?`,
+                            [code, code],
+                            (err3, staff) => {
+                                if (err3) return res.status(500).json({ error: err3.message });
+                                if (!staff) {
+                                    return logSecurityEvent("UNKNOWN", null, code, "DENIED_UNKNOWN", "Unrecognized barcode at security gate", () => {
+                                        res.status(404).json({ blocked: true, alert_type: "UNKNOWN", error: `UNRECOGNIZED BARCODE: "${code}" does not match any Student, Staff, or Visitor Card.` });
+                                    });
+                                }
+
+                                const staffName = `${staff.first_name} ${staff.last_name}`;
+                                db.get(
+                                    `SELECT *, ${dbNowExpr} as db_now FROM security_scan_logs WHERE entity_type = 'STAFF' AND entity_id = ? AND action IN ('IN', 'OUT') ORDER BY id DESC LIMIT 1`,
+                                    [staff.id],
+                                    (err4, lastLog) => {
+                                        const lastIsToday = lastLog && lastLog.scanned_at && lastLog.db_now &&
+                                            new Date(lastLog.scanned_at).toISOString().slice(0, 10) === new Date(lastLog.db_now).toISOString().slice(0, 10);
+                                        const nowMs = lastLog && lastLog.db_now ? new Date(lastLog.db_now).getTime() : Date.now();
+                                        const elapsedSec = lastLog && lastLog.scanned_at ? (nowMs - new Date(lastLog.scanned_at).getTime()) / 1000 : 99999;
+
+                                        if (lastIsToday && !isNaN(elapsedSec) && elapsedSec >= 0 && elapsedSec < 180) {
+                                            return logSecurityEvent("STAFF", staff.id, staffName, "DENIED_BUDDY_PUNCH", "Staff badge cooldown lock — buddy punching blocked", () => {
+                                                res.status(403).json({
+                                                    blocked: true,
+                                                    alert_type: "BUDDY_PUNCH",
+                                                    entity_name: staffName,
+                                                    error: `ANTI-BUDDY-PUNCH BLOCKED: Staff badge ${staff.username} was scanned ${Math.round(elapsedSec)}s ago!`
+                                                });
+                                            });
+                                        }
+
+                                        const nextAction = ["IN", "OUT"].includes(requestedAction)
+                                            ? requestedAction
+                                            : (lastIsToday && lastLog.action === "IN" ? "OUT" : "IN");
+
+                                        logSecurityEvent("STAFF", staff.id, staffName, nextAction, `${staff.role} gate scan`, () => {
+                                            res.json({
+                                                success: true,
+                                                action: nextAction,
+                                                entity_type: "STAFF",
+                                                entity_name: staffName,
+                                                details: `Role: ${staff.role} | Code: ${staff.username}`,
+                                                photo_base64: staff.photo_base64 || null,
+                                                message: `Staff Verified ${nextAction}: ${staffName} (${staff.role})`
+                                            });
+                                        });
+                                    }
+                                );
+                            }
+                        );
+                    }
+                );
+            }
+        );
+    });
+
+    app.get("/api/security/logs", auth, (req, res) => {
+        db.all(`SELECT * FROM security_scan_logs ORDER BY id DESC LIMIT 60`, [], (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json(rows || []);
+        });
+    });
+
+    app.get("/api/security/visitors", auth, (req, res) => {
+        db.all(
+            `SELECT v.*, s.first_name as student_first, s.last_name as student_last, s.grade as student_grade
+             FROM visitor_cards v
+             LEFT JOIN students s ON v.student_id = s.id
+             ORDER BY v.id DESC LIMIT 50`,
+            [],
+            (err, rows) => {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json(rows || []);
+            }
+        );
+    });
+
+    // =====================================================
+    // NOTICES (NEWS & REMINDERS) & CALENDAR EVENTS
+    // =====================================================
+
+    app.get("/api/school/notices", (req, res) => {
+        db.all(`SELECT * FROM school_notices ORDER BY id DESC LIMIT 30`, [], (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json(rows || []);
+        });
+    });
+
+    app.post("/api/school/notices", auth, (req, res) => {
+        const { title, body, target_role } = req.body;
+        if (!title || !body) return res.status(400).json({ error: "Title and message required" });
+        db.run(
+            `INSERT INTO school_notices (title, body, target_role, created_by) VALUES (?, ?, ?, ?)`,
+            [title, body, target_role || "ALL", req.user.name || req.user.role],
+            function(err) {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json({ success: true, id: this.lastID });
+            }
+        );
+    });
+
+    app.delete("/api/school/notices/:id", auth, (req, res) => {
+        db.run(`DELETE FROM school_notices WHERE id = ?`, [req.params.id], function(err) {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json({ success: true });
+        });
+    });
 
     app.get("/api/school/events", (req, res) => {
         db.all(`SELECT * FROM school_events ORDER BY event_date ASC`, [], (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json(rows);
+            res.json(rows || []);
         });
     });
 
@@ -470,25 +1620,23 @@ module.exports = function(app, db, io, asyncLocalStorage) {
         db.run(
             `INSERT INTO school_events (title, event_date, event_type, description) VALUES (?, ?, ?, ?)`,
             [title, event_date, event_type, description],
-            function (err) {
+            function(err) {
                 if (err) return res.status(500).json({ error: err.message });
                 res.json({ success: true, id: this.lastID });
             }
         );
     });
 
-
     app.delete("/api/school/events/:id", (req, res) => {
-        db.run(`DELETE FROM school_events WHERE id = ?`, [req.params.id], function (err) {
+        db.run(`DELETE FROM school_events WHERE id = ?`, [req.params.id], function(err) {
             if (err) return res.status(500).json({ error: err.message });
             res.json({ success: true });
         });
     });
 
-    // GET /api/school/users — staff count for Hardware Radar and other stats
     app.get("/api/school/users", (req, res) => {
         db.all(
-            `SELECT id, first_name, last_name, email, role, username, is_active FROM users ORDER BY id`,
+            `SELECT id, first_name, last_name, email, phone, role, username, is_active FROM users ORDER BY id`,
             [],
             (err, rows) => {
                 if (err) return res.status(500).json({ error: err.message });

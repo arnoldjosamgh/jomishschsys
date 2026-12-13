@@ -24,12 +24,7 @@
       --input-text: #0f172a;
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      user-select: none;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       font-family: 'Plus Jakarta Sans', sans-serif;
@@ -42,7 +37,6 @@
       overflow-x: hidden;
     }
 
-    /* FULL SCREEN VIEWPORT */
     .app-viewport {
       width: 100vw;
       min-height: 100vh;
@@ -54,13 +48,13 @@
       overflow-x: hidden;
     }
 
-    /* TOP BANNER (PHOTO 1) - FULL SCREEN */
+    /* TOP BANNER (PHOTO 1) */
     .top-hero-banner {
       width: 100%;
       background: linear-gradient(160deg, var(--dark-banner-top) 0%, var(--dark-banner-bot) 100%);
       border-bottom-left-radius: 60px;
       border-bottom-right-radius: 60px;
-      padding: 40px 20px 48px 20px;
+      padding: 34px 20px 42px 20px;
       text-align: center;
       position: relative;
       box-shadow: 0 12px 30px -5px rgba(15, 23, 42, 0.35);
@@ -69,7 +63,7 @@
 
     .title-school {
       font-family: 'Permanent Marker', cursive;
-      font-size: clamp(42px, 5vw, 64px);
+      font-size: clamp(38px, 4.8vw, 60px);
       line-height: 1;
       color: var(--accent-orange);
       text-transform: uppercase;
@@ -81,7 +75,7 @@
 
     .title-management {
       font-family: 'Permanent Marker', cursive;
-      font-size: clamp(46px, 5.5vw, 72px);
+      font-size: clamp(42px, 5.2vw, 68px);
       line-height: 1.05;
       color: var(--accent-orange);
       text-transform: uppercase;
@@ -94,7 +88,7 @@
 
     .title-systems {
       font-family: 'Permanent Marker', cursive;
-      font-size: clamp(52px, 6vw, 80px);
+      font-size: clamp(48px, 5.8vw, 76px);
       line-height: 0.9;
       color: var(--accent-cyan);
       transform: rotate(-7deg);
@@ -104,18 +98,58 @@
       text-shadow: 0 5px 22px rgba(56, 189, 248, 0.55);
     }
 
-    /* LOGIN FORM (PHOTO 1) - FULL SCREEN CENTERED */
+    /* LOGIN AREA */
     .login-content {
-      padding: 50px 30px;
+      padding: 32px 30px 20px 30px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 28px;
+      gap: 20px;
       flex: 1;
       justify-content: center;
       width: 100%;
-      max-width: 620px;
+      max-width: 660px;
       margin: 0 auto;
+    }
+
+    .mode-switcher {
+      display: flex;
+      gap: 10px;
+      background: #f1f5f9;
+      padding: 6px;
+      border-radius: 30px;
+      border: 1px solid #cbd5e1;
+      margin-bottom: 6px;
+    }
+
+    .mode-pill {
+      padding: 9px 22px;
+      border-radius: 24px;
+      border: none;
+      background: transparent;
+      font-weight: 800;
+      font-size: 13px;
+      color: #475569;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .mode-pill.active {
+      background: #0f172a;
+      color: var(--accent-cyan);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+    }
+
+    .auth-panel {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 22px;
+      width: 100%;
+    }
+
+    .auth-panel.active {
+      display: flex;
     }
 
     .login-row {
@@ -128,10 +162,10 @@
 
     .login-row label {
       font-weight: 800;
-      font-size: 17px;
+      font-size: 16px;
       letter-spacing: 0.8px;
       color: #0f172a;
-      width: 160px;
+      width: 170px;
       flex-shrink: 0;
     }
 
@@ -140,14 +174,13 @@
       background: var(--input-bg);
       border: 2px solid var(--input-border);
       outline: none;
-      height: 52px;
+      height: 50px;
       border-radius: 10px;
       padding: 0 18px;
       font-size: 16px;
       font-weight: 600;
       color: var(--input-text);
       transition: all 0.2s ease;
-      box-shadow: inset 0 2px 4px rgba(0,0,0,0.03);
     }
 
     .login-input:focus {
@@ -160,13 +193,12 @@
       background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-primary-dark) 100%);
       color: #ffffff;
       font-weight: 800;
-      font-size: 17px;
+      font-size: 16px;
       letter-spacing: 0.8px;
-      padding: 14px 75px;
+      padding: 13px 65px;
       border-radius: 35px;
       border: none;
       cursor: pointer;
-      margin-top: 15px;
       box-shadow: 0 10px 25px var(--brand-primary-glow);
       transition: all 0.2s;
     }
@@ -176,33 +208,75 @@
       box-shadow: 0 14px 28px rgba(2, 132, 199, 0.45);
     }
 
-    .error-box {
+    .btn-secondary-pill {
+      background: #0f172a;
+      color: var(--accent-cyan);
+      font-weight: 800;
+      font-size: 13px;
+      padding: 10px 22px;
+      border-radius: 25px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-secondary-pill:hover {
+      background: var(--brand-primary);
+      color: #fff;
+    }
+
+    .demo-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .demo-chip {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
+      padding: 6px 14px;
+      border-radius: 18px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .demo-chip:hover {
+      background: #0f172a;
+      color: var(--accent-cyan);
+      border-color: #0f172a;
+    }
+
+    .msg-box {
       display: none;
-      color: #ef4444;
-      background: #fee2e2;
-      border: 1px solid #f87171;
-      padding: 10px 20px;
-      border-radius: 8px;
-      font-size: 14px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 13px;
       font-weight: 700;
       width: 100%;
       text-align: center;
     }
+    .msg-error { color: #b91c1c; background: #fee2e2; border: 1px solid #f87171; }
+    .msg-info { color: #0369a1; background: #e0f2fe; border: 1px solid #38bdf8; }
 
-    /* BOTTOM NEWS & REMINDERS BANNER (PHOTO 1) - FULL SCREEN WIDE */
+    /* BOTTOM NEWS & REMINDERS BANNER (PHOTO 1) */
     .news-reminders-banner {
       position: relative;
       width: calc(100% - 60px);
       max-width: 1300px;
       background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
       clip-path: polygon(4% 0%, 96% 0%, 100% 50%, 96% 100%, 4% 100%, 0% 50%);
-      padding: 30px 20px;
+      padding: 24px 20px;
       text-align: center;
-      margin: 20px auto 25px auto;
+      margin: 10px auto 20px auto;
       cursor: pointer;
       box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
       border-top: 1px solid rgba(255, 71, 87, 0.25);
-      transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s;
+      transition: transform 0.25s, box-shadow 0.25s;
     }
 
     .news-reminders-banner:hover {
@@ -212,18 +286,18 @@
 
     .news-faded-bg {
       font-family: 'Permanent Marker', cursive;
-      font-size: clamp(52px, 6vw, 76px);
+      font-size: clamp(46px, 5.5vw, 70px);
       color: rgba(148, 163, 184, 0.25);
       line-height: 0.8;
       transform: rotate(-5deg);
       display: block;
-      margin-bottom: -20px;
+      margin-bottom: -16px;
       letter-spacing: 2px;
     }
 
     .reminders-fg {
       font-family: 'Permanent Marker', cursive;
-      font-size: clamp(62px, 7vw, 92px);
+      font-size: clamp(54px, 6.2vw, 82px);
       color: var(--accent-red);
       transform: rotate(-5deg);
       display: block;
@@ -231,10 +305,9 @@
       line-height: 1;
     }
 
-    /* Modal / Drawer */
     .modal-overlay {
-      position: absolute;
-      top: 0; left: 0; right: 0; bottom: 0;
+      position: fixed;
+      inset: 0;
       background: rgba(15, 23, 42, 0.65);
       backdrop-filter: blur(4px);
       display: none;
@@ -253,6 +326,12 @@
       box-shadow: 0 -12px 35px rgba(0,0,0,0.3);
       border-top: 4px solid var(--accent-red);
     }
+
+    @media (max-width: 600px) {
+      .login-row { flex-direction: column; align-items: stretch; gap: 8px; }
+      .login-row label { width: auto; }
+      .title-systems { margin-left: 40px; }
+    }
   </style>
 </head>
 <body>
@@ -265,23 +344,59 @@
       <span class="title-systems">systems</span>
     </div>
 
-    <!-- LOGIN FORM -->
-    <form class="login-content" id="login-form">
-      <div id="error-msg" class="error-box"></div>
-
-      <div class="login-row">
-        <label for="username">USER NAME</label>
-        <input type="text" id="username" class="login-input" placeholder="admin" required autofocus>
+    <!-- LOGIN AREA -->
+    <div class="login-content">
+      <div class="mode-switcher">
+        <button type="button" class="mode-pill active" id="tab-staff" onclick="switchAuthMode('staff')">Staff / DOS / Finance / Teacher / Security</button>
+        <button type="button" class="mode-pill" id="tab-parent" onclick="switchAuthMode('parent')">Parent (Phone &amp; OTP)</button>
       </div>
 
-      <div class="login-row">
-        <label for="password">PASSWORD</label>
-        <input type="password" id="password" class="login-input" placeholder="••••••••" required>
-      </div>
+      <div id="error-msg" class="msg-box msg-error"></div>
+      <div id="info-msg" class="msg-box msg-info"></div>
 
-      <button type="submit" class="btn-login" id="btn-login">Login</button>
-      <button type="button" onclick="tryDemo()" style="background:none; border:none; color:#64748b; font-size:13px; cursor:pointer; font-weight:700; margin-top:-5px;">Try Demo Mode</button>
-    </form>
+      <!-- STAFF LOGIN -->
+      <form class="auth-panel active" id="staff-login-form">
+        <div class="login-row">
+          <label for="username">USER NAME</label>
+          <input type="text" id="username" class="login-input" placeholder="e.g. TSCH00001" required autofocus>
+        </div>
+
+        <div class="login-row">
+          <label for="password">PASSWORD</label>
+          <input type="password" id="password" class="login-input" placeholder="••••••••" required>
+        </div>
+
+        <button type="submit" class="btn-login" id="btn-login">Login</button>
+
+        <div style="text-align:center;">
+          <div style="font-size:11px; font-weight:800; color:#64748b; text-transform:uppercase; letter-spacing:1px; margin-bottom:8px;">Quick Role Demo Access</div>
+          <div class="demo-bar">
+            <button type="button" class="demo-chip" onclick="tryRoleDemo('DOS')">DOS Oversight</button>
+            <button type="button" class="demo-chip" onclick="tryRoleDemo('Finance')">Finance</button>
+            <button type="button" class="demo-chip" onclick="tryRoleDemo('Teacher')">Teacher</button>
+            <button type="button" class="demo-chip" onclick="tryRoleDemo('Security')">Security Gate</button>
+          </div>
+        </div>
+      </form>
+
+      <!-- PARENT PHONE + OTP LOGIN -->
+      <form class="auth-panel" id="parent-login-form">
+        <div class="login-row">
+          <label for="parent-phone">PHONE NUMBER</label>
+          <input type="tel" id="parent-phone" class="login-input" placeholder="Phone submitted to school (e.g. 0772123456)" required>
+        </div>
+
+        <div class="login-row" id="otp-input-row" style="display:none;">
+          <label for="parent-otp">OTP CODE</label>
+          <input type="text" id="parent-otp" class="login-input" placeholder="Enter 6-digit OTP" maxlength="6">
+        </div>
+
+        <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
+          <button type="button" class="btn-secondary-pill" id="btn-send-otp" onclick="requestParentOTP()">Send OTP to School Phone</button>
+          <button type="submit" class="btn-login" id="btn-verify-otp" style="display:none; padding:12px 45px;">Verify OTP &amp; Login</button>
+        </div>
+      </form>
+    </div>
 
     <!-- BOTTOM BANNER -->
     <div class="news-reminders-banner" onclick="openNewsModal()">
@@ -292,10 +407,12 @@
     <!-- NEWS & REMINDERS DRAWER -->
     <div id="news-modal" class="modal-overlay" onclick="closeNewsModal(event)">
       <div class="modal-drawer">
-        <h3 style="margin-bottom:14px; font-weight:900; color:var(--accent-red); font-size:20px;">📢 NEWS & REMINDERS</h3>
-        <p style="margin-bottom:10px; font-weight:600; color:#334155; font-size:15px;">• Mid-term examinations schedule has been uploaded.</p>
-        <p style="margin-bottom:10px; font-weight:600; color:#334155; font-size:15px;">• Fee clearance deadline for Term 2 is this Friday.</p>
-        <p style="margin-bottom:20px; font-weight:600; color:#334155; font-size:15px;">• Parents & Teachers Annual Assembly at 2:00 PM.</p>
+        <h3 style="margin-bottom:14px; font-weight:900; color:var(--accent-red); font-size:20px;">NEWS &amp; REMINDERS</h3>
+        <div id="login-notices-list" style="margin-bottom:18px; color:#334155; font-weight:600; font-size:15px;">
+          <p style="margin-bottom:8px;">• Mid-term examinations schedule has been uploaded.</p>
+          <p style="margin-bottom:8px;">• Fee clearance &amp; uniform verification for Term 1/2 active in Finance.</p>
+          <p>• Parents can log in with their school-registered phone number + OTP to generate Visitor Cards.</p>
+        </div>
         <button class="btn-login" style="width:100%; padding:12px;" onclick="document.getElementById('news-modal').classList.remove('open')">Dismiss</button>
       </div>
     </div>
@@ -304,45 +421,84 @@
   <script>
     const BASE = window.location.protocol === 'file:' ? 'http://localhost:3005' : window.location.origin;
 
-    function openNewsModal() {
-      document.getElementById('news-modal').classList.add('open');
-    }
-    function closeNewsModal(e) {
-      if (e.target.id === 'news-modal') {
-        document.getElementById('news-modal').classList.remove('open');
-      }
+    function switchAuthMode(mode) {
+      document.getElementById('error-msg').style.display = 'none';
+      document.getElementById('info-msg').style.display = 'none';
+      document.getElementById('tab-staff').classList.toggle('active', mode === 'staff');
+      document.getElementById('tab-parent').classList.toggle('active', mode === 'parent');
+      document.getElementById('staff-login-form').classList.toggle('active', mode === 'staff');
+      document.getElementById('parent-login-form').classList.toggle('active', mode === 'parent');
     }
 
-    async function tryDemo() {
+    function showErr(msg) {
+      const el = document.getElementById('error-msg');
+      el.textContent = msg;
+      el.style.display = 'block';
+      document.getElementById('info-msg').style.display = 'none';
+    }
+
+    function showInfo(msg) {
+      const el = document.getElementById('info-msg');
+      el.textContent = msg;
+      el.style.display = 'block';
+      document.getElementById('error-msg').style.display = 'none';
+    }
+
+    async function openNewsModal() {
+      document.getElementById('news-modal').classList.add('open');
       try {
-        const res = await fetch(`${BASE}/api/login/demo`, { method: 'POST' });
-        const data = await res.json();
+        const res = await fetch(`${BASE}/api/school/notices`);
         if (res.ok) {
-          localStorage.setItem('jomish_token', data.token);
-          localStorage.setItem('jomish_role', data.role);
-          localStorage.setItem('jomish_name', data.name);
-          localStorage.setItem('jomish_permissions', JSON.stringify(data.permissions));
-          localStorage.setItem('jomish_user_id', data.user_id);
-          localStorage.setItem('jomish_prefix', data.prefix);
-          localStorage.setItem('jomish_demo', 'true');
-          window.location.href = 'index.html';
-          return;
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            document.getElementById('login-notices-list').innerHTML = rows.slice(0, 6).map(n =>
+              `<p style="margin-bottom:10px;">• <strong>${escapeHtml(n.title)}:</strong> ${escapeHtml(n.body)}</p>`
+            ).join('');
+          }
         }
       } catch (e) {}
-      localStorage.setItem('jomish_token', 'DEMO_TOKEN');
-      localStorage.setItem('jomish_role', 'ADMIN');
-      localStorage.setItem('jomish_name', 'Administrator');
+    }
+
+    function closeNewsModal(e) {
+      if (e.target.id === 'news-modal') document.getElementById('news-modal').classList.remove('open');
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function saveSessionAndRedirect(data) {
+      localStorage.setItem('jomish_token', data.token);
+      localStorage.setItem('jomish_role', data.role);
+      localStorage.setItem('jomish_name', data.name || data.role);
+      localStorage.setItem('jomish_user_id', data.user_id || '');
+      if (data.phone) localStorage.setItem('jomish_phone', data.phone);
+      if (data.prefix) localStorage.setItem('jomish_prefix', data.prefix);
+      if (data.permissions) localStorage.setItem('jomish_permissions', JSON.stringify(data.permissions));
       window.location.href = 'index.html';
     }
 
-    document.getElementById('login-form').addEventListener('submit', async (e) => {
+    async function tryRoleDemo(role) {
+      try {
+        const res = await fetch(`${BASE}/api/login/demo`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role })
+        });
+        const data = await res.json();
+        if (res.ok) return saveSessionAndRedirect(data);
+        showErr(data.error || 'Demo login failed.');
+      } catch (e) {
+        showErr('Cannot reach server to start demo session.');
+      }
+    }
+
+    document.getElementById('staff-login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const username = document.getElementById('username').value.trim();
       const password = document.getElementById('password').value;
-      const errorEl = document.getElementById('error-msg');
       const btn = document.getElementById('btn-login');
-
-      errorEl.style.display = 'none';
+      document.getElementById('error-msg').style.display = 'none';
       btn.textContent = 'Logging in...';
       btn.disabled = true;
 
@@ -353,33 +509,80 @@
           body: JSON.stringify({ username, password })
         });
         const data = await res.json();
-
         if (res.ok) {
-          localStorage.setItem('jomish_token', data.token);
-          localStorage.setItem('jomish_role', data.role);
-          localStorage.setItem('jomish_name', data.name);
-          localStorage.setItem('jomish_permissions', JSON.stringify(data.permissions));
-          localStorage.setItem('jomish_user_id', data.user_id);
-          if (data.prefix) localStorage.setItem('jomish_prefix', data.prefix);
-          window.location.href = 'index.html';
+          saveSessionAndRedirect(data);
         } else {
-          errorEl.textContent = data.error || 'Invalid credentials';
-          errorEl.style.display = 'block';
+          showErr(data.error || 'Invalid credentials');
           btn.textContent = 'Login';
           btn.disabled = false;
         }
       } catch (err) {
-        if (username.toLowerCase() === 'admin' && (password === '1234' || password === 'admin' || password === '123456')) {
-          localStorage.setItem('jomish_token', 'OFFLINE_DEMO');
-          localStorage.setItem('jomish_role', 'ADMIN');
-          localStorage.setItem('jomish_name', 'Administrator');
-          window.location.href = 'index.html';
-          return;
-        }
-        errorEl.textContent = 'Unable to reach server. Try demo mode or check connection.';
-        errorEl.style.display = 'block';
+        showErr('Unable to reach server. Check connection.');
         btn.textContent = 'Login';
         btn.disabled = false;
+      }
+    });
+
+    async function requestParentOTP() {
+      const phone = document.getElementById('parent-phone').value.trim();
+      if (!phone) return showErr('Enter the phone number submitted to the school.');
+      const btn = document.getElementById('btn-send-otp');
+      btn.disabled = true;
+      btn.textContent = 'Sending OTP...';
+
+      try {
+        const res = await fetch(`${BASE}/api/parent/request-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          document.getElementById('otp-input-row').style.display = 'flex';
+          document.getElementById('btn-verify-otp').style.display = 'inline-block';
+          btn.textContent = 'Resend OTP';
+          showInfo(`${data.message} (SMS OTP: ${data.dev_otp})`);
+          document.getElementById('parent-otp').focus();
+        } else {
+          showErr(data.error || 'Phone number not found.');
+          btn.textContent = 'Send OTP to School Phone';
+        }
+      } catch (e) {
+        showErr('Unable to reach server.');
+        btn.textContent = 'Send OTP to School Phone';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('parent-login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const phone = document.getElementById('parent-phone').value.trim();
+      const otp = document.getElementById('parent-otp').value.trim();
+      if (!otp) return showErr('Enter the 6-digit OTP sent to your phone.');
+
+      const btn = document.getElementById('btn-verify-otp');
+      btn.disabled = true;
+      btn.textContent = 'Verifying...';
+
+      try {
+        const res = await fetch(`${BASE}/api/parent/verify-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, otp })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          saveSessionAndRedirect(data);
+        } else {
+          showErr(data.error || 'OTP verification failed.');
+          btn.disabled = false;
+          btn.textContent = 'Verify OTP & Login';
+        }
+      } catch (err) {
+        showErr('Network error verifying OTP.');
+        btn.disabled = false;
+        btn.textContent = 'Verify OTP & Login';
       }
     });
   </script>

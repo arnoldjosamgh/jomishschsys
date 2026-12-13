@@ -194,6 +194,12 @@ app.use((req, res, next) => {
       const user = jwt.verify(token, JWT_SECRET);
       if (user.prefix) prefix = user.prefix;
     } catch (e) {}
+  } else if (req.headers["x-company-prefix"]) {
+    prefix = String(req.headers["x-company-prefix"]).trim();
+  } else if (req.body && req.body.prefix) {
+    prefix = String(req.body.prefix).trim();
+  } else if (req.path.startsWith("/api/parent/") || req.path.startsWith("/api/security/")) {
+    prefix = db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH") : "public";
   }
 
   // 2. Override for login endpoint parsing (e.g. ABC00001 -> prefix ABC)
@@ -217,7 +223,7 @@ app.use((req, res, next) => {
   }
 
   const schemaName =
-    prefix === "public" ? "public" : "t_" + prefix.toLowerCase();
+    prefix.toLowerCase() === "public" ? "public" : "t_" + prefix.toLowerCase();
 
   db.asyncLocalStorage.run(schemaName, () => {
     next();
@@ -385,35 +391,58 @@ app.get("/api/employees", authenticateToken, (req, res) => {
 });
 
 app.post("/api/login/demo", (req, res) => {
-  // Generate a valid JWT token representing a "Demo CEO" for the demo schema
+  const requestedRole = (req.body && req.body.role) ? String(req.body.role) : "DOS";
+  const allowedDemoRoles = ["DOS", "Finance", "Accounts", "Teacher", "Security", "Admin", "CEO"];
+  const role = allowedDemoRoles.includes(requestedRole) ? requestedRole : "DOS";
+  const prefix = db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public";
   const permissions = {
-    can_see_dashboard: 1,
-    can_see_hr: 1,
+    can_see_dashboard: ["DOS", "Admin", "CEO"].includes(role) ? 1 : 0,
+    can_see_hr: ["DOS", "Admin", "CEO"].includes(role) ? 1 : 0,
     can_see_attendance: 1,
-    can_see_sme: 1,
-    can_see_pos: 1,
-    can_see_secretary: 1,
-    can_see_transport: 1,
+    can_see_sme: 0,
+    can_see_pos: 0,
+    can_see_secretary: ["DOS", "Admin", "CEO"].includes(role) ? 1 : 0,
+    can_see_transport: 0,
+    can_see_accounts: ["DOS", "Finance", "Accounts", "Admin", "CEO"].includes(role) ? 1 : 0,
+    can_see_dos: ["DOS", "Admin", "CEO"].includes(role) ? 1 : 0,
+    can_see_teacher: ["DOS", "Teacher", "Admin", "CEO"].includes(role) ? 1 : 0,
+    can_see_security: ["DOS", "Security", "Admin", "CEO"].includes(role) ? 1 : 0,
   };
-  const token = jwt.sign(
-    { id: 99999, role: "CEO", name: "Demo CEO", permissions, prefix: "demo" },
-    JWT_SECRET,
-    { expiresIn: "8h" },
-  );
-  res.cookie("jomish_auth", token, {
-    httpOnly: true,
-    secure: false,
-    sameSite: "lax",
-    maxAge: 8 * 60 * 60 * 1000,
-  });
-  res.json({
-    token,
-    role: "CEO",
-    name: "Demo CEO",
-    permissions,
-    user_id: 99999,
-    prefix: "demo",
-  });
+
+  const issueDemoToken = (userId, displayName) => {
+    const token = jwt.sign(
+      { id: userId, role, name: displayName, permissions, prefix },
+      JWT_SECRET,
+      { expiresIn: "8h" },
+    );
+    res.cookie("jomish_auth", token, {
+      httpOnly: true,
+      secure: false,
+      sameSite: "lax",
+      maxAge: 8 * 60 * 60 * 1000,
+    });
+    res.json({
+      token,
+      role,
+      name: displayName,
+      permissions,
+      user_id: userId,
+      prefix,
+    });
+  };
+
+  // If Teacher demo requested, pick first actual Teacher user in school DB so timetable/assignments match!
+  const schemaName = prefix === "public" ? "public" : "t_" + prefix;
+  if (role === "Teacher") {
+    asyncLocalStorage.run(schemaName, () => {
+      db.get("SELECT id, first_name, last_name FROM users WHERE role = 'Teacher' ORDER BY id ASC LIMIT 1", [], (err, tRow) => {
+        if (tRow) return issueDemoToken(tRow.id, `${tRow.first_name} ${tRow.last_name} (Demo)`);
+        return issueDemoToken(99999, `Demo ${role}`);
+      });
+    });
+  } else {
+    issueDemoToken(99999, `Demo ${role}`);
+  }
 });
 
 app.post("/api/print-receipt", authenticateToken, (req, res) => {
@@ -6120,7 +6149,7 @@ server
     }
   });
 
-require('./school_routes')(app, db, io, asyncLocalStorage);
+require('./school_routes')(app, db, io, asyncLocalStorage, authenticateToken, JWT_SECRET);
 
 // ── Payroll Reminder Cron Job ────────────────────────────────────────────────
 (function startPayrollCron() {
@@ -6175,30 +6204,48 @@ app.get("/api/students", authenticateToken, (req, res) => {
   });
 });
 
-// POST add student directly (secretary)
+// POST add student directly (secretary / DOS / Finance / Admin)
 app.post("/api/students", authenticateToken, (req, res) => {
-  const { first_name, last_name, email, phone, grade, parent_name, parent_phone } = req.body;
+  const { first_name, last_name, email, phone, grade, class_id, gender, parent_name, parent_phone, barcode, fingerprint_id, uniform_expected } = req.body;
   if (!first_name || !last_name)
     return res.status(400).json({ error: "First name and last name are required." });
 
   const prefix = (req.user.prefix || "SCH").toUpperCase();
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, ""); // YYYYMMDD
-  
-  db.get("SELECT COUNT(*) as count FROM students WHERE student_id LIKE ?", [`${prefix}-${dateStr}-%`], (err, row) => {
-    if (err) return res.status(500).json({ error: err.message });
-    const count = row && row.count ? row.count + 1 : 1;
-    const studentId = `${prefix}-${dateStr}-${count.toString().padStart(3, '0')}`;
-    
-    db.run(
-      `INSERT INTO students (first_name, last_name, email, phone, grade, student_id, parent_name, parent_phone, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
-      [first_name, last_name, email || null, phone || null, grade || null, studentId, parent_name || null, parent_phone || null],
-      function (err) {
-        if (err) return res.status(500).json({ error: err.message });
-        res.json({ success: true, id: this.lastID, student_id: studentId });
-      }
-    );
-  });
+
+  const insertWithClass = (resolvedClassId, resolvedGrade) => {
+    db.get("SELECT COUNT(*) as count FROM students WHERE student_id LIKE ?", [`${prefix}-${dateStr}-%`], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+      const count = row && row.count ? row.count + 1 : 1;
+      const randSuffix = Math.floor(100 + Math.random() * 900);
+      const studentId = `${prefix}-${dateStr}-${count.toString().padStart(3, '0')}`;
+      const studentBarcode = (barcode && String(barcode).trim()) || `STU${dateStr.slice(2)}${count.toString().padStart(3, '0')}${randSuffix}`;
+      const qrHash = `QR-${studentId}`;
+      const fpId = (fingerprint_id && String(fingerprint_id).trim()) || `FP-${studentId}`;
+
+      db.run(
+        `INSERT INTO students (first_name, last_name, email, phone, grade, class_id, gender, student_id, barcode, qr_hash, fingerprint_id, uniform_expected, parent_name, parent_phone, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
+        [first_name, last_name, email || null, phone || null, resolvedGrade || null, resolvedClassId || null, gender || 'M', studentId, studentBarcode, qrHash, fpId, parseFloat(uniform_expected) || 0, parent_name || null, parent_phone || null],
+        function (err) {
+          if (err) return res.status(500).json({ error: err.message });
+          res.json({ success: true, id: this.lastID, student_id: studentId, barcode: studentBarcode, qr_hash: qrHash, fingerprint_id: fpId });
+        }
+      );
+    });
+  };
+
+  if (class_id) {
+    db.get("SELECT id, name FROM classes WHERE id = ?", [class_id], (err, cRow) => {
+      insertWithClass(class_id, grade || (cRow ? cRow.name : null));
+    });
+  } else if (grade) {
+    db.get("SELECT id, name FROM classes WHERE LOWER(name) = LOWER(?) OR LOWER(grade_level) = LOWER(?)", [grade, grade], (err, cRow) => {
+      insertWithClass(cRow ? cRow.id : null, grade);
+    });
+  } else {
+    insertWithClass(null, null);
+  }
 });
 
 // PUT approve or reject a pending student application
@@ -6218,13 +6265,22 @@ app.put("/api/students/:id/status", authenticateToken, (req, res) => {
   );
 });
 
-// DELETE a student
+// DELETE a student (Finance, DOS, Admin, Headteacher)
 app.delete("/api/students/:id", authenticateToken, (req, res) => {
-  const allowedRoles = ["Admin", "HR", "CEO", "System Technician", "Tech"];
+  const allowedRoles = ["Admin", "DOS", "Finance", "Accounts", "Bursar", "Headteacher", "HR", "CEO", "System Technician", "Tech"];
   if (!allowedRoles.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
-  db.run(`DELETE FROM students WHERE id = ?`, [req.params.id], function (err) {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
+  const sid = req.params.id;
+  db.serialize(() => {
+    db.run(`DELETE FROM fees WHERE student_id = ?`, [sid], () => {});
+    db.run(`DELETE FROM marks WHERE student_id = ?`, [sid], () => {});
+    db.run(`DELETE FROM class_attendance WHERE student_id = ?`, [sid], () => {});
+    db.run(`DELETE FROM student_gate_attendance WHERE student_id = ?`, [sid], () => {});
+    db.run(`DELETE FROM applications WHERE student_id = ?`, [sid], () => {});
+    db.run(`DELETE FROM visitor_cards WHERE student_id = ?`, [sid], () => {});
+    db.run(`DELETE FROM students WHERE id = ?`, [sid], function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ success: true });
+    });
   });
 });
 

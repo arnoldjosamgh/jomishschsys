@@ -1,0 +1,1365 @@
+/* ============================================================================
+   JOMISH SCHOOL MANAGEMENT SYSTEM — ROLE-BASED ARCHITECTURE CONTROLLER
+   Supports: DOS Oversight, Finance Full DB & SchoolPay API, Teacher Scoped
+   Timetable & Roll Call, QR/Fingerprint Attendance + Class Graph, Parent
+   Phone+OTP & Visitor Card Generator, Security Barcode Anti-Buddy-Punching.
+   ============================================================================ */
+
+const BASE_URL = window.location.protocol === 'file:' ? 'http://localhost:3005' : '';
+const TOKEN = localStorage.getItem('jomish_token');
+const USER_ROLE = localStorage.getItem('jomish_role') || 'Guest';
+const USER_NAME = localStorage.getItem('jomish_name') || USER_ROLE;
+const USER_ID = localStorage.getItem('jomish_user_id') || '';
+
+if (!TOKEN) {
+  window.location.replace('login.html');
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
+}
+
+function fmtMoney(n) {
+  return Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+}
+
+async function apiFetch(path, opts = {}) {
+  const headers = {
+    'Authorization': `Bearer ${TOKEN}`,
+    ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(opts.headers || {})
+  };
+  const res = await fetch(`${BASE_URL}${path}`, { ...opts, headers });
+  if (res.status === 401 || res.status === 403) {
+    // Only redirect if token itself expired/invalid
+    const clone = res.clone();
+    try {
+      const d = await clone.json();
+      if (d.error && (d.error.includes('Token expired') || d.error.includes('Unauthorized'))) {
+        handleLogout(true);
+      }
+    } catch (e) {}
+  }
+  return res;
+}
+
+function handleLogout(silent) {
+  if (!silent && !confirm('Logout of School Management System?')) return;
+  localStorage.removeItem('jomish_token');
+  localStorage.removeItem('jomish_role');
+  localStorage.removeItem('jomish_name');
+  localStorage.removeItem('jomish_user_id');
+  localStorage.removeItem('jomish_phone');
+  window.location.replace('login.html');
+}
+
+// ============================================================================
+// INITIALIZATION & ROLE ROUTING
+// ============================================================================
+let allClasses = [];
+let allSubjects = [];
+let activeClassIndex = 0;
+let currentClassObj = null;
+let currentClassStudents = [];
+let studentFormReturnPage = 'page-class-table';
+let currentFinanceQuery = 'all';
+let currentAttendanceMethod = 'QR';
+let activeTeacherSession = null;
+let gateQrInstance = null;
+let secQrInstance = null;
+
+document.addEventListener('DOMContentLoaded', async () => {
+  document.getElementById('user-display').textContent = USER_NAME;
+  document.getElementById('role-display').textContent = USER_ROLE;
+
+  const today = new Date().toISOString().split('T')[0];
+  const dosDateEl = document.getElementById('dos-graph-date');
+  if (dosDateEl) dosDateEl.value = today;
+  const visDateEl = document.getElementById('vis-date');
+  if (visDateEl) visDateEl.value = today;
+
+  buildTopModuleNav();
+  await loadClassesAndSubjects();
+
+  // Route based on Role Architecture
+  const r = USER_ROLE;
+  if (r === 'Parent') {
+    navigateModule('page-parent');
+  } else if (r === 'Teacher') {
+    navigateModule('page-teacher');
+  } else if (r === 'Finance' || r === 'Accounts' || r === 'Bursar') {
+    navigateModule('page-finance');
+  } else if (r === 'Security') {
+    navigateModule('page-security');
+  } else {
+    // DOS / Admin / Headteacher / CEO / Tech -> Oversees everything, starts at Coverflow Class Picker
+    navigateModule('page-classes');
+  }
+});
+
+function buildTopModuleNav() {
+  const nav = document.getElementById('top-module-nav');
+  const r = USER_ROLE;
+  const isDOSOrAdmin = ['DOS', 'Admin', 'Headteacher', 'CEO', 'System Technician', 'Tech'].includes(r);
+
+  let buttons = [];
+  if (isDOSOrAdmin) {
+    buttons = [
+      { id: 'page-classes', label: 'Classes (Coverflow)' },
+      { id: 'page-dos', label: 'DOS Oversight' },
+      { id: 'page-finance', label: 'Finance DB' },
+      { id: 'page-attendance', label: 'QR / Fingerprint' },
+      { id: 'page-security', label: 'Security Gate' }
+    ];
+  } else if (r === 'Finance' || r === 'Accounts' || r === 'Bursar') {
+    buttons = [
+      { id: 'page-finance', label: 'Finance Database' },
+      { id: 'page-classes', label: 'Classes' }
+    ];
+  } else if (r === 'Teacher') {
+    buttons = [
+      { id: 'page-teacher', label: 'My Timetable & Roll Call' }
+    ];
+  } else if (r === 'Parent') {
+    buttons = [
+      { id: 'page-parent', label: 'Parent & Visitor Cards' }
+    ];
+  } else if (r === 'Security') {
+    buttons = [
+      { id: 'page-security', label: 'Security Gate Scanner' },
+      { id: 'page-attendance', label: 'Attendance Scanner' }
+    ];
+  }
+
+  nav.innerHTML = buttons.map(b =>
+    `<button class="top-nav-pill" data-nav="${b.id}" onclick="navigateModule('${b.id}')">${b.label}</button>`
+  ).join('');
+}
+
+function navigateModule(pageId, subTab) {
+  document.querySelectorAll('.page-view').forEach(p => p.classList.remove('active'));
+  const target = document.getElementById(pageId);
+  if (target) target.classList.add('active');
+
+  document.querySelectorAll('.top-nav-pill').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-nav') === pageId);
+  });
+
+  if (pageId === 'page-classes') {
+    renderCoverflow();
+    loadBudgetBadge();
+  } else if (pageId === 'page-finance') {
+    loadFinanceLedger();
+  } else if (pageId === 'page-dos') {
+    loadDosOverview();
+    if (subTab) switchDosTab(subTab);
+  } else if (pageId === 'page-teacher') {
+    loadTeacherTimetable();
+  } else if (pageId === 'page-attendance') {
+    loadAttendanceGraph('att-class-graph');
+    loadRecentGateScans();
+  } else if (pageId === 'page-parent') {
+    loadParentDashboard();
+  } else if (pageId === 'page-security') {
+    loadSecurityDashboard();
+  }
+}
+
+async function loadClassesAndSubjects() {
+  try {
+    const [cRes, sRes] = await Promise.all([
+      apiFetch('/api/school/classes'),
+      apiFetch('/api/school/subjects')
+    ]);
+    if (cRes.ok) allClasses = await cRes.json();
+    if (sRes.ok) allSubjects = await sRes.json();
+  } catch (e) {}
+
+  if (!Array.isArray(allClasses) || allClasses.length === 0) {
+    allClasses = [
+      { id: 1, name: 'S1 (O-Level)' }, { id: 2, name: 'S2 (O-Level)' },
+      { id: 3, name: 'S3 (O-Level)' }, { id: 4, name: 'S4 (O-Level)' }
+    ];
+  }
+  activeClassIndex = Math.min(Math.floor(allClasses.length / 2), allClasses.length - 1);
+
+  // Populate Class dropdowns
+  const formClassSel = document.getElementById('form-class-id');
+  if (formClassSel) {
+    formClassSel.innerHTML = allClasses.map(c => `<option value="${c.id}" data-name="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
+  }
+  const dosClassSel = document.getElementById('dos-tt-class');
+  if (dosClassSel) {
+    dosClassSel.innerHTML = `<option value="">-- Select Class --</option>` + allClasses.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  }
+  const dosSubSel = document.getElementById('dos-tt-subject');
+  if (dosSubSel && Array.isArray(allSubjects)) {
+    const seen = new Set();
+    dosSubSel.innerHTML = `<option value="">-- Select Subject --</option>` + allSubjects.filter(s => {
+      if (seen.has(s.name)) return false;
+      seen.add(s.name);
+      return true;
+    }).map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+  }
+}
+
+async function loadBudgetBadge() {
+  try {
+    const res = await apiFetch('/api/school/dos/overview');
+    if (res.ok) {
+      const data = await res.json();
+      document.getElementById('p2-budget-val').textContent = `Collected: ${fmtMoney(data.total_fees_collected)} | ${data.total_students} Students`;
+    }
+  } catch (e) {}
+}
+
+// ============================================================================
+// PAGE 2: COVERFLOW CLASS PICKER
+// ============================================================================
+function renderCoverflow() {
+  const track = document.getElementById('coverflow-track');
+  if (!track) return;
+  track.innerHTML = '';
+
+  // Show a balanced 5-7 card window around activeClassIndex so it stays crisp and centered
+  const start = Math.max(0, activeClassIndex - 2);
+  const end = Math.min(allClasses.length - 1, activeClassIndex + 2);
+
+  for (let idx = start; idx <= end; idx++) {
+    const cls = allClasses[idx];
+    const card = document.createElement('div');
+    const diff = Math.abs(idx - activeClassIndex);
+    card.className = diff === 0 ? 'class-card center-active' : (diff === 1 ? 'class-card side-near' : 'class-card side-far');
+    card.innerHTML = `<span>${escapeHtml(cls.name)}</span>`;
+    card.onclick = () => {
+      if (idx === activeClassIndex) {
+        openClassTable(cls);
+      } else {
+        activeClassIndex = idx;
+        renderCoverflow();
+      }
+    };
+    track.appendChild(card);
+  }
+}
+
+function shiftCarousel(dir) {
+  activeClassIndex = Math.max(0, Math.min(allClasses.length - 1, activeClassIndex + dir));
+  renderCoverflow();
+}
+
+const cw = document.getElementById('carousel-wrapper');
+if (cw) {
+  cw.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    shiftCarousel((e.deltaY > 0 || e.deltaX > 0) ? 1 : -1);
+  }, { passive: false });
+  let touchX = 0;
+  cw.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; });
+  cw.addEventListener('touchend', e => {
+    const d = touchX - e.changedTouches[0].clientX;
+    if (Math.abs(d) > 35) shiftCarousel(d > 0 ? 1 : -1);
+  });
+}
+
+// ============================================================================
+// PAGE 3: CLASS STUDENTS TABLE
+// ============================================================================
+async function openClassTable(cls) {
+  currentClassObj = cls;
+  studentFormReturnPage = 'page-class-table';
+  document.getElementById('p3-class-title').textContent = cls.name;
+  navigateModule('page-class-table');
+
+  const tbody = document.getElementById('student-tbody');
+  tbody.innerHTML = '<tr><td colspan="9">Loading class records...</td></tr>';
+
+  try {
+    const res = await apiFetch(`/api/school/finance/students-ledger?class_id=${encodeURIComponent(cls.id)}`);
+    if (res.ok) {
+      const data = await res.json();
+      currentClassStudents = data.students || [];
+      renderClassTable(currentClassStudents);
+      return;
+    }
+  } catch (e) {}
+  tbody.innerHTML = '<tr><td colspan="9">Failed to load students.</td></tr>';
+}
+
+function renderClassTable(list) {
+  const tbody = document.getElementById('student-tbody');
+  tbody.innerHTML = '';
+  if (!list || list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9" style="padding:20px; color:#64748b;">No students enrolled in this class yet. Click "+ STUDENT" to add one.</td></tr>';
+    return;
+  }
+  list.forEach(s => {
+    const tr = document.createElement('tr');
+    const feeBadge = s.percentage >= 100 ? 'badge-good' : (s.percentage >= 50 ? 'badge-warn' : 'badge-bad');
+    const uniBadge = s.uniform_status === 'PAID' ? 'badge-good' : (s.uniform_status === 'PARTIAL' ? 'badge-warn' : 'badge-bad');
+    tr.innerHTML = `
+      <td><strong>${escapeHtml(s.student_id)}</strong></td>
+      <td style="text-align:left;">${escapeHtml(s.full_name)}</td>
+      <td>${escapeHtml(s.gender)}</td>
+      <td><code>${escapeHtml(s.barcode || '-')}</code></td>
+      <td>${escapeHtml(s.parent_phone)}</td>
+      <td><span class="badge-pill badge-info">Active</span></td>
+      <td><span class="badge-pill ${feeBadge}">${s.percentage}%</span></td>
+      <td><span class="badge-pill ${uniBadge}">${s.uniform_status}</span></td>
+      <td>
+        <button class="btn-dark btn-sm" onclick="editStudentById(${s.id})">Edit</button>
+        <button class="btn-danger btn-sm" onclick="deleteStudentById(${s.id}, '${escapeHtml(s.full_name)}')">Delete</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function filterClassTableStudents() {
+  const q = document.getElementById('student-search').value.trim().toLowerCase();
+  const filtered = currentClassStudents.filter(s =>
+    s.full_name.toLowerCase().includes(q) ||
+    (s.student_id || '').toLowerCase().includes(q) ||
+    (s.barcode || '').toLowerCase().includes(q)
+  );
+  renderClassTable(filtered);
+}
+
+// ============================================================================
+// PAGE 4: STUDENT ADD / EDIT / DELETE FORM
+// ============================================================================
+function openAddStudent() {
+  studentFormReturnPage = document.getElementById('page-finance').classList.contains('active') ? 'page-finance' : 'page-class-table';
+  document.getElementById('form-db-id').value = '';
+  document.getElementById('form-first-name').value = '';
+  document.getElementById('form-last-name').value = '';
+  document.getElementById('form-id').value = 'AUTO-GENERATED';
+  document.getElementById('form-gender').value = 'M';
+  document.getElementById('form-parent-name').value = '';
+  document.getElementById('form-parent-phone').value = '';
+  document.getElementById('form-barcode').value = '';
+  document.getElementById('form-fingerprint').value = '';
+  document.getElementById('form-uniform-exp').value = '80000';
+  document.getElementById('btn-delete-student').style.display = 'none';
+  if (currentClassObj) {
+    document.getElementById('form-class-id').value = currentClassObj.id;
+  }
+  navigateModule('page-student-form');
+}
+
+async function editStudentById(dbId) {
+  studentFormReturnPage = document.getElementById('page-finance').classList.contains('active') ? 'page-finance' : 'page-class-table';
+  const res = await apiFetch('/api/school/students');
+  if (!res.ok) return;
+  const rows = await res.json();
+  const st = rows.find(r => r.id === dbId);
+  if (!st) return alert('Student not found');
+
+  document.getElementById('form-db-id').value = st.id;
+  document.getElementById('form-first-name').value = st.first_name || '';
+  document.getElementById('form-last-name').value = st.last_name || '';
+  if (st.class_id) document.getElementById('form-class-id').value = st.class_id;
+  document.getElementById('form-id').value = st.student_id || '';
+  document.getElementById('form-gender').value = st.gender || 'M';
+  document.getElementById('form-parent-name').value = st.parent_name || '';
+  document.getElementById('form-parent-phone').value = st.parent_phone || '';
+  document.getElementById('form-barcode').value = st.barcode || '';
+  document.getElementById('form-fingerprint').value = st.fingerprint_id || '';
+  document.getElementById('form-uniform-exp').value = st.uniform_expected || 0;
+  document.getElementById('btn-delete-student').style.display = 'inline-block';
+  navigateModule('page-student-form');
+}
+
+function backFromStudentForm() {
+  if (studentFormReturnPage === 'page-class-table' && currentClassObj) {
+    openClassTable(currentClassObj);
+  } else {
+    navigateModule(studentFormReturnPage || 'page-classes');
+  }
+}
+
+async function saveStudent() {
+  const dbId = document.getElementById('form-db-id').value;
+  const first_name = document.getElementById('form-first-name').value.trim();
+  const last_name = document.getElementById('form-last-name').value.trim();
+  const classSel = document.getElementById('form-class-id');
+  const class_id = classSel.value;
+  const grade = classSel.options[classSel.selectedIndex]?.getAttribute('data-name') || '';
+  const gender = document.getElementById('form-gender').value;
+  const parent_name = document.getElementById('form-parent-name').value.trim();
+  const parent_phone = document.getElementById('form-parent-phone').value.trim();
+  const barcode = document.getElementById('form-barcode').value.trim();
+  const fingerprint_id = document.getElementById('form-fingerprint').value.trim();
+  const uniform_expected = document.getElementById('form-uniform-exp').value;
+
+  if (!first_name || !last_name) return alert('First name and last name are required.');
+
+  const payload = {
+    first_name, last_name, class_id, grade, gender,
+    parent_name, parent_phone, barcode, fingerprint_id, uniform_expected
+  };
+
+  const url = dbId ? `/api/school/students/${dbId}` : '/api/students';
+  const method = dbId ? 'PUT' : 'POST';
+  const res = await apiFetch(url, { method, body: JSON.stringify(payload) });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to save student.');
+  alert(dbId ? 'Student updated!' : `Student created! ID: ${data.student_id} | Barcode: ${data.barcode}`);
+  backFromStudentForm();
+}
+
+async function deleteCurrentStudent() {
+  const dbId = document.getElementById('form-db-id').value;
+  const name = `${document.getElementById('form-first-name').value} ${document.getElementById('form-last-name').value}`;
+  if (await deleteStudentById(dbId, name)) {
+    backFromStudentForm();
+  }
+}
+
+async function deleteStudentById(dbId, name) {
+  if (!confirm(`Permanently delete student "${name}" and all their records?`)) return false;
+  const res = await apiFetch(`/api/students/${dbId}`, { method: 'DELETE' });
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.error || 'Failed to delete student.');
+    return false;
+  }
+  if (document.getElementById('page-finance').classList.contains('active')) loadFinanceLedger();
+  if (document.getElementById('page-class-table').classList.contains('active') && currentClassObj) openClassTable(currentClassObj);
+  return true;
+}
+
+// ============================================================================
+// FINANCE FULL DATABASE, SMART QUERIES, REPORTS & SCHOOLPAY API
+// ============================================================================
+function setFinanceQuery(qType, btnEl) {
+  currentFinanceQuery = qType;
+  if (btnEl) {
+    document.querySelectorAll('#page-finance .pill-btn').forEach(b => b.classList.remove('active-tab'));
+    btnEl.classList.add('active-tab');
+  }
+  const labels = {
+    all: 'All Students & Full Fee Status',
+    no_uniform: "Query Result: Students Who Didn't Pay Uniform",
+    under_50: 'Query Result: Students Who Paid Less Than 50% Fees',
+    unpaid: 'Query Result: 0% Unpaid Students',
+    paid_full: 'Query Result: 100% Fully Paid Students'
+  };
+  document.getElementById('fin-table-title').textContent = labels[qType] || 'Students Ledger';
+  loadFinanceLedger();
+}
+
+async function loadFinanceLedger() {
+  const term = document.getElementById('fin-term').value;
+  const year = document.getElementById('fin-year').value;
+  const search = document.getElementById('fin-search').value.trim();
+
+  const url = `/api/school/finance/students-ledger?term=${encodeURIComponent(term)}&year=${encodeURIComponent(year)}&query_type=${encodeURIComponent(currentFinanceQuery)}&search=${encodeURIComponent(search)}`;
+  const res = await apiFetch(url);
+  if (!res.ok) return;
+  const data = await res.json();
+
+  document.getElementById('fin-kpi-students').textContent = data.summary.total_students;
+  document.getElementById('fin-kpi-collected').textContent = fmtMoney(data.summary.total_collected);
+  document.getElementById('fin-kpi-balance').textContent = fmtMoney(data.summary.total_balance);
+  document.getElementById('fin-kpi-nouniform').textContent = data.summary.no_uniform_count;
+  document.getElementById('fin-kpi-under50').textContent = data.summary.under_50_count;
+
+  const tbody = document.getElementById('fin-ledger-tbody');
+  tbody.innerHTML = '';
+  if (!data.students || data.students.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" style="padding:20px; color:#64748b;">No matching students for this query.</td></tr>';
+    return;
+  }
+
+  data.students.forEach(s => {
+    const pctBadge = s.percentage >= 100 ? 'badge-good' : (s.percentage >= 50 ? 'badge-warn' : 'badge-bad');
+    const uniBadge = s.uniform_status === 'PAID' ? 'badge-good' : (s.uniform_status === 'PARTIAL' ? 'badge-warn' : 'badge-bad');
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><strong>${escapeHtml(s.student_id)}</strong></td>
+      <td style="text-align:left;">${escapeHtml(s.full_name)}</td>
+      <td>${escapeHtml(s.class_name)}</td>
+      <td>${fmtMoney(s.tuition_paid)} / ${fmtMoney(s.tuition_expected)}</td>
+      <td><span class="badge-pill ${pctBadge}">${s.percentage}%</span></td>
+      <td><span class="badge-pill ${uniBadge}">${s.uniform_status} (${fmtMoney(s.uniform_paid)})</span></td>
+      <td><strong>${fmtMoney(s.balance)}</strong></td>
+      <td>
+        <button class="btn-primary btn-sm" onclick="lookupStudentPaymentReport('${escapeHtml(s.student_id)}')">Report</button>
+        <button class="btn-dark btn-sm" onclick="openRecordPaymentModal('${escapeHtml(s.student_id)}', '${escapeHtml(s.full_name)}')">+ Pay</button>
+        <button class="btn-danger btn-sm" onclick="deleteStudentById(${s.id}, '${escapeHtml(s.full_name)}')">Del</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+async function lookupStudentPaymentReport(overrideQuery) {
+  const q = overrideQuery || document.getElementById('fin-search').value.trim();
+  if (!q) return alert('Enter a student name or student number in the search box first.');
+  const term = document.getElementById('fin-term').value;
+  const year = document.getElementById('fin-year').value;
+
+  const res = await apiFetch(`/api/school/finance/student-report?q=${encodeURIComponent(q)}&term=${encodeURIComponent(term)}&year=${encodeURIComponent(year)}`);
+  const box = document.getElementById('fin-student-report-box');
+  if (!res.ok) {
+    const err = await res.json();
+    box.style.display = 'block';
+    box.innerHTML = `<div style="color:#b91c1c; font-weight:800;">${escapeHtml(err.error)}</div>`;
+    return;
+  }
+
+  const r = await res.json();
+  box.style.display = 'block';
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+      <div>
+        <h3 style="font-weight:900; color:var(--brand-primary);">Payment Report: ${escapeHtml(r.student.first_name)} ${escapeHtml(r.student.last_name)} (${escapeHtml(r.student.student_id)})</h3>
+        <div style="font-size:13px; color:#475569;">Class: <strong>${escapeHtml(r.student.class_name)}</strong> | Parent: ${escapeHtml(r.student.parent_name || '-')} (${escapeHtml(r.student.parent_phone || '-')})</div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-dark btn-sm" onclick="window.print()">Print Report</button>
+        <button class="btn-danger btn-sm" onclick="document.getElementById('fin-student-report-box').style.display='none'">Close</button>
+      </div>
+    </div>
+    <div class="kpi-grid" style="margin-bottom:14px;">
+      <div class="kpi-card"><div class="kpi-label">Tuition Paid</div><div class="kpi-value">${fmtMoney(r.tuition_paid)} / ${fmtMoney(r.tuition_expected)} (${r.percentage}%)</div></div>
+      <div class="kpi-card"><div class="kpi-label">Uniform Paid</div><div class="kpi-value">${fmtMoney(r.uniform_paid)} / ${fmtMoney(r.uniform_expected)}</div></div>
+      <div class="kpi-card" style="border-left-color:#ef4444;"><div class="kpi-label">Total Balance</div><div class="kpi-value">${fmtMoney(r.balance)}</div></div>
+    </div>
+    <div class="table-container">
+      <table class="student-table">
+        <thead><tr><th>DATE</th><th>TYPE</th><th>AMOUNT</th><th>SOURCE</th><th>REFERENCE</th></tr></thead>
+        <tbody>
+          ${r.payments.length === 0 ? '<tr><td colspan="5">No payment transactions recorded yet.</td></tr>' : r.payments.map(p => `
+            <tr>
+              <td>${escapeHtml(String(p.paid_at || '').slice(0, 16).replace('T', ' '))}</td>
+              <td><span class="badge-pill badge-info">${escapeHtml(p.fee_type)}</span></td>
+              <td><strong>${fmtMoney(p.amount)}</strong></td>
+              <td>${escapeHtml(p.source || 'Manual')}</td>
+              <td><code>${escapeHtml(p.reference_code || '-')}</code></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function openRecordPaymentModal(studentCode = '', studentName = '') {
+  openFinanceSubModal('record-payment', { studentCode, studentName });
+}
+
+async function openFinanceSubModal(type, ctx = {}) {
+  const modal = document.getElementById('finance-sub-modal');
+  const body = document.getElementById('finance-sub-modal-body');
+  modal.classList.add('open');
+
+  if (type === 'record-payment') {
+    body.innerHTML = `
+      <h3 style="font-weight:900; margin-bottom:12px;">Record Student Payment ${ctx.studentName ? '— ' + escapeHtml(ctx.studentName) : ''}</h3>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <input type="text" id="pay-student-id" class="field-input" placeholder="Student Number (e.g. TSCH-...)" value="${escapeHtml(ctx.studentCode || '')}">
+        <select id="pay-fee-type" class="field-input">
+          <option value="Tuition">Tuition</option>
+          <option value="Uniform">Uniform</option>
+          <option value="Registration">Registration</option>
+          <option value="Boarding">Boarding</option>
+          <option value="Lunch">Lunch</option>
+        </select>
+        <input type="number" id="pay-amount" class="field-input" placeholder="Amount Paid">
+        <select id="pay-source" class="field-input">
+          <option value="Manual">Cash / Bank Slip</option>
+          <option value="SchoolPay API">SchoolPay</option>
+          <option value="Mobile Money">Mobile Money</option>
+        </select>
+        <input type="text" id="pay-ref" class="field-input" placeholder="Receipt / Reference Code (optional)">
+        <div style="display:flex; gap:10px;">
+          <button class="btn-primary" onclick="submitManualPayment()">Save Payment</button>
+          <button class="btn-dark" onclick="closeFinanceSubModal()">Cancel</button>
+        </div>
+      </div>
+    `;
+  } else if (type === 'term-setup') {
+    const term = document.getElementById('fin-term').value;
+    const year = document.getElementById('fin-year').value;
+    const r = await apiFetch(`/api/school/term-fees?term=${encodeURIComponent(term)}&year=${encodeURIComponent(year)}`);
+    const cur = r.ok ? await r.json() : { amount: 500000, uniform_amount: 80000 };
+    body.innerHTML = `
+      <h3 style="font-weight:900; margin-bottom:12px;">Fee Structure Setup (${escapeHtml(term)} ${escapeHtml(year)})</h3>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <label style="font-size:12px; font-weight:800;">Expected Tuition Amount</label>
+        <input type="number" id="setup-tuition" class="field-input" value="${cur.amount || 500000}">
+        <label style="font-size:12px; font-weight:800;">Expected Uniform Amount</label>
+        <input type="number" id="setup-uniform" class="field-input" value="${cur.uniform_amount || 80000}">
+        <div style="display:flex; gap:10px;">
+          <button class="btn-primary" onclick="saveTermStructure()">Save Structure</button>
+          <button class="btn-dark" onclick="closeFinanceSubModal()">Cancel</button>
+        </div>
+      </div>
+    `;
+  } else if (type === 'all-payments') {
+    body.innerHTML = '<p>Loading all school payments...</p>';
+    const res = await apiFetch('/api/school/finance/all-payments');
+    const rows = res.ok ? await res.json() : [];
+    body.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="font-weight:900;">All Payments Ledger (${rows.length} Transactions)</h3>
+        <button class="btn-dark btn-sm" onclick="closeFinanceSubModal()">Close</button>
+      </div>
+      <div class="table-container">
+        <table class="student-table">
+          <thead><tr><th>DATE</th><th>STUDENT NO.</th><th>NAME</th><th>TYPE</th><th>AMOUNT</th><th>SOURCE</th><th>REF</th></tr></thead>
+          <tbody>
+            ${rows.length === 0 ? '<tr><td colspan="7">No payments found.</td></tr>' : rows.map(p => `
+              <tr>
+                <td>${escapeHtml(String(p.paid_at || '').slice(0, 16).replace('T', ' '))}</td>
+                <td>${escapeHtml(p.student_number || '-')}</td>
+                <td>${escapeHtml((p.first_name || '') + ' ' + (p.last_name || ''))}</td>
+                <td>${escapeHtml(p.fee_type)}</td>
+                <td><strong>${fmtMoney(p.amount)}</strong></td>
+                <td>${escapeHtml(p.source || '-')}</td>
+                <td><code>${escapeHtml(p.reference_code || '-')}</code></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else if (type === 'schoolpay') {
+    body.innerHTML = `
+      <h3 style="font-weight:900; margin-bottom:8px;">SchoolPay API Sync &amp; Bulk Updater</h3>
+      <p style="font-size:12px; color:#64748b; margin-bottom:12px;">Pull directly from a SchoolPay API URL or paste SchoolPay CSV/rows (<code>StudentNumber,Amount,FeeType,Reference</code>).</p>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <input type="text" id="sp-api-url" class="field-input" placeholder="SchoolPay API Endpoint URL (optional for live pull)">
+        <div style="display:flex; gap:10px;">
+          <input type="text" id="sp-school-code" class="field-input" placeholder="School Code">
+          <input type="password" id="sp-api-key" class="field-input" placeholder="SchoolPay API Key">
+        </div>
+        <textarea id="sp-bulk-text" class="field-input" style="height:95px; padding:10px;" placeholder="Or paste rows: TSCH-20261212-001, 250000, Tuition, SP-99210"></textarea>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn-primary" onclick="runSchoolPaySync('payload')">Sync Pasted / API Data</button>
+          <button class="btn-dark" onclick="runSchoolPaySync('simulate_sync')">Pull Sample SchoolPay Batch</button>
+          <button class="btn-danger" onclick="closeFinanceSubModal()">Close</button>
+        </div>
+      </div>
+    `;
+  }
+}
+
+function closeFinanceSubModal() {
+  document.getElementById('finance-sub-modal').classList.remove('open');
+}
+
+async function submitManualPayment() {
+  const student_id = document.getElementById('pay-student-id').value.trim();
+  const fee_type = document.getElementById('pay-fee-type').value;
+  const amount = document.getElementById('pay-amount').value;
+  const source = document.getElementById('pay-source').value;
+  const reference_code = document.getElementById('pay-ref').value.trim();
+  const term = document.getElementById('fin-term').value;
+  const year = document.getElementById('fin-year').value;
+
+  const res = await apiFetch('/api/school/finance/payments', {
+    method: 'POST',
+    body: JSON.stringify({ student_id, fee_type, amount, source, reference_code, term, year })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Payment failed');
+  alert(`Payment recorded! Ref: ${data.reference_code}`);
+  closeFinanceSubModal();
+  loadFinanceLedger();
+}
+
+async function saveTermStructure() {
+  const term = document.getElementById('fin-term').value;
+  const year = document.getElementById('fin-year').value;
+  const amount = document.getElementById('setup-tuition').value;
+  const uniform_amount = document.getElementById('setup-uniform').value;
+  const res = await apiFetch('/api/school/term-fees', {
+    method: 'POST',
+    body: JSON.stringify({ term, year, amount, uniform_amount })
+  });
+  if (!res.ok) return alert('Failed to save term fees.');
+  closeFinanceSubModal();
+  loadFinanceLedger();
+}
+
+async function runSchoolPaySync(mode) {
+  const term = document.getElementById('fin-term').value;
+  const year = document.getElementById('fin-year').value;
+  const api_url = document.getElementById('sp-api-url').value.trim();
+  const school_code = document.getElementById('sp-school-code').value.trim();
+  const api_key = document.getElementById('sp-api-key').value.trim();
+  const rawText = document.getElementById('sp-bulk-text').value.trim();
+
+  let actualMode = mode;
+  let payments = [];
+  if (mode === 'payload') {
+    if (api_url) {
+      actualMode = 'api';
+    } else if (rawText) {
+      rawText.split('\n').forEach(line => {
+        const parts = line.split(/[,\t;]+/).map(x => x.trim());
+        if (parts.length >= 2) {
+          payments.push({
+            student_id: parts[0],
+            amount: parseFloat(parts[1]) || 0,
+            fee_type: parts[2] || 'Tuition',
+            reference_code: parts[3] || undefined
+          });
+        }
+      });
+    } else {
+      return alert('Provide a SchoolPay API URL or paste payment rows.');
+    }
+  }
+
+  const res = await apiFetch('/api/school/finance/schoolpay-sync', {
+    method: 'POST',
+    body: JSON.stringify({ mode: actualMode, api_url, school_code, api_key, payments, term, year })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'SchoolPay sync error');
+  alert(data.message);
+  closeFinanceSubModal();
+  loadFinanceLedger();
+}
+
+// ============================================================================
+// DOS OVERSIGHT, TEACHERS, TIMETABLE & ATTENDANCE COMPARISON GRAPH
+// ============================================================================
+function switchDosTab(tabName, btnEl) {
+  ['overview', 'teachers', 'performance', 'notices'].forEach(t => {
+    const el = document.getElementById('dos-tab-' + t);
+    if (el) el.style.display = t === tabName ? 'block' : 'none';
+  });
+  if (btnEl) {
+    document.querySelectorAll('#page-dos .pill-btn').forEach(b => b.classList.remove('active-tab'));
+    btnEl.classList.add('active-tab');
+  }
+  if (tabName === 'teachers') {
+    loadDosTeachersAndTimetable();
+  } else if (tabName === 'performance') {
+    dosLoadPerformanceAndNotes();
+  }
+}
+
+async function loadDosOverview() {
+  const res = await apiFetch('/api/school/dos/overview');
+  if (res.ok) {
+    const d = await res.json();
+    document.getElementById('dos-kpi-students').textContent = d.total_students;
+    document.getElementById('dos-kpi-teachers').textContent = d.total_teachers;
+    document.getElementById('dos-kpi-att').textContent = `${d.attendance_rate}% (${d.present_today})`;
+    document.getElementById('dos-kpi-perf').textContent = `${d.average_performance}%`;
+    document.getElementById('dos-kpi-blocked').textContent = d.blocked_buddy_punches;
+  }
+  const dateVal = document.getElementById('dos-graph-date').value;
+  loadAttendanceGraph('dos-class-graph', dateVal);
+}
+
+async function loadAttendanceGraph(containerId, dateVal) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const dateParam = dateVal ? `?date=${encodeURIComponent(dateVal)}` : '';
+  const res = await apiFetch(`/api/school/attendance/class-comparison${dateParam}`);
+  if (!res.ok) return;
+  const data = await res.json();
+  const classes = data.classes || [];
+  if (classes.length === 0) {
+    container.innerHTML = '<div style="color:#64748b; font-weight:700;">No classes configured.</div>';
+    return;
+  }
+  container.innerHTML = classes.map(c => {
+    const h = Math.max(4, Math.round((c.attendance_pct / 100) * 165));
+    return `
+      <div class="bar-col" title="${escapeHtml(c.class_name)}: ${c.present_count}/${c.total_students} (${c.attendance_pct}%) | QR: ${c.qr_scans}, FP: ${c.fingerprint_scans}">
+        <div class="bar-pct-label">${c.attendance_pct}%</div>
+        <div class="bar-fill" style="height:${h}px;"></div>
+        <div class="bar-class-label">${escapeHtml(c.class_name)}</div>
+        <div class="bar-sub-label">${c.present_count}/${c.total_students} (QR:${c.qr_scans} FP:${c.fingerprint_scans})</div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function loadDosTeachersAndTimetable() {
+  const [uRes, tRes, aRes] = await Promise.all([
+    apiFetch('/api/school/users'),
+    apiFetch('/api/school/timetable'),
+    apiFetch('/api/school/teacher-assignments')
+  ]);
+  const users = uRes.ok ? await uRes.json() : [];
+  const tt = tRes.ok ? await tRes.json() : [];
+  const assigns = aRes.ok ? await aRes.json() : [];
+
+  const teachers = users.filter(u => u.role === 'Teacher');
+  const ttSel = document.getElementById('dos-tt-teacher');
+  if (ttSel) {
+    ttSel.innerHTML = `<option value="">-- Select Teacher --</option>` + teachers.map(t => `<option value="${t.id}">${escapeHtml(t.first_name)} ${escapeHtml(t.last_name)} (${escapeHtml(t.username)})</option>`).join('');
+  }
+
+  const tBody = document.getElementById('dos-teachers-tbody');
+  tBody.innerHTML = users.filter(u => ['Teacher', 'Finance', 'Security', 'DOS'].includes(u.role)).map(u => {
+    const myA = assigns.filter(a => a.teacher_id === u.id).map(a => `${a.class_name} - ${a.subject_name}`).join(', ');
+    return `
+      <tr>
+        <td><code>${escapeHtml(u.username)}</code></td>
+        <td>${escapeHtml(u.first_name)} ${escapeHtml(u.last_name)} <span class="badge-pill badge-info">${escapeHtml(u.role)}</span></td>
+        <td>${escapeHtml(u.phone || '-')}</td>
+        <td>${escapeHtml(u.email || '-')}</td>
+        <td>${escapeHtml(myA || '-')}</td>
+      </tr>
+    `;
+  }).join('') || '<tr><td colspan="5">No teachers/staff added yet.</td></tr>';
+
+  const ttBody = document.getElementById('dos-timetable-tbody');
+  ttBody.innerHTML = tt.map(r => `
+    <tr>
+      <td><strong>${escapeHtml(r.day_of_week)}</strong></td>
+      <td>${escapeHtml(r.start_time)} - ${escapeHtml(r.end_time)}</td>
+      <td>${escapeHtml(r.class_name)}</td>
+      <td>${escapeHtml(r.subject_name)}</td>
+      <td>${escapeHtml((r.teacher_first || '') + ' ' + (r.teacher_last || ''))}</td>
+      <td>${escapeHtml(r.room || '-')}</td>
+      <td><button class="btn-danger btn-sm" onclick="dosDeleteTimetable(${r.id})">Delete</button></td>
+    </tr>
+  `).join('') || '<tr><td colspan="7">No timetable slots configured yet.</td></tr>';
+}
+
+async function dosAddTeacher() {
+  const first_name = document.getElementById('dos-t-first').value.trim();
+  const last_name = document.getElementById('dos-t-last').value.trim();
+  const email = document.getElementById('dos-t-email').value.trim();
+  const phone = document.getElementById('dos-t-phone').value.trim();
+  const role = document.getElementById('dos-t-role').value;
+  const password = document.getElementById('dos-t-pass').value;
+  if (!first_name || !last_name || !password) return alert('First name, last name, and password required.');
+
+  const res = await apiFetch('/api/dos/teachers', {
+    method: 'POST',
+    body: JSON.stringify({ first_name, last_name, email, phone, role, password })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Error creating user.');
+  alert(`Created ${data.role}: Username = ${data.username}`);
+  document.getElementById('dos-t-first').value = '';
+  document.getElementById('dos-t-last').value = '';
+  document.getElementById('dos-t-pass').value = '';
+  loadDosTeachersAndTimetable();
+}
+
+async function dosCreateTimetableSlot() {
+  const teacher_id = document.getElementById('dos-tt-teacher').value;
+  const class_id = document.getElementById('dos-tt-class').value;
+  const subject_id = document.getElementById('dos-tt-subject').value;
+  const day_of_week = document.getElementById('dos-tt-day').value;
+  const start_time = document.getElementById('dos-tt-start').value;
+  const end_time = document.getElementById('dos-tt-end').value;
+  const room = document.getElementById('dos-tt-room').value.trim();
+  if (!teacher_id || !class_id || !subject_id) return alert('Select teacher, class, and subject.');
+
+  const res = await apiFetch('/api/school/timetable', {
+    method: 'POST',
+    body: JSON.stringify({ teacher_id, class_id, subject_id, day_of_week, start_time, end_time, room })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Error adding timetable slot.');
+  loadDosTeachersAndTimetable();
+}
+
+async function dosDeleteTimetable(id) {
+  await apiFetch(`/api/school/timetable/${id}`, { method: 'DELETE' });
+  loadDosTeachersAndTimetable();
+}
+
+async function dosLoadPerformanceAndNotes() {
+  dosLoadReports();
+  const [mRes, missRes, nRes] = await Promise.all([
+    apiFetch('/api/school/marks'),
+    apiFetch('/api/school/class-attendance/missing'),
+    apiFetch('/api/school/notes')
+  ]);
+  const marks = mRes.ok ? await mRes.json() : [];
+  const missing = missRes.ok ? await missRes.json() : [];
+  const notes = nRes.ok ? await nRes.json() : [];
+
+  document.getElementById('dos-marks-tbody').innerHTML = marks.slice(0, 50).map(m => `
+    <tr>
+      <td>${escapeHtml((m.first_name || '') + ' ' + (m.last_name || ''))}</td>
+      <td>${escapeHtml(m.student_grade || '-')}</td>
+      <td>${escapeHtml(m.subject_name || '-')}</td>
+      <td>${escapeHtml(m.term)} ${escapeHtml(m.year)}</td>
+      <td><strong>${m.score}</strong></td>
+      <td><span class="badge-pill badge-info">${escapeHtml(m.grade)}</span></td>
+    </tr>
+  `).join('') || '<tr><td colspan="6">No marks recorded yet.</td></tr>';
+
+  const box = document.getElementById('dos-missing-notes-box');
+  let html = '<div style="font-weight:800; color:#b91c1c;">Absent From Class Today:</div>';
+  html += missing.length === 0 ? '<div style="color:#64748b;">No absent roll calls logged today.</div>' :
+    missing.slice(0, 8).map(m => `<div>• <strong>${escapeHtml(m.first_name)} ${escapeHtml(m.last_name)}</strong> (${escapeHtml(m.class_name)} - ${escapeHtml(m.subject_name)})</div>`).join('');
+  html += '<div style="font-weight:800; color:#0369a1; margin-top:8px;">Recent Teacher Notes:</div>';
+  html += notes.length === 0 ? '<div style="color:#64748b;">No notes.</div>' :
+    notes.slice(0, 6).map(n => `<div>• <strong>${escapeHtml(n.first_name)} ${escapeHtml(n.last_name)}:</strong> ${escapeHtml(n.note_text)}</div>`).join('');
+  box.innerHTML = html;
+}
+
+async function dosGenerateReports() {
+  const term = document.getElementById('dos-rep-term').value;
+  const year = document.getElementById('dos-rep-year').value;
+  const res = await apiFetch('/api/school/reports/generate', { method: 'POST', body: JSON.stringify({ term, year }) });
+  const data = await res.json();
+  alert(data.message || 'Reports generated');
+  dosLoadReports();
+}
+
+async function dosLoadReports() {
+  const term = document.getElementById('dos-rep-term').value;
+  const year = document.getElementById('dos-rep-year').value;
+  const res = await apiFetch(`/api/school/reports?term=${encodeURIComponent(term)}&year=${encodeURIComponent(year)}`);
+  const rows = res.ok ? await res.json() : [];
+  document.getElementById('dos-reports-tbody').innerHTML = rows.map(r => `
+    <tr>
+      <td>#${r.position}</td>
+      <td>${escapeHtml((r.first_name || '') + ' ' + (r.last_name || ''))}</td>
+      <td>${Math.round(r.total_score || 0)}</td>
+      <td>${Math.round((r.average_score || 0) * 10) / 10}%</td>
+      <td>${r.signed_by_dos ? '<span class="badge-pill badge-good">Signed</span>' : `<button class="btn-primary btn-sm" onclick="dosSignReport(${r.id})">Sign</button>`}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="5">No reports generated yet for this term.</td></tr>';
+}
+
+async function dosSignReport(id) {
+  await apiFetch('/api/school/reports/sign', { method: 'POST', body: JSON.stringify({ report_id: id, dos_id: USER_ID || 1 }) });
+  dosLoadReports();
+}
+
+async function dosPostNotice() {
+  const title = document.getElementById('dos-notice-title').value.trim();
+  const body = document.getElementById('dos-notice-body').value.trim();
+  if (!title || !body) return alert('Title and body required.');
+  const res = await apiFetch('/api/school/notices', { method: 'POST', body: JSON.stringify({ title, body }) });
+  if (res.ok) {
+    alert('Notice published to News & Reminders!');
+    document.getElementById('dos-notice-title').value = '';
+    document.getElementById('dos-notice-body').value = '';
+  }
+}
+
+// ============================================================================
+// TEACHER PORTAL (STRICTLY OWN TIMETABLE & EXACT CLASS ROLL CALL)
+// ============================================================================
+async function loadTeacherTimetable() {
+  const tbody = document.getElementById('teacher-timetable-tbody');
+  tbody.innerHTML = '<tr><td colspan="6">Loading your timetable...</td></tr>';
+
+  const res = await apiFetch('/api/school/timetable');
+  const slots = res.ok ? await res.json() : [];
+  if (slots.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="padding:20px; color:#64748b;">No timetable slots assigned to you yet. Ask DOS to assign your classes on the timetable.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = slots.map(s => `
+    <tr>
+      <td><strong>${escapeHtml(s.day_of_week)}</strong></td>
+      <td>${escapeHtml(s.start_time)} - ${escapeHtml(s.end_time)}</td>
+      <td><strong>${escapeHtml(s.class_name)}</strong></td>
+      <td>${escapeHtml(s.subject_name)}</td>
+      <td>${escapeHtml(s.room || '-')}</td>
+      <td>
+        <button class="btn-primary btn-sm" onclick="startTeacherClass(${s.class_id}, ${s.subject_id}, '${escapeHtml(s.class_name)}', '${escapeHtml(s.subject_name)}')">
+          Start Class &amp; Roll Call
+        </button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function startTeacherClass(classId, subjectId, className, subjectName) {
+  activeTeacherSession = { class_id: classId, subject_id: subjectId, class_name: className, subject_name: subjectName };
+  const panel = document.getElementById('teacher-active-session');
+  panel.style.display = 'block';
+  document.getElementById('teacher-session-title').textContent = `Class Session: ${className} — ${subjectName}`;
+
+  const res = await apiFetch(`/api/school/teacher/class-students?class_id=${encodeURIComponent(classId)}`);
+  const tbody = document.getElementById('teacher-rollcall-tbody');
+  if (!res.ok) {
+    const err = await res.json();
+    tbody.innerHTML = `<tr><td colspan="5" style="color:#b91c1c;">${escapeHtml(err.error)}</td></tr>`;
+    return;
+  }
+  const data = await res.json();
+  const students = data.students || [];
+  if (students.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="padding:20px; color:#64748b;">No students are enrolled in ${escapeHtml(className)} yet.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = students.map(s => `
+    <tr data-student-id="${s.id}">
+      <td><strong>${escapeHtml(s.student_id)}</strong></td>
+      <td style="text-align:left;">${escapeHtml(s.first_name)} ${escapeHtml(s.last_name)}</td>
+      <td>${escapeHtml(s.gender || '-')}</td>
+      <td>
+        <select class="field-input rc-status" style="max-width:140px; height:36px;">
+          <option value="PRESENT">PRESENT</option>
+          <option value="ABSENT">ABSENT</option>
+          <option value="LATE">LATE</option>
+        </select>
+      </td>
+      <td>
+        <div style="display:flex; gap:6px; justify-content:center;">
+          <input type="number" class="field-input rc-mark" style="max-width:90px; height:36px;" min="0" max="100" placeholder="Score">
+          <button class="btn-dark btn-sm" onclick="saveSingleStudentMark(${s.id}, this)">Save Mark</button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+  panel.scrollIntoView({ behavior: 'smooth' });
+}
+
+function markAllSessionPresent() {
+  document.querySelectorAll('#teacher-rollcall-tbody .rc-status').forEach(sel => { sel.value = 'PRESENT'; });
+}
+
+async function submitTeacherRollCall() {
+  if (!activeTeacherSession) return;
+  const rows = Array.from(document.querySelectorAll('#teacher-rollcall-tbody tr[data-student-id]'));
+  const attendance = rows.map(tr => ({
+    student_id: parseInt(tr.getAttribute('data-student-id'), 10),
+    status: tr.querySelector('.rc-status').value
+  }));
+  const res = await apiFetch('/api/school/class-attendance', {
+    method: 'POST',
+    body: JSON.stringify({
+      class_id: activeTeacherSession.class_id,
+      subject_id: activeTeacherSession.subject_id,
+      teacher_id: USER_ID || 1,
+      attendance
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to save roll call');
+  alert(`Roll call submitted for ${activeTeacherSession.class_name} (${data.inserted} students)!`);
+}
+
+async function saveSingleStudentMark(studentId, btnEl) {
+  if (!activeTeacherSession) return;
+  const scoreVal = btnEl.parentElement.querySelector('.rc-mark').value;
+  if (scoreVal === '') return alert('Enter a score first');
+  const termRes = await apiFetch('/api/school/active-term');
+  const activeTerm = termRes.ok ? await termRes.json() : { term: 'Term 1', year: '2026' };
+
+  const res = await apiFetch('/api/school/marks', {
+    method: 'POST',
+    body: JSON.stringify({
+      student_id: studentId,
+      subject_id: activeTeacherSession.subject_id,
+      class_id: activeTeacherSession.class_id,
+      teacher_id: USER_ID || 1,
+      term: activeTerm.term,
+      year: activeTerm.year,
+      score: parseFloat(scoreVal)
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to save mark');
+  btnEl.textContent = `Saved (${data.grade})`;
+  btnEl.style.background = '#16a34a';
+}
+
+// ============================================================================
+// SCHOOL ATTENDANCE: QR / FINGERPRINT SCANNER + CLASS GRAPH
+// ============================================================================
+function setAttendanceMethod(method) {
+  currentAttendanceMethod = method;
+  document.getElementById('scan-mode-qr').classList.toggle('active-tab', method === 'QR');
+  document.getElementById('scan-mode-fp').classList.toggle('active-tab', method === 'FINGERPRINT');
+  document.getElementById('fp-pad').style.display = method === 'FINGERPRINT' ? 'block' : 'none';
+}
+
+async function triggerBiometricFingerprint() {
+  const idInput = document.getElementById('att-scan-input');
+  if (idInput.value.trim()) {
+    return submitAttendanceScan();
+  }
+  // Use browser WebAuthn platform check if supported, else prompt for student FP ID
+  if (window.PublicKeyCredential && window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
+    try {
+      const avail = await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      if (avail) {
+        // Focus input for USB fingerprint reader / ID
+        idInput.placeholder = 'Sensor ready — enter or scan FP-ID / Student ID...';
+        idInput.focus();
+        return;
+      }
+    } catch (e) {}
+  }
+  idInput.focus();
+}
+
+function toggleGateQrCamera() {
+  const box = document.getElementById('att-qr-reader');
+  if (box.style.display === 'block') {
+    box.style.display = 'none';
+    if (gateQrInstance) { gateQrInstance.stop().catch(() => {}); gateQrInstance = null; }
+    return;
+  }
+  box.style.display = 'block';
+  if (typeof Html5Qrcode === 'undefined') return alert('QR scanner library unavailable');
+  gateQrInstance = new Html5Qrcode('att-qr-reader');
+  gateQrInstance.start(
+    { facingMode: 'environment' },
+    { fps: 10, qrbox: 220 },
+    (decodedText) => {
+      document.getElementById('att-scan-input').value = decodedText;
+      submitAttendanceScan();
+    }
+  ).catch(err => alert('Camera error: ' + err));
+}
+
+async function submitAttendanceScan() {
+  const identifier = document.getElementById('att-scan-input').value.trim();
+  if (!identifier) return;
+  const resBox = document.getElementById('att-scan-result');
+  const res = await apiFetch('/api/school/attendance/scan', {
+    method: 'POST',
+    body: JSON.stringify({ identifier, scan_method: currentAttendanceMethod })
+  });
+  const data = await res.json();
+  document.getElementById('att-scan-input').value = '';
+
+  if (res.ok) {
+    resBox.innerHTML = `<div class="scan-alert-ok">${escapeHtml(data.message)}</div>`;
+    loadAttendanceGraph('att-class-graph');
+    loadRecentGateScans();
+  } else {
+    resBox.innerHTML = `<div class="scan-alert-blocked">${escapeHtml(data.error)}</div>`;
+  }
+}
+
+async function loadRecentGateScans() {
+  const res = await apiFetch('/api/school/attendance/recent-scans');
+  const rows = res.ok ? await res.json() : [];
+  document.getElementById('att-recent-tbody').innerHTML = rows.map(r => `
+    <tr>
+      <td>${escapeHtml(String(r.scan_time || '').slice(11, 19))}</td>
+      <td>${escapeHtml((r.first_name || '') + ' ' + (r.last_name || ''))} (${escapeHtml(r.student_code || '')})</td>
+      <td>${escapeHtml(r.class_name || r.grade || '-')}</td>
+      <td><span class="badge-pill badge-info">${escapeHtml(r.scan_method)}</span></td>
+      <td><span class="badge-pill ${r.scan_type === 'IN' ? 'badge-good' : 'badge-warn'}">${escapeHtml(r.scan_type)}</span></td>
+    </tr>
+  `).join('') || '<tr><td colspan="5">No gate scans today yet.</td></tr>';
+}
+
+// ============================================================================
+// PARENT PORTAL (PHONE + OTP) & VISITOR CARD GENERATOR
+// ============================================================================
+async function loadParentDashboard() {
+  const res = await apiFetch('/api/parent/dashboard');
+  if (!res.ok) return;
+  const data = await res.json();
+
+  const grid = document.getElementById('parent-children-grid');
+  const children = data.children || [];
+  grid.innerHTML = children.map(c => `
+    <div class="panel-card">
+      <h3 style="font-weight:900; color:var(--brand-primary);">${escapeHtml(c.first_name)} ${escapeHtml(c.last_name)}</h3>
+      <div style="font-size:13px; color:#475569; margin:6px 0 12px 0;">
+        ID: <strong>${escapeHtml(c.student_id)}</strong> | Class: <strong>${escapeHtml(c.class_name)}</strong> | Barcode: <code>${escapeHtml(c.barcode || '-')}</code>
+      </div>
+      <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:10px;">
+        <span class="badge-pill badge-good">Fees Paid: ${fmtMoney(c.total_paid)}</span>
+        <span class="badge-pill badge-info">Gate Scans: ${c.recent_attendance.length}</span>
+        <span class="badge-pill badge-warn">Grades Logged: ${c.marks.length}</span>
+      </div>
+      <div style="font-size:12px; color:#334155;">
+        ${c.marks.slice(0, 4).map(m => `<div>• ${escapeHtml(m.subject_name)}: <strong>${m.score}% (${escapeHtml(m.grade)})</strong></div>`).join('') || '<div>No marks posted yet.</div>'}
+      </div>
+    </div>
+  `).join('') || '<div class="panel-card">No linked children found for this phone number.</div>';
+
+  const sel = document.getElementById('vis-student-id');
+  sel.innerHTML = children.map(c => `<option value="${c.id}">${escapeHtml(c.first_name)} ${escapeHtml(c.last_name)} (${escapeHtml(c.class_name)})</option>`).join('');
+
+  const vBody = document.getElementById('parent-visitors-tbody');
+  vBody.innerHTML = (data.visitor_cards || []).map(v => `
+    <tr>
+      <td><code>${escapeHtml(v.card_code)}</code></td>
+      <td>${escapeHtml(v.visitor_name)}</td>
+      <td>#${v.student_id}</td>
+      <td>${escapeHtml(v.valid_date)}</td>
+      <td><span class="badge-pill ${v.status === 'ACTIVE' ? 'badge-good' : (v.status === 'CHECKED_IN' ? 'badge-warn' : 'badge-info')}">${escapeHtml(v.status)}</span></td>
+      <td><button class="btn-dark btn-sm" onclick="renderVisitorCardVisual(${JSON.stringify(v).replace(/"/g, '&quot;')})">View Pass</button></td>
+    </tr>
+  `).join('') || '<tr><td colspan="6">No visitor cards generated yet.</td></tr>';
+}
+
+async function requestVisitorCardOTP() {
+  const res = await apiFetch('/api/parent/visitor-cards/request-otp', { method: 'POST', body: JSON.stringify({}) });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to send OTP');
+  document.getElementById('vis-otp-info').textContent = `${data.message} (SMS OTP: ${data.dev_otp})`;
+}
+
+async function generateVisitorCard() {
+  const student_id = document.getElementById('vis-student-id').value;
+  const visitor_name = document.getElementById('vis-name').value.trim();
+  const visitor_phone = document.getElementById('vis-phone').value.trim();
+  const purpose = document.getElementById('vis-purpose').value.trim();
+  const valid_date = document.getElementById('vis-date').value;
+  const otp = document.getElementById('vis-otp').value.trim();
+
+  if (!student_id || !visitor_name || !otp) return alert('Select student, enter visitor name, and verify OTP.');
+
+  const res = await apiFetch('/api/parent/visitor-cards', {
+    method: 'POST',
+    body: JSON.stringify({ student_id, visitor_name, visitor_phone, purpose, valid_date, otp })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to create visitor card');
+
+  renderVisitorCardVisual(data.card);
+  document.getElementById('vis-otp').value = '';
+  document.getElementById('vis-otp-info').textContent = 'Visitor Card Generated!';
+  loadParentDashboard();
+}
+
+function renderVisitorCardVisual(card) {
+  const box = document.getElementById('visitor-card-preview');
+  box.innerHTML = `
+    <div class="visitor-pass-card">
+      <div style="font-weight:900; font-size:16px; color:#0f172a;">SCHOOL SECURITY VISITOR PASS</div>
+      <div style="font-size:11px; color:#64748b; margin-bottom:10px;">Parent Phone &amp; OTP Verified | Anti-Buddy-Punch Protected</div>
+      <div style="font-size:18px; font-weight:900; color:var(--brand-primary);">${escapeHtml(card.visitor_name)}</div>
+      <div style="font-size:12px; margin:4px 0;">Card: <strong>${escapeHtml(card.card_code)}</strong> | Date: <strong>${escapeHtml(card.valid_date)}</strong></div>
+      <div style="font-size:12px; margin-bottom:10px;">Purpose: ${escapeHtml(card.purpose || 'Visit')}</div>
+      <svg id="vis-barcode-svg"></svg>
+      <div style="margin-top:8px;"><canvas id="vis-qr-canvas"></canvas></div>
+      <button class="btn-primary btn-sm" style="margin-top:10px;" onclick="window.print()">Print Visitor Card</button>
+    </div>
+  `;
+  if (typeof JsBarcode !== 'undefined') {
+    JsBarcode('#vis-barcode-svg', card.barcode, { format: 'CODE128', width: 2, height: 50, displayValue: true });
+  }
+  if (typeof QRious !== 'undefined') {
+    new QRious({ element: document.getElementById('vis-qr-canvas'), value: card.barcode, size: 96 });
+  }
+}
+
+// ============================================================================
+// SECURITY GATE: BARCODE SCANNING & ANTI-BUDDY-PUNCHING
+// ============================================================================
+function toggleSecurityCamera() {
+  const box = document.getElementById('sec-qr-reader');
+  if (box.style.display === 'block') {
+    box.style.display = 'none';
+    if (secQrInstance) { secQrInstance.stop().catch(() => {}); secQrInstance = null; }
+    return;
+  }
+  box.style.display = 'block';
+  if (typeof Html5Qrcode === 'undefined') return alert('Scanner library unavailable');
+  secQrInstance = new Html5Qrcode('sec-qr-reader');
+  secQrInstance.start(
+    { facingMode: 'environment' },
+    { fps: 10, qrbox: 220 },
+    (decodedText) => {
+      document.getElementById('sec-barcode-input').value = decodedText;
+      submitSecurityBarcodeScan();
+    }
+  ).catch(err => alert('Camera error: ' + err));
+}
+
+async function submitSecurityBarcodeScan() {
+  const barcode = document.getElementById('sec-barcode-input').value.trim();
+  const gate_action = document.getElementById('sec-gate-action').value;
+  if (!barcode) return;
+
+  const res = await apiFetch('/api/security/scan-barcode', {
+    method: 'POST',
+    body: JSON.stringify({ barcode, gate_action })
+  });
+  const data = await res.json();
+  document.getElementById('sec-barcode-input').value = '';
+  const box = document.getElementById('sec-scan-result');
+
+  if (res.ok && data.success) {
+    box.innerHTML = `
+      <div class="scan-alert-ok">
+        <div style="font-size:16px;">${escapeHtml(data.message)}</div>
+        <div style="font-size:13px; margin-top:4px;">${escapeHtml(data.details || '')}</div>
+      </div>
+    `;
+  } else {
+    box.innerHTML = `
+      <div class="scan-alert-blocked">
+        <div style="font-size:16px;">${escapeHtml(data.error || 'SCAN BLOCKED')}</div>
+      </div>
+    `;
+  }
+  loadSecurityDashboard();
+}
+
+async function loadSecurityDashboard() {
+  const [lRes, vRes] = await Promise.all([
+    apiFetch('/api/security/logs'),
+    apiFetch('/api/security/visitors')
+  ]);
+  const logs = lRes.ok ? await lRes.json() : [];
+  const visitors = vRes.ok ? await vRes.json() : [];
+
+  document.getElementById('sec-logs-tbody').innerHTML = logs.map(l => {
+    const isBlocked = (l.action || '').startsWith('DENIED');
+    return `
+      <tr style="${isBlocked ? 'background:#fee2e2;' : ''}">
+        <td>${escapeHtml(String(l.scanned_at || '').slice(11, 19))}</td>
+        <td><code>${escapeHtml(l.barcode)}</code></td>
+        <td>${escapeHtml(l.entity_type)}</td>
+        <td><strong>${escapeHtml(l.entity_name)}</strong></td>
+        <td><span class="badge-pill ${isBlocked ? 'badge-bad' : 'badge-good'}">${escapeHtml(l.action)}</span></td>
+        <td style="text-align:left;">${escapeHtml(l.reason)}</td>
+      </tr>
+    `;
+  }).join('') || '<tr><td colspan="6">No gate scans logged yet.</td></tr>';
+
+  document.getElementById('sec-visitors-tbody').innerHTML = visitors.map(v => `
+    <tr>
+      <td><code>${escapeHtml(v.barcode)}</code></td>
+      <td>${escapeHtml(v.visitor_name)}</td>
+      <td>${escapeHtml((v.student_first || '') + ' ' + (v.student_last || ''))}</td>
+      <td>${escapeHtml(v.valid_date)}</td>
+      <td><span class="badge-pill ${v.status === 'ACTIVE' ? 'badge-good' : (v.status === 'CHECKED_IN' ? 'badge-warn' : 'badge-bad')}">${escapeHtml(v.status)}</span></td>
+    </tr>
+  `).join('') || '<tr><td colspan="5">No visitor cards issued yet.</td></tr>';
+}
+
+// ============================================================================
+// NEWS & REMINDERS DRAWER
+// ============================================================================
+async function openNewsModal() {
+  document.getElementById('news-modal').classList.add('open');
+  const box = document.getElementById('news-drawer-list');
+  box.innerHTML = 'Loading notices...';
+  try {
+    const res = await fetch(`${BASE_URL}/api/school/notices`);
+    const rows = res.ok ? await res.json() : [];
+    if (rows.length > 0) {
+      box.innerHTML = rows.map(n => `
+        <div style="padding:10px 0; border-bottom:1px solid #e2e8f0;">
+          <div style="font-weight:800; color:#0f172a;">${escapeHtml(n.title)}</div>
+          <div style="font-size:13px; color:#334155; margin-top:2px;">${escapeHtml(n.body)}</div>
+        </div>
+      `).join('');
+      return;
+    }
+  } catch (e) {}
+  box.innerHTML = `
+    <p style="margin-bottom:8px;">• Mid-term examinations schedule has been uploaded.</p>
+    <p style="margin-bottom:8px;">• Finance uniform &amp; tuition clearance queries are active.</p>
+    <p>• Security gate barcode verification &amp; Parent OTP visitor cards are live.</p>
+  `;
+}
+

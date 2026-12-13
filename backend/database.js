@@ -68,7 +68,7 @@ if (process.env.DATABASE_URL) {
 }
 
 let db;
-const CURRENT_VERSION = 208;
+const CURRENT_VERSION = 210;
 
 if (config.dbType === 'postgres') {
     const poolConfig = { ...config.postgres, max: 100, idleTimeoutMillis: 30000 };
@@ -77,6 +77,22 @@ if (config.dbType === 'postgres') {
     }
     const pool = new Pool(poolConfig);
     
+    async function execInSchema(schema, sql, params) {
+        const safeSchema = /^[A-Za-z0-9_]+$/.test(schema) ? schema : 'public';
+        const client = await pool.connect();
+        try {
+            await client.query(`BEGIN; SET LOCAL search_path TO "${safeSchema}", public;`);
+            const res = await client.query(sql, params);
+            await client.query('COMMIT');
+            return res;
+        } catch (err) {
+            try { await client.query('ROLLBACK'); } catch (e) {}
+            throw err;
+        } finally {
+            client.release();
+        }
+    }
+
     // Compatibility Wrapper for Postgres to mimic sqlite3 API
     db = {
         pool: pool,
@@ -84,57 +100,42 @@ if (config.dbType === 'postgres') {
             if (typeof params === 'function') { callback = params; params = []; }
             const pgSql = translateSql(sql);
             const schema = asyncLocalStorage.getStore() || 'public';
-            
-            pool.connect().then(client => {
-                client.query(`SET search_path TO "${schema}", public`)
-                    .then(() => client.query(pgSql, params))
-                    .then(res => {
-                        client.release();
-                        const ctx = { 
-                            lastID: res.rows.length > 0 ? res.rows[0].id : null, 
-                            changes: res.rowCount 
-                        };
-                        if (callback) callback.call(ctx, null);
-                    })
-                    .catch(err => {
-                        client.release();
-                        if (callback) callback(err);
-                    });
-            }).catch(err => { if (callback) callback(err); });
+
+            execInSchema(schema, pgSql, params)
+                .then(res => {
+                    const ctx = {
+                        lastID: res.rows.length > 0 ? res.rows[0].id : null,
+                        changes: res.rowCount
+                    };
+                    if (callback) asyncLocalStorage.run(schema, () => callback.call(ctx, null));
+                })
+                .catch(err => {
+                    if (callback) asyncLocalStorage.run(schema, () => callback(err));
+                });
         },
         get: function(sql, params, callback) {
             if (typeof params === 'function') { callback = params; params = []; }
             const schema = asyncLocalStorage.getStore() || 'public';
-            
-            pool.connect().then(client => {
-                client.query(`SET search_path TO "${schema}", public`)
-                    .then(() => client.query(translateSql(sql), params))
-                    .then(res => {
-                        client.release();
-                        if (callback) callback(null, res.rows[0]);
-                    })
-                    .catch(err => {
-                        client.release();
-                        if (callback) callback(err);
-                    });
-            }).catch(err => { if (callback) callback(err); });
+
+            execInSchema(schema, translateSql(sql), params)
+                .then(res => {
+                    if (callback) asyncLocalStorage.run(schema, () => callback(null, res.rows[0]));
+                })
+                .catch(err => {
+                    if (callback) asyncLocalStorage.run(schema, () => callback(err));
+                });
         },
         all: function(sql, params, callback) {
             if (typeof params === 'function') { callback = params; params = []; }
             const schema = asyncLocalStorage.getStore() || 'public';
-            
-            pool.connect().then(client => {
-                client.query(`SET search_path TO "${schema}", public`)
-                    .then(() => client.query(translateSql(sql), params))
-                    .then(res => {
-                        client.release();
-                        if (callback) callback(null, res.rows);
-                    })
-                    .catch(err => {
-                        client.release();
-                        if (callback) callback(err);
-                    });
-            }).catch(err => { if (callback) callback(err); });
+
+            execInSchema(schema, translateSql(sql), params)
+                .then(res => {
+                    if (callback) asyncLocalStorage.run(schema, () => callback(null, res.rows));
+                })
+                .catch(err => {
+                    if (callback) asyncLocalStorage.run(schema, () => callback(err));
+                });
         },
         serialize: function(fn) { fn(); }, // Postgres is pool-based, serialize is dummy
         prepare: function(sql) {
@@ -142,11 +143,7 @@ if (config.dbType === 'postgres') {
             return {
                 run: (params) => {
                     const schema = asyncLocalStorage.getStore() || 'public';
-                    return pool.connect().then(client => {
-                        return client.query(`SET search_path TO "${schema}", public`)
-                            .then(() => client.query(translateSql(sql), params))
-                            .finally(() => client.release());
-                    });
+                    return execInSchema(schema, translateSql(sql), params);
                 },
                 finalize: () => {}
             };
@@ -370,7 +367,9 @@ const schema = [
     `CREATE TABLE IF NOT EXISTS students (
         id SERIAL PRIMARY KEY,
         first_name TEXT, last_name TEXT, email TEXT UNIQUE, phone TEXT,
-        grade TEXT, student_id TEXT UNIQUE, qr_hash TEXT, barcode TEXT,
+        grade TEXT, class_id INTEGER, gender TEXT, admission_number TEXT,
+        student_id TEXT UNIQUE, qr_hash TEXT, barcode TEXT, fingerprint_id TEXT,
+        uniform_expected REAL DEFAULT 0,
         photo_base64 TEXT, parent_name TEXT, parent_phone TEXT,
         status TEXT DEFAULT 'PENDING',  -- 'PENDING', 'ACTIVE', 'GRADUATED'
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -393,13 +392,15 @@ const schema = [
         recorded_by INTEGER,
         term TEXT,
         year TEXT,
-        source TEXT
+        source TEXT,
+        reference_code TEXT
     )`,
     `CREATE TABLE IF NOT EXISTS term_fees (
         id SERIAL PRIMARY KEY,
         term TEXT,
         year TEXT,
         amount REAL,
+        uniform_amount REAL DEFAULT 0,
         UNIQUE(term, year)
     )`,
     `CREATE TABLE IF NOT EXISTS attendance_logs (
@@ -477,6 +478,72 @@ const schema = [
         user_id INTEGER NOT NULL,
         cred_id TEXT NOT NULL UNIQUE,
         cred_json TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS school_timetable (
+        id SERIAL PRIMARY KEY,
+        teacher_id INTEGER,
+        class_id INTEGER,
+        subject_id INTEGER,
+        day_of_week TEXT,
+        start_minutes INTEGER,
+        end_minutes INTEGER,
+        room TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS student_gate_attendance (
+        id SERIAL PRIMARY KEY,
+        student_id INTEGER,
+        class_id INTEGER,
+        scan_date TEXT,
+        scan_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        scan_type TEXT,
+        scan_method TEXT,
+        scanner_id TEXT,
+        status TEXT DEFAULT 'PRESENT'
+    )`,
+    `CREATE TABLE IF NOT EXISTS parent_otps (
+        id SERIAL PRIMARY KEY,
+        phone TEXT,
+        otp_code TEXT,
+        expires_at TEXT,
+        verified INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS visitor_cards (
+        id SERIAL PRIMARY KEY,
+        card_code TEXT UNIQUE,
+        barcode TEXT UNIQUE,
+        visitor_name TEXT,
+        visitor_phone TEXT,
+        parent_phone TEXT,
+        student_id INTEGER,
+        purpose TEXT,
+        valid_date TEXT,
+        status TEXT DEFAULT 'ACTIVE',
+        checked_in_at TIMESTAMP,
+        checked_out_at TIMESTAMP,
+        scanned_by_security INTEGER,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS security_scan_logs (
+        id SERIAL PRIMARY KEY,
+        barcode TEXT,
+        entity_type TEXT,
+        entity_id INTEGER,
+        entity_name TEXT,
+        action TEXT,
+        reason TEXT,
+        photo_verified INTEGER DEFAULT 1,
+        security_user_id INTEGER,
+        scanned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS school_notices (
+        id SERIAL PRIMARY KEY,
+        title TEXT,
+        body TEXT,
+        target_role TEXT DEFAULT 'ALL',
+        created_by TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`
 ];
@@ -569,6 +636,17 @@ function runMigrations(fromVersion) {
         db.run('ALTER TABLE subjects DROP CONSTRAINT IF EXISTS subjects_code_key', [], () => {});
         db.run('CREATE UNIQUE INDEX IF NOT EXISTS subjects_name_level_uidx ON subjects (name, level)', [], () => {});
         db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "208"]);
+    }
+    if (fromVersion < 210) {
+        db.run('ALTER TABLE students ADD COLUMN class_id INTEGER', [], () => {});
+        db.run('ALTER TABLE students ADD COLUMN gender TEXT', [], () => {});
+        db.run('ALTER TABLE students ADD COLUMN admission_number TEXT', [], () => {});
+        db.run('ALTER TABLE students ADD COLUMN fingerprint_id TEXT', [], () => {});
+        db.run('ALTER TABLE students ADD COLUMN uniform_expected REAL DEFAULT 0', [], () => {});
+        db.run('ALTER TABLE term_fees ADD COLUMN uniform_amount REAL DEFAULT 0', [], () => {});
+        db.run('ALTER TABLE fees ADD COLUMN reference_code TEXT', [], () => {});
+        db.run('ALTER TABLE marks ADD COLUMN class_id INTEGER', [], () => {});
+        db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "210"]);
     }
 }
 

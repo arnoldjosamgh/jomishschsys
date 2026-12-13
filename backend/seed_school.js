@@ -156,6 +156,31 @@ function runSchemaMigrations(db, asyncLocalStorage, schemaName, isPostgres, reso
                 tasks.push(cb => db.run("INSERT INTO system_info (key,value) VALUES ('version','206') ON CONFLICT (key) DO UPDATE SET value='206'", [], () => cb(null)));
             }
 
+            if (v < 210) {
+                const cols = [
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS fingerprint_id TEXT",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS uniform_expected REAL DEFAULT 0",
+                    "ALTER TABLE term_fees ADD COLUMN IF NOT EXISTS uniform_amount REAL DEFAULT 0",
+                    "ALTER TABLE fees ADD COLUMN IF NOT EXISTS reference_code TEXT"
+                ];
+                cols.forEach(sql => tasks.push(cb => db.run(sql, [], () => cb(null))));
+
+                const newTables = [
+                    `CREATE TABLE IF NOT EXISTS school_timetable (id SERIAL PRIMARY KEY, teacher_id INTEGER, class_id INTEGER, subject_id INTEGER, day_of_week TEXT, start_minutes INTEGER, end_minutes INTEGER, room TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+                    `CREATE TABLE IF NOT EXISTS student_gate_attendance (id SERIAL PRIMARY KEY, student_id INTEGER, class_id INTEGER, scan_date TEXT, scan_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, scan_type TEXT, scan_method TEXT, scanner_id TEXT, status TEXT DEFAULT 'PRESENT')`,
+                    `CREATE TABLE IF NOT EXISTS parent_otps (id SERIAL PRIMARY KEY, phone TEXT, otp_code TEXT, expires_at TEXT, verified INTEGER DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+                    `CREATE TABLE IF NOT EXISTS visitor_cards (id SERIAL PRIMARY KEY, card_code TEXT UNIQUE, barcode TEXT UNIQUE, visitor_name TEXT, visitor_phone TEXT, parent_phone TEXT, student_id INTEGER, purpose TEXT, valid_date TEXT, status TEXT DEFAULT 'ACTIVE', checked_in_at TIMESTAMP, checked_out_at TIMESTAMP, scanned_by_security INTEGER, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+                    `CREATE TABLE IF NOT EXISTS security_scan_logs (id SERIAL PRIMARY KEY, barcode TEXT, entity_type TEXT, entity_id INTEGER, entity_name TEXT, action TEXT, reason TEXT, photo_verified INTEGER DEFAULT 1, security_user_id INTEGER, scanned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+                    `CREATE TABLE IF NOT EXISTS school_notices (id SERIAL PRIMARY KEY, title TEXT, body TEXT, target_role TEXT DEFAULT 'ALL', created_by TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`
+                ];
+                newTables.forEach(sql => {
+                    const execSql = isPostgres ? sql : sql.replace(/SERIAL PRIMARY KEY/g, 'INTEGER PRIMARY KEY AUTOINCREMENT').replace(/TIMESTAMP/g, 'DATETIME');
+                    tasks.push(cb => db.run(execSql, [], () => cb(null)));
+                });
+
+                tasks.push(cb => db.run("INSERT INTO system_info (key,value) VALUES ('version','210') ON CONFLICT (key) DO UPDATE SET value='210'", [], () => cb(null)));
+            }
+
             if (tasks.length === 0) {
                 console.log(`[SEED] "${schemaName}" is fully migrated.`);
                 return resolve();
