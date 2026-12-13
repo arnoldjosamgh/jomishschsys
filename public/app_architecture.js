@@ -148,7 +148,7 @@ function navigateModule(pageId, subTab) {
   });
 
   if (pageId === 'page-classes') {
-    renderCoverflow();
+    renderPickClassFeed();
     loadBudgetBadge();
   } else if (pageId === 'page-finance') {
     loadFinanceLedger();
@@ -216,52 +216,132 @@ async function loadBudgetBadge() {
 }
 
 // ============================================================================
-// PAGE 2: COVERFLOW CLASS PICKER
+// PAGE 2: SHRINKS ON SCROLL CLASS PICKER (Matches Editorial Scroll Stack)
 // ============================================================================
-function renderCoverflow() {
-  const track = document.getElementById('coverflow-track');
-  if (!track) return;
-  track.innerHTML = '';
+const CLASS_CARD_THEMES = [
+  { bg: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 48%, #0c4a6e 100%)', accent: '#bae6fd' },
+  { bg: 'linear-gradient(135deg, #2dd4bf 0%, #0f766e 50%, #134e4a 100%)', accent: '#99f6e4' },
+  { bg: 'linear-gradient(135deg, #818cf8 0%, #4f46e5 50%, #312e81 100%)', accent: '#c7d2fe' },
+  { bg: 'linear-gradient(135deg, #fb923c 0%, #ea580c 50%, #7c2d12 100%)', accent: '#fed7aa' },
+  { bg: 'linear-gradient(135deg, #34d399 0%, #059669 50%, #064e3b 100%)', accent: '#a7f3d0' },
+  { bg: 'linear-gradient(135deg, #60a5fa 0%, #2563eb 50%, #1e3a8a 100%)', accent: '#bfdbfe' }
+];
 
-  // Show a balanced 5-7 card window around activeClassIndex so it stays crisp and centered
-  const start = Math.max(0, activeClassIndex - 2);
-  const end = Math.min(allClasses.length - 1, activeClassIndex + 2);
+let classStatsCache = {};
 
-  for (let idx = start; idx <= end; idx++) {
-    const cls = allClasses[idx];
-    const card = document.createElement('div');
-    const diff = Math.abs(idx - activeClassIndex);
-    card.className = diff === 0 ? 'class-card center-active' : (diff === 1 ? 'class-card side-near' : 'class-card side-far');
-    card.innerHTML = `<span>${escapeHtml(cls.name)}</span>`;
-    card.onclick = () => {
-      if (idx === activeClassIndex) {
-        openClassTable(cls);
-      } else {
-        activeClassIndex = idx;
-        renderCoverflow();
-      }
-    };
-    track.appendChild(card);
+function togglePickSearch() {
+  const bar = document.getElementById('pick-search-bar');
+  if (!bar) return;
+  bar.classList.toggle('open');
+  const inp = document.getElementById('pick-class-filter');
+  if (bar.classList.contains('open')) {
+    inp.focus();
+  } else {
+    inp.value = '';
+    renderPickClassFeed();
   }
 }
 
-function shiftCarousel(dir) {
-  activeClassIndex = Math.max(0, Math.min(allClasses.length - 1, activeClassIndex + dir));
-  renderCoverflow();
+async function renderPickClassFeed() {
+  const feed = document.getElementById('pick-class-scroll-feed');
+  if (!feed) return;
+
+  // Fetch live per-class headcount & attendance stats in background once
+  if (Object.keys(classStatsCache).length === 0) {
+    try {
+      const r = await apiFetch('/api/school/attendance/class-comparison');
+      if (r.ok) {
+        const d = await r.json();
+        (d.classes || []).forEach(c => { classStatsCache[c.class_id] = c; });
+      }
+    } catch (e) {}
+  }
+
+  const q = (document.getElementById('pick-class-filter')?.value || '').trim().toLowerCase();
+  const filtered = allClasses.filter(c =>
+    !q ||
+    (c.name || '').toLowerCase().includes(q) ||
+    (c.level_category || '').toLowerCase().includes(q)
+  );
+
+  feed.innerHTML = '';
+  if (filtered.length === 0) {
+    feed.innerHTML = '<div style="text-align:center; padding:40px; color:#64748b; font-weight:700;">No classes matched your search.</div>';
+    return;
+  }
+
+  filtered.forEach((cls, idx) => {
+    const theme = CLASS_CARD_THEMES[idx % CLASS_CARD_THEMES.length];
+    const stat = classStatsCache[cls.id] || { total_students: 0, present_count: 0, attendance_pct: 0 };
+    const parts = (cls.name || 'Class').split(/\s+/);
+    const mainWord = parts[0] || cls.name;
+    const restWords = parts.slice(1).join(' ') || (cls.level_category || 'Class');
+    const card = document.createElement('div');
+    card.className = 'shrink-class-card';
+    card.style.background = theme.bg;
+    card.innerHTML = `
+      <div class="shrink-card-art">
+        <svg viewBox="0 0 600 260" preserveAspectRatio="none" style="width:100%; height:100%;">
+          <circle cx="480" cy="60" r="95" fill="${theme.accent}" fill-opacity="0.24"/>
+          <circle cx="530" cy="180" r="120" fill="#ffffff" fill-opacity="0.14"/>
+          <path d="M0,195 Q160,135 320,185 T600,155 L600,260 L0,260 Z" fill="#0f172a" fill-opacity="0.18"/>
+          <path d="M0,220 Q200,175 410,210 T600,190 L600,260 L0,260 Z" fill="#0f172a" fill-opacity="0.22"/>
+        </svg>
+      </div>
+      <div class="shrink-card-scrim"></div>
+      <div class="shrink-card-fav" title="Open ${escapeHtml(cls.name)}">★</div>
+      <div class="shrink-card-bottom">
+        <div class="shrink-card-title">${escapeHtml(mainWord)}<em>${escapeHtml(restWords)}</em></div>
+        <div class="shrink-card-sub">${escapeHtml(cls.level_category || 'School')} · ${stat.total_students} students · ${stat.attendance_pct}% present today</div>
+      </div>
+    `;
+    card.onclick = () => openClassTable(cls);
+    feed.appendChild(card);
+  });
+
+  requestAnimationFrame(updateShrinkOnScroll);
 }
 
-const cw = document.getElementById('carousel-wrapper');
-if (cw) {
-  cw.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    shiftCarousel((e.deltaY > 0 || e.deltaX > 0) ? 1 : -1);
-  }, { passive: false });
-  let touchX = 0;
-  cw.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; });
-  cw.addEventListener('touchend', e => {
-    const d = touchX - e.changedTouches[0].clientX;
-    if (Math.abs(d) > 35) shiftCarousel(d > 0 ? 1 : -1);
+function updateShrinkOnScroll() {
+  const feed = document.getElementById('pick-class-scroll-feed');
+  if (!feed) return;
+  const feedTop = feed.getBoundingClientRect().top;
+  const viewH = feed.clientHeight || 480;
+  const cards = feed.querySelectorAll('.shrink-class-card');
+
+  cards.forEach((card, i) => {
+    const rect = card.getBoundingClientRect();
+    const relTop = rect.top - feedTop;
+
+    // Cards scrolled near or past top edge shrink into compact slim pill strips ("Shrinks on scroll")
+    if (relTop < 12 && feed.scrollTop > 18) {
+      card.classList.add('is-shrunk');
+      card.style.transform = 'scale(0.96)';
+      card.style.opacity = relTop < -36 ? '0.68' : '0.94';
+    } else {
+      card.classList.remove('is-shrunk');
+      const bottomDist = Math.max(0, relTop + rect.height - viewH);
+      const bottomRatio = Math.min(1, bottomDist / 160);
+      const scale = 1 - bottomRatio * 0.08;
+      const opacity = 1 - bottomRatio * 0.2;
+      card.style.transform = `scale(${scale.toFixed(3)})`;
+      card.style.opacity = opacity.toFixed(3);
+    }
   });
+}
+
+const pickFeedEl = document.getElementById('pick-class-scroll-feed');
+if (pickFeedEl) {
+  let ticking = false;
+  pickFeedEl.addEventListener('scroll', () => {
+    if (!ticking) {
+      ticking = true;
+      requestAnimationFrame(() => {
+        updateShrinkOnScroll();
+        ticking = false;
+      });
+    }
+  }, { passive: true });
 }
 
 // ============================================================================
@@ -304,17 +384,35 @@ function renderClassTable(list) {
       <td style="text-align:left;">${escapeHtml(s.full_name)}</td>
       <td>${escapeHtml(s.gender)}</td>
       <td><code>${escapeHtml(s.barcode || '-')}</code></td>
-      <td>${escapeHtml(s.parent_phone)}</td>
+      <td>
+        <div style="font-size:12px;"><strong>${escapeHtml(s.parent_name || '-')}</strong></div>
+        <div style="font-size:11px; color:#64748b;">${escapeHtml(s.parent_phone || 'Not appointed')}</div>
+      </td>
       <td><span class="badge-pill badge-info">Active</span></td>
       <td><span class="badge-pill ${feeBadge}">${s.percentage}%</span></td>
       <td><span class="badge-pill ${uniBadge}">${s.uniform_status}</span></td>
       <td>
+        <button class="btn-primary btn-sm" onclick="appointParentPrompt(${s.id}, '${escapeHtml(s.full_name)}', '${escapeHtml(s.parent_name || '')}', '${escapeHtml(s.parent_phone || '')}')">Parent</button>
         <button class="btn-dark btn-sm" onclick="editStudentById(${s.id})">Edit</button>
         <button class="btn-danger btn-sm" onclick="deleteStudentById(${s.id}, '${escapeHtml(s.full_name)}')">Delete</button>
       </td>
     `;
     tbody.appendChild(tr);
   });
+}
+
+async function appointParentPrompt(studentId, studentName, curName, curPhone) {
+  const parent_name = prompt(`Appoint Parent Name for ${studentName}:`, curName === '-' ? '' : curName);
+  if (parent_name === null) return;
+  const parent_phone = prompt(`Enter Parent Phone Number (used for OTP Login) for ${studentName}:`, curPhone === '-' ? '' : curPhone);
+  if (parent_phone === null) return;
+  const res = await apiFetch(`/api/school/students/${studentId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ parent_name: parent_name.trim(), parent_phone: parent_phone.trim() })
+  });
+  if (!res.ok) return alert('Failed to appoint parent.');
+  alert(`Parent appointed for ${studentName}! They can now log in via Phone + OTP.`);
+  if (currentClassObj) openClassTable(currentClassObj);
 }
 
 function filterClassTableStudents() {
@@ -989,13 +1087,13 @@ async function startTeacherClass(classId, subjectId, className, subjectName) {
   const tbody = document.getElementById('teacher-rollcall-tbody');
   if (!res.ok) {
     const err = await res.json();
-    tbody.innerHTML = `<tr><td colspan="5" style="color:#b91c1c;">${escapeHtml(err.error)}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="color:#b91c1c;">${escapeHtml(err.error)}</td></tr>`;
     return;
   }
   const data = await res.json();
   const students = data.students || [];
   if (students.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" style="padding:20px; color:#64748b;">No students are enrolled in ${escapeHtml(className)} yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="padding:20px; color:#64748b;">No students are enrolled in ${escapeHtml(className)} yet.</td></tr>`;
     return;
   }
   tbody.innerHTML = students.map(s => `
@@ -1012,13 +1110,38 @@ async function startTeacherClass(classId, subjectId, className, subjectName) {
       </td>
       <td>
         <div style="display:flex; gap:6px; justify-content:center;">
-          <input type="number" class="field-input rc-mark" style="max-width:90px; height:36px;" min="0" max="100" placeholder="Score">
-          <button class="btn-dark btn-sm" onclick="saveSingleStudentMark(${s.id}, this)">Save Mark</button>
+          <input type="number" class="field-input rc-mark" style="max-width:84px; height:36px;" min="0" max="100" placeholder="Score">
+          <button class="btn-dark btn-sm" onclick="saveSingleStudentMark(${s.id}, this)">Save</button>
+        </div>
+      </td>
+      <td>
+        <div style="display:flex; gap:6px; justify-content:center;">
+          <input type="text" class="field-input rc-comment" style="min-width:160px; height:36px;" placeholder="Comment for parent...">
+          <button class="btn-primary btn-sm" onclick="saveTeacherComment(${s.id}, this)">Send</button>
         </div>
       </td>
     </tr>
   `).join('');
   panel.scrollIntoView({ behavior: 'smooth' });
+}
+
+async function saveTeacherComment(studentId, btnEl) {
+  const inputEl = btnEl.parentElement.querySelector('.rc-comment');
+  const note_text = (inputEl.value || '').trim();
+  if (!note_text) return alert('Write a comment first.');
+  const prefix = activeTeacherSession ? `[${activeTeacherSession.class_name} - ${activeTeacherSession.subject_name}] ` : '';
+  const res = await apiFetch('/api/school/notes', {
+    method: 'POST',
+    body: JSON.stringify({
+      student_id: studentId,
+      teacher_id: USER_ID || 1,
+      note_text: prefix + note_text
+    })
+  });
+  if (!res.ok) return alert('Failed to save comment.');
+  inputEl.value = '';
+  btnEl.textContent = 'Sent!';
+  btnEl.style.background = '#16a34a';
 }
 
 function markAllSessionPresent() {
@@ -1165,22 +1288,74 @@ async function loadParentDashboard() {
 
   const grid = document.getElementById('parent-children-grid');
   const children = data.children || [];
-  grid.innerHTML = children.map(c => `
-    <div class="panel-card">
-      <h3 style="font-weight:900; color:var(--brand-primary);">${escapeHtml(c.first_name)} ${escapeHtml(c.last_name)}</h3>
-      <div style="font-size:13px; color:#475569; margin:6px 0 12px 0;">
-        ID: <strong>${escapeHtml(c.student_id)}</strong> | Class: <strong>${escapeHtml(c.class_name)}</strong> | Barcode: <code>${escapeHtml(c.barcode || '-')}</code>
+  grid.innerHTML = children.map(c => {
+    const attSum = c.class_attendance_summary || { total: 0, present: 0, absent: 0, late: 0, rate_pct: 0 };
+    const classAttRows = c.class_attendance || [];
+    const comments = c.teacher_comments || [];
+    return `
+      <div class="panel-card" style="display:flex; flex-direction:column; gap:14px;">
+        <div>
+          <h3 style="font-weight:900; color:var(--brand-primary); font-size:20px;">${escapeHtml(c.first_name)} ${escapeHtml(c.last_name)}</h3>
+          <div style="font-size:13px; color:#475569; margin-top:4px;">
+            Student No: <strong>${escapeHtml(c.student_id)}</strong> | Class: <strong>${escapeHtml(c.class_name)}</strong> | Appointed Parent: <strong>${escapeHtml(c.parent_name || data.parent_name || '-')}</strong>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <span class="badge-pill badge-good">Fees Paid: ${fmtMoney(c.total_paid)}</span>
+          <span class="badge-pill badge-info">Class Attendance: ${attSum.rate_pct}% (${attSum.present}/${attSum.total})</span>
+          <span class="badge-pill badge-warn">Gate Scans: ${(c.recent_attendance || []).length}</span>
+          <span class="badge-pill badge-info">Teacher Comments: ${comments.length}</span>
+        </div>
+
+        <!-- CLASS ATTENDANCE SECTION -->
+        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:12px;">
+          <div style="font-weight:900; font-size:12px; text-transform:uppercase; color:#0f172a; margin-bottom:8px;">
+            Class Attendance (Present: ${attSum.present} | Absent: ${attSum.absent} | Late: ${attSum.late})
+          </div>
+          ${classAttRows.length === 0
+            ? '<div style="font-size:12px; color:#64748b;">No class roll-call records logged yet.</div>'
+            : `<div style="display:flex; flex-direction:column; gap:6px; max-height:170px; overflow-y:auto;">
+                ${classAttRows.slice(0, 10).map(a => {
+                  const bClass = a.status === 'PRESENT' ? 'badge-good' : (a.status === 'LATE' ? 'badge-warn' : 'badge-bad');
+                  return `<div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; border-bottom:1px solid #e2e8f0; padding-bottom:4px;">
+                    <span><strong>${escapeHtml(a.date)}</strong> • ${escapeHtml(a.subject_name || 'Class')} <span style="color:#64748b;">(${escapeHtml(a.teacher_name)})</span></span>
+                    <span class="badge-pill ${bClass}">${escapeHtml(a.status)}</span>
+                  </div>`;
+                }).join('')}
+              </div>`
+          }
+        </div>
+
+        <!-- COMMENTS FROM TEACHERS -->
+        <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:14px; padding:12px;">
+          <div style="font-weight:900; font-size:12px; text-transform:uppercase; color:#0369a1; margin-bottom:8px;">
+            Comments from Teachers
+          </div>
+          ${comments.length === 0
+            ? '<div style="font-size:12px; color:#64748b;">No teacher comments posted yet.</div>'
+            : `<div style="display:flex; flex-direction:column; gap:8px; max-height:170px; overflow-y:auto;">
+                ${comments.map(cm => `
+                  <div style="background:#ffffff; border-radius:10px; padding:8px 10px; border:1px solid #e0f2fe; font-size:12px;">
+                    <div style="display:flex; justify-content:space-between; color:#0369a1; font-weight:800; margin-bottom:2px;">
+                      <span>${escapeHtml(cm.teacher_name)}</span>
+                      <span style="color:#64748b; font-weight:600;">${escapeHtml(String(cm.created_at || '').slice(0, 10))}</span>
+                    </div>
+                    <div style="color:#0f172a; font-weight:600;">${escapeHtml(cm.note_text)}</div>
+                  </div>
+                `).join('')}
+              </div>`
+          }
+        </div>
+
+        <!-- EXAM MARKS -->
+        <div style="font-size:12px; color:#334155;">
+          <div style="font-weight:900; font-size:11px; text-transform:uppercase; color:#64748b; margin-bottom:4px;">Recent Marks</div>
+          ${(c.marks || []).slice(0, 5).map(m => `<div>• ${escapeHtml(m.subject_name)}: <strong>${m.score}% (${escapeHtml(m.grade)})</strong></div>`).join('') || '<div style="color:#64748b;">No marks posted yet.</div>'}
+        </div>
       </div>
-      <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:10px;">
-        <span class="badge-pill badge-good">Fees Paid: ${fmtMoney(c.total_paid)}</span>
-        <span class="badge-pill badge-info">Gate Scans: ${c.recent_attendance.length}</span>
-        <span class="badge-pill badge-warn">Grades Logged: ${c.marks.length}</span>
-      </div>
-      <div style="font-size:12px; color:#334155;">
-        ${c.marks.slice(0, 4).map(m => `<div>• ${escapeHtml(m.subject_name)}: <strong>${m.score}% (${escapeHtml(m.grade)})</strong></div>`).join('') || '<div>No marks posted yet.</div>'}
-      </div>
-    </div>
-  `).join('') || '<div class="panel-card">No linked children found for this phone number.</div>';
+    `;
+  }).join('') || '<div class="panel-card">No linked children found for this phone number.</div>';
 
   const sel = document.getElementById('vis-student-id');
   sel.innerHTML = children.map(c => `<option value="${c.id}">${escapeHtml(c.first_name)} ${escapeHtml(c.last_name)} (${escapeHtml(c.class_name)})</option>`).join('');

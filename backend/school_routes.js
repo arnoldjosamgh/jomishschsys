@@ -1229,31 +1229,75 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                     ? (students || []).filter(s => normalizePhoneDigits(s.parent_phone) === normPhone)
                     : (students || []).slice(0, 5);
 
-                const childIds = children.map(c => c.id);
                 db.all(`SELECT * FROM fees WHERE status = 'PAID' ORDER BY paid_at DESC`, [], (e2, fees) => {
                     db.all(`SELECT m.*, sub.name as subject_name FROM marks m LEFT JOIN subjects sub ON m.subject_id = sub.id ORDER BY m.created_at DESC`, [], (e3, marks) => {
                         db.all(`SELECT * FROM student_gate_attendance ORDER BY id DESC`, [], (e4, gateLogs) => {
                             db.all(`SELECT * FROM visitor_cards WHERE parent_phone = ? ORDER BY id DESC`, [normPhone], (e5, cards) => {
-                                const enrichedChildren = children.map(c => {
-                                    const cFees = (fees || []).filter(f => f.student_id === c.id);
-                                    const cMarks = (marks || []).filter(m => m.student_id === c.id);
-                                    const cAttendance = (gateLogs || []).filter(g => g.student_id === c.id);
-                                    return {
-                                        ...c,
-                                        class_name: c.class_name || c.grade || "-",
-                                        total_paid: cFees.reduce((a, b) => a + (parseFloat(b.amount) || 0), 0),
-                                        payments: cFees,
-                                        marks: cMarks.slice(0, 15),
-                                        recent_attendance: cAttendance.slice(0, 10)
-                                    };
-                                });
+                                db.all(
+                                    `SELECT ca.*, sub.name as subject_name, c.name as class_name,
+                                            u.first_name as teacher_first, u.last_name as teacher_last
+                                     FROM class_attendance ca
+                                     LEFT JOIN subjects sub ON ca.subject_id = sub.id
+                                     LEFT JOIN classes c ON ca.class_id = c.id
+                                     LEFT JOIN users u ON ca.teacher_id = u.id
+                                     ORDER BY ca.date DESC, ca.id DESC`,
+                                    [],
+                                    (e6, classAttRows) => {
+                                        db.all(
+                                            `SELECT n.*, u.first_name as teacher_first, u.last_name as teacher_last
+                                             FROM student_notes n
+                                             LEFT JOIN users u ON n.teacher_id = u.id
+                                             ORDER BY n.created_at DESC, n.id DESC`,
+                                            [],
+                                            (e7, noteRows) => {
+                                                const enrichedChildren = children.map(c => {
+                                                    const cFees = (fees || []).filter(f => f.student_id === c.id);
+                                                    const cMarks = (marks || []).filter(m => m.student_id === c.id);
+                                                    const cGateAtt = (gateLogs || []).filter(g => g.student_id === c.id);
+                                                    const cClassAtt = (classAttRows || []).filter(a => a.student_id === c.id).map(a => ({
+                                                        ...a,
+                                                        teacher_name: `${a.teacher_first || ""} ${a.teacher_last || ""}`.trim() || "Teacher"
+                                                    }));
+                                                    const cNotes = (noteRows || []).filter(n => n.student_id === c.id).map(n => ({
+                                                        ...n,
+                                                        teacher_name: `${n.teacher_first || ""} ${n.teacher_last || ""}`.trim() || "Class Teacher"
+                                                    }));
 
-                                res.json({
-                                    parent_name: req.user.name,
-                                    phone: normPhone,
-                                    children: enrichedChildren,
-                                    visitor_cards: cards || []
-                                });
+                                                    const presentCnt = cClassAtt.filter(a => a.status === "PRESENT").length;
+                                                    const absentCnt = cClassAtt.filter(a => a.status === "ABSENT").length;
+                                                    const lateCnt = cClassAtt.filter(a => a.status === "LATE").length;
+                                                    const totalAtt = cClassAtt.length;
+                                                    const attRate = totalAtt > 0 ? Math.round(((presentCnt + lateCnt) / totalAtt) * 100) : 0;
+
+                                                    return {
+                                                        ...c,
+                                                        class_name: c.class_name || c.grade || "-",
+                                                        total_paid: cFees.reduce((a, b) => a + (parseFloat(b.amount) || 0), 0),
+                                                        payments: cFees,
+                                                        marks: cMarks.slice(0, 15),
+                                                        recent_attendance: cGateAtt.slice(0, 10),
+                                                        class_attendance: cClassAtt.slice(0, 25),
+                                                        class_attendance_summary: {
+                                                            total: totalAtt,
+                                                            present: presentCnt,
+                                                            absent: absentCnt,
+                                                            late: lateCnt,
+                                                            rate_pct: attRate
+                                                        },
+                                                        teacher_comments: cNotes.slice(0, 20)
+                                                    };
+                                                });
+
+                                                res.json({
+                                                    parent_name: req.user.name,
+                                                    phone: normPhone,
+                                                    children: enrichedChildren,
+                                                    visitor_cards: cards || []
+                                                });
+                                            }
+                                        );
+                                    }
+                                );
                             });
                         });
                     });
