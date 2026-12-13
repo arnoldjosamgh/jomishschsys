@@ -198,6 +198,38 @@ function buildNotesShareUrl(classId, noteId) {
   return `${getAppOrigin()}/share.html?${qs}`;
 }
 
+function buildCardShareUrl(code) {
+  return `${getAppOrigin()}/share.html?card=${encodeURIComponent(code)}&tenant=${encodeURIComponent(schoolTenantPrefix)}`;
+}
+
+async function promptSmsShare(url, label = 'School Resource') {
+  const to = window.prompt(`Enter phone number to SMS this ${label} link:`, '');
+  if (!to || !to.trim()) return;
+  const res = await apiFetch('/api/school/sms/send', {
+    method: 'POST',
+    body: JSON.stringify({
+      to: to.trim(),
+      message: `${label}: Open on your phone: ${url}`,
+      category: 'SHARE_LINK'
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'SMS send failed.');
+  alert(`SMS dispatched to ${data.to || to} (${data.status || 'LOGGED'}).`);
+}
+
+async function sendVisitorCardSms(cardId, defaultPhone) {
+  const to = window.prompt('Enter phone number to send Visitation Card SMS link:', defaultPhone || '');
+  if (to === null) return;
+  const res = await apiFetch(`/api/security/visitor-cards/${cardId}/send-sms`, {
+    method: 'POST',
+    body: JSON.stringify({ phone: to.trim() })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to SMS card link.');
+  alert(`Visitation card link sent by SMS (${data.sms?.status || 'LOGGED'})!\n${data.share_url}`);
+}
+
 function copyShareLink(url, btnEl) {
   if (!url) return;
   const finish = () => {
@@ -273,6 +305,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   buildTopModuleNav();
   await Promise.all([loadSchoolProfile(), loadClassesAndSubjects()]);
+  showLoginNewsBanner();
 
   // Route based on Role Architecture
   const r = USER_ROLE;
@@ -984,6 +1017,8 @@ function switchDosTab(tabName, btnEl) {
     loadDosTeachersAndTimetable();
   } else if (tabName === 'performance') {
     dosLoadPerformanceAndNotes();
+  } else if (tabName === 'notices') {
+    loadSmsLogs();
   }
 }
 
@@ -1041,8 +1076,34 @@ async function loadSchoolOnboardingTab() {
       if (document.getElementById('ob-s3-endpoint')) document.getElementById('ob-s3-endpoint').value = s3.endpoint || '';
     }
   } catch (e) {}
+  try {
+    const smsRes = await apiFetch('/api/school/sms-config');
+    if (smsRes.ok) {
+      const sc = await smsRes.json();
+      if (document.getElementById('ob-sms-provider')) document.getElementById('ob-sms-provider').value = sc.provider || 'log';
+      if (document.getElementById('ob-sms-user')) document.getElementById('ob-sms-user').value = sc.username || '';
+      if (document.getElementById('ob-sms-sender')) document.getElementById('ob-sms-sender').value = sc.sender_id || '';
+      if (document.getElementById('ob-sms-url')) document.getElementById('ob-sms-url').value = sc.gateway_url || '';
+    }
+  } catch (e) {}
   loadOnboardingBooks();
   loadOnboardingPosters();
+}
+
+async function saveOnboardingSmsConfig() {
+  const provider = document.getElementById('ob-sms-provider')?.value || 'log';
+  const username = document.getElementById('ob-sms-user')?.value.trim() || '';
+  const api_key = document.getElementById('ob-sms-key')?.value.trim() || '';
+  const sender_id = document.getElementById('ob-sms-sender')?.value.trim() || '';
+  const gateway_url = document.getElementById('ob-sms-url')?.value.trim() || '';
+  const res = await apiFetch('/api/school/sms-config', {
+    method: 'POST',
+    body: JSON.stringify({ provider, username, api_key, sender_id, gateway_url })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to save SMS configuration.');
+  if (document.getElementById('ob-sms-key')) document.getElementById('ob-sms-key').value = '';
+  alert(`SMS Gateway saved (${data.provider})!`);
 }
 
 async function saveOnboardingS3Config() {
@@ -1181,6 +1242,7 @@ async function loadOnboardingBooks() {
         <td>
           <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
             <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(shareUrl)}, this)">Copy Teacher Link</button>
+            <button class="btn-emerald btn-sm" onclick="promptSmsShare(${JSON.stringify(shareUrl)}, ${JSON.stringify(b.title)})">SMS Link</button>
             <a class="btn-primary btn-sm" style="text-decoration:none;" href="${escapeHtml(shareUrl)}" target="_blank" rel="noopener">Open</a>
             <button class="btn-danger btn-sm" onclick="deleteOnboardingBook(${b.id})">Delete</button>
           </div>
@@ -1613,10 +1675,42 @@ async function dosPostNotice() {
   if (!title || !body) return alert('Title and body required.');
   const res = await apiFetch('/api/school/notices', { method: 'POST', body: JSON.stringify({ title, body }) });
   if (res.ok) {
-    alert('Notice published to News & Reminders!');
+    alert('Notice published! It will display on the login banner.');
     document.getElementById('dos-notice-title').value = '';
     document.getElementById('dos-notice-body').value = '';
   }
+}
+
+async function dosSendCustomSms() {
+  const to = document.getElementById('dos-sms-to')?.value.trim();
+  const message = document.getElementById('dos-sms-msg')?.value.trim();
+  if (!to || !message) return alert('Recipient phone and SMS message required.');
+  const res = await apiFetch('/api/school/sms/send', {
+    method: 'POST',
+    body: JSON.stringify({ to, message, category: 'DOS_DISPATCH' })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'SMS dispatch failed.');
+  document.getElementById('dos-sms-msg').value = '';
+  loadSmsLogs();
+  alert(`SMS dispatched to ${data.to || to} (${data.status || 'LOGGED'}).`);
+}
+
+async function loadSmsLogs() {
+  const tbody = document.getElementById('dos-sms-logs-tbody');
+  if (!tbody) return;
+  const res = await apiFetch('/api/school/sms/logs');
+  const rows = res.ok ? await res.json() : [];
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td>${escapeHtml(String(r.created_at || '').slice(0, 16).replace('T', ' '))}</td>
+      <td><strong>${escapeHtml(r.recipient_phone)}</strong></td>
+      <td><span class="badge-pill badge-info">${escapeHtml(r.category)}</span></td>
+      <td>${escapeHtml(r.provider)}</td>
+      <td><span class="badge-pill ${r.status === 'FAILED' ? 'badge-bad' : 'badge-good'}">${escapeHtml(r.status)}</span></td>
+      <td style="text-align:left;">${escapeHtml(r.message)}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="6">No SMS messages logged yet.</td></tr>';
 }
 
 // ============================================================================
@@ -1789,6 +1883,7 @@ async function saveTeacherLessonNote() {
   const title = (document.getElementById('tn-title')?.value || '').trim();
   const content = (document.getElementById('tn-content')?.value || '').trim();
   const external_url = (document.getElementById('tn-url')?.value || '').trim();
+  const notify_parents = Boolean(document.getElementById('tn-notify-sms')?.checked);
   const fileEl = document.getElementById('tn-file');
   const file = fileEl && fileEl.files && fileEl.files[0];
 
@@ -1811,7 +1906,8 @@ async function saveTeacherLessonNote() {
       attachment_name,
       attachment_mime,
       attachment_data,
-      external_url
+      external_url,
+      notify_parents
     })
   });
   const data = await res.json();
@@ -2130,7 +2226,7 @@ function renderParentChildrenCards() {
           </div>
           ${classAttRows.length === 0
             ? '<div style="font-size:12px; color:#64748b;">No class roll-call records logged yet.</div>'
-            : `<div style="display:flex; flex-direction:column; gap:6px; max-height:150px; overflow-y:auto;">
+            : `<div style="display:flex; flex-direction:column; gap:6px;">
                 ${classAttRows.slice(0, 10).map(a => {
                   const bClass = a.status === 'PRESENT' ? 'badge-good' : (a.status === 'LATE' ? 'badge-warn' : 'badge-bad');
                   return `<div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; border-bottom:1px solid #e2e8f0; padding-bottom:4px;">
@@ -2149,7 +2245,7 @@ function renderParentChildrenCards() {
           </div>
           ${comments.length === 0
             ? '<div style="font-size:12px; color:#64748b;">No teacher comments posted yet.</div>'
-            : `<div style="display:flex; flex-direction:column; gap:8px; max-height:150px; overflow-y:auto;">
+            : `<div style="display:flex; flex-direction:column; gap:8px;">
                 ${comments.map(cm => `
                   <div style="background:#ffffff; border-radius:10px; padding:8px 10px; border:1px solid #e0f2fe; font-size:12px;">
                     <div style="display:flex; justify-content:space-between; color:#0369a1; font-weight:800; margin-bottom:2px;">
@@ -2195,7 +2291,12 @@ async function loadParentDashboard() {
         <td>${escapeHtml(v.valid_date)}</td>
         <td><span class="badge-pill ${v.status === 'ACTIVE' ? 'badge-good' : (v.status === 'CHECKED_IN' ? 'badge-warn' : 'badge-info')}">${escapeHtml(v.status)}</span></td>
         <td><button class="btn-dark btn-sm" onclick="renderVisitorCardVisual(${safeV})">Preview Pass</button></td>
-        <td><button class="btn-emerald btn-sm" onclick="downloadVisitorCardPng(${safeV})">Download Card</button></td>
+        <td>
+          <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
+            <button class="btn-emerald btn-sm" onclick="downloadVisitorCardPng(${safeV})">Download Card</button>
+            <button class="btn-amber btn-sm" onclick="sendVisitorCardSms(${v.id}, ${JSON.stringify(v.visitor_phone || v.parent_phone || '')})">SMS Link</button>
+          </div>
+        </td>
       </tr>
     `;
   }).join('') || '<tr><td colspan="7">No visitation cards generated yet.</td></tr>';
@@ -2370,7 +2471,11 @@ async function securityIssueVisitorCard() {
   document.getElementById('sec-issued-card-preview').innerHTML = `
     <div class="scan-alert-ok">
       <div><strong>Issued Card ${escapeHtml(c.card_code)}</strong> for Student: <strong>${escapeHtml(c.student_name)}</strong></div>
-      <div style="font-size:12px; margin-top:4px;">Visitor: ${escapeHtml(c.visitor_name)} · Barcode: <code>${escapeHtml(c.barcode)}</code> · Now available in Parent Portal for download!</div>
+      <div style="font-size:12px; margin-top:4px;">Visitor: ${escapeHtml(c.visitor_name)} · Barcode: <code>${escapeHtml(c.barcode)}</code></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+        <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(data.share_url || buildCardShareUrl(c.barcode))}, this)">Copy Card Link</button>
+        <button class="btn-emerald btn-sm" onclick="sendVisitorCardSms(${c.id}, ${JSON.stringify(c.visitor_phone || c.parent_phone || '')})">Send Link via SMS</button>
+      </div>
     </div>
   `;
   loadSecurityDashboard();
@@ -2461,7 +2566,10 @@ async function loadSecurityDashboard() {
       <td>${escapeHtml(v.visitor_name)}</td>
       <td>${escapeHtml((v.student_first || '') + ' ' + (v.student_last || ''))}</td>
       <td>${escapeHtml(v.valid_date)}</td>
-      <td><span class="badge-pill ${v.status === 'ACTIVE' ? 'badge-good' : (v.status === 'CHECKED_IN' ? 'badge-warn' : 'badge-bad')}">${escapeHtml(v.status)}</span></td>
+      <td>
+        <span class="badge-pill ${v.status === 'ACTIVE' ? 'badge-good' : (v.status === 'CHECKED_IN' ? 'badge-warn' : 'badge-bad')}">${escapeHtml(v.status)}</span>
+        <button class="btn-amber btn-sm" style="margin-left:6px;" onclick="sendVisitorCardSms(${v.id}, ${JSON.stringify(v.visitor_phone || v.parent_phone || '')})">SMS Link</button>
+      </td>
     </tr>
   `).join('') || '<tr><td colspan="5">No visitor cards issued yet.</td></tr>';
 }
@@ -2575,6 +2683,7 @@ async function loadLibraryResources() {
           <span style="font-size:11px; color:#64748b; font-weight:700;">By ${escapeHtml(r.uploaded_by || 'Staff')} · ${r.downloads || 0} downloads</span>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(shareUrl)}, this)">Share Link</button>
+            <button class="btn-emerald btn-sm" onclick="promptSmsShare(${JSON.stringify(shareUrl)}, ${JSON.stringify(r.title)})">SMS Link</button>
             <button class="btn-primary btn-sm" onclick="downloadLibraryResource(${r.id})">Open / Download</button>
             ${canDelete ? `<button class="btn-danger btn-sm" onclick="deleteLibraryResource(${r.id})">Delete</button>` : ''}
           </div>
@@ -2610,29 +2719,52 @@ async function deleteLibraryResource(id) {
 }
 
 // ============================================================================
-// NEWS & REMINDERS DRAWER
+// NEWS & REMINDERS LOGIN BANNER (Shown automatically on every login)
 // ============================================================================
-async function openNewsModal() {
-  document.getElementById('news-modal').classList.add('open');
-  const box = document.getElementById('news-drawer-list');
-  box.innerHTML = 'Loading notices...';
+let loginNewsItems = [];
+let loginNewsIdx = 0;
+
+async function showLoginNewsBanner() {
+  const banner = document.getElementById('login-news-banner');
+  const content = document.getElementById('login-news-content');
+  if (!banner || !content) return;
+
+  // Show every time there is a fresh login, and keep available until dismissed
+  const shouldShow = sessionStorage.getItem('jomish_show_login_news') === '1';
+  if (!shouldShow) return;
+
   try {
     const res = await fetch(`${BASE_URL}/api/school/notices`);
     const rows = res.ok ? await res.json() : [];
-    if (rows.length > 0) {
-      box.innerHTML = rows.map(n => `
-        <div style="padding:10px 0; border-bottom:1px solid #e2e8f0;">
-          <div style="font-weight:800; color:#0f172a;">${escapeHtml(n.title)}</div>
-          <div style="font-size:13px; color:#334155; margin-top:2px;">${escapeHtml(n.body)}</div>
-        </div>
-      `).join('');
-      return;
-    }
-  } catch (e) {}
-  box.innerHTML = `
-    <p style="margin-bottom:8px;">• Mid-term examinations schedule has been uploaded.</p>
-    <p style="margin-bottom:8px;">• Finance uniform &amp; tuition clearance queries are active.</p>
-    <p>• Security gate barcode verification &amp; Parent OTP visitor cards are live.</p>
-  `;
+    loginNewsItems = Array.isArray(rows) && rows.length > 0 ? rows : [
+      { title: 'Welcome Back', body: 'Check timetables, fee balances, visitation cards, and class updates.' }
+    ];
+  } catch (e) {
+    loginNewsItems = [{ title: 'School Updates', body: 'Signed in cleanly.' }];
+  }
+
+  loginNewsIdx = 0;
+  renderLoginNewsBannerItem();
+  banner.style.display = 'block';
+}
+
+function renderLoginNewsBannerItem() {
+  const content = document.getElementById('login-news-content');
+  if (!content || loginNewsItems.length === 0) return;
+  const item = loginNewsItems[loginNewsIdx % loginNewsItems.length];
+  const counter = loginNewsItems.length > 1 ? ` (${loginNewsIdx + 1}/${loginNewsItems.length})` : '';
+  content.innerHTML = `<strong>${escapeHtml(item.title)}${counter}:</strong> ${escapeHtml(item.body)}`;
+}
+
+function cycleLoginNews(delta) {
+  if (loginNewsItems.length === 0) return;
+  loginNewsIdx = (loginNewsIdx + delta + loginNewsItems.length) % loginNewsItems.length;
+  renderLoginNewsBannerItem();
+}
+
+function dismissLoginNewsBanner() {
+  const banner = document.getElementById('login-news-banner');
+  if (banner) banner.style.display = 'none';
+  sessionStorage.removeItem('jomish_show_login_news');
 }
 

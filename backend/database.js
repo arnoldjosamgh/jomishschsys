@@ -68,7 +68,7 @@ if (process.env.DATABASE_URL) {
 }
 
 let db;
-const CURRENT_VERSION = 213;
+const CURRENT_VERSION = 214;
 
 if (config.dbType === 'postgres') {
     const poolConfig = { ...config.postgres, max: 100, idleTimeoutMillis: 30000 };
@@ -599,6 +599,23 @@ const schema = [
         class_name TEXT DEFAULT 'ALL',
         notes TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS sms_logs (
+        id SERIAL PRIMARY KEY,
+        recipient_phone TEXT,
+        message TEXT,
+        category TEXT DEFAULT 'GENERAL',
+        provider TEXT,
+        status TEXT,
+        provider_response TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS parent_accounts (
+        id SERIAL PRIMARY KEY,
+        phone TEXT UNIQUE NOT NULL,
+        password_hash TEXT,
+        parent_name TEXT,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`
 ];
 
@@ -725,6 +742,14 @@ function runMigrations(fromVersion) {
         db.run('ALTER TABLE passkey_credentials ADD COLUMN user_role TEXT', [], () => {});
         db.run('ALTER TABLE passkey_credentials ADD COLUMN user_phone TEXT', [], () => {});
         db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "213"]);
+    }
+    if (fromVersion < 214) {
+        const isPg = config.dbType === 'postgres';
+        const pkCol = isPg ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        const tsCol = isPg ? 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : 'DATETIME DEFAULT CURRENT_TIMESTAMP';
+        db.run(`CREATE TABLE IF NOT EXISTS sms_logs (id ${pkCol}, recipient_phone TEXT, message TEXT, category TEXT DEFAULT 'GENERAL', provider TEXT, status TEXT, provider_response TEXT, created_at ${tsCol})`, [], () => {});
+        db.run(`CREATE TABLE IF NOT EXISTS parent_accounts (id ${pkCol}, phone TEXT UNIQUE NOT NULL, password_hash TEXT, parent_name TEXT, updated_at ${tsCol})`, [], () => {});
+        db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "214"]);
     }
 }
 

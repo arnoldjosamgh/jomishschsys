@@ -41,6 +41,11 @@
       padding: 0;
     }
 
+    html {
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
     body {
       font-family: 'Plus Jakarta Sans', sans-serif;
       background: var(--bg-canvas);
@@ -49,7 +54,6 @@
       justify-content: center;
       min-height: 100dvh;
       width: 100%;
-      overflow-x: hidden;
     }
 
     .app-viewport {
@@ -59,7 +63,6 @@
       display: flex;
       flex-direction: column;
       position: relative;
-      overflow-x: hidden;
     }
 
     /* TOP BAR */
@@ -993,48 +996,15 @@
       box-shadow: 0 10px 25px rgba(15, 23, 42, 0.1);
     }
 
-    /* BOTTOM BANNER */
-    .news-reminders-banner {
-      position: relative;
-      width: calc(100% - 64px);
-      max-width: 1400px;
-      background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
-      clip-path: polygon(4% 0%, 96% 0%, 100% 50%, 96% 100%, 4% 100%, 0% 50%);
-      padding: 22px 20px;
-      text-align: center;
-      margin: auto auto 20px auto;
-      cursor: pointer;
-      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
-      border-top: 1px solid rgba(255, 71, 87, 0.25);
-    }
-
-    .news-faded-bg {
-      font-family: 'Permanent Marker', cursive;
-      font-size: clamp(44px, 5vw, 68px);
-      color: rgba(148, 163, 184, 0.25);
-      line-height: 0.8;
-      transform: rotate(-5deg);
-      display: block;
-      margin-bottom: -16px;
-    }
-
-    .reminders-fg {
-      font-family: 'Permanent Marker', cursive;
-      font-size: clamp(52px, 5.8vw, 80px);
-      color: var(--accent-red);
-      transform: rotate(-5deg);
-      display: block;
-      text-shadow: 0 5px 22px rgba(255, 71, 87, 0.55);
-      line-height: 1;
-    }
-
     .modal-overlay {
       position: fixed;
       inset: 0;
       background: rgba(15, 23, 42, 0.65);
       backdrop-filter: blur(4px);
       display: none;
-      align-items: flex-end;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
       z-index: 200;
     }
 
@@ -1047,12 +1017,10 @@
       width: 100%;
       max-width: 900px;
       margin: 0 auto;
-      border-top-left-radius: 28px;
-      border-top-right-radius: 28px;
-      padding: 28px;
-      border-top: 4px solid var(--accent-red);
-      max-height: 85vh;
-      overflow-y: auto;
+      border-radius: 22px;
+      padding: 26px;
+      border-top: 4px solid #2563eb;
+      box-shadow: 0 24px 55px rgba(0, 0, 0, 0.35);
     }
 
     @media (max-width: 720px) {
@@ -1061,8 +1029,7 @@
       .p3-top-container,
       .search-section,
       .p4-top-nav,
-      .student-form,
-      .news-reminders-banner {
+      .student-form {
         width: calc(100% - 24px);
       }
 
@@ -1098,6 +1065,20 @@
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <button class="top-nav-pill" id="btn-enroll-passkey" style="background:rgba(16,185,129,0.22); border-color:rgba(52,211,153,0.55); color:#6ee7b7;" onclick="enrollBiometricPasskey()">Enable Face ID / Fingerprint</button>
         <button class="btn-logout-chip" onclick="handleLogout()">Logout</button>
+      </div>
+    </div>
+
+    <!-- NEWS & REMINDERS LOGIN BANNER (Displayed automatically on every login) -->
+    <div id="login-news-banner" style="display:none; width:calc(100% - clamp(14px, 3vw, 48px)); max-width:1720px; margin:12px auto 0 auto; background:linear-gradient(90deg, #1e293b 0%, #312e81 100%); color:#f8fafc; border-radius:14px; padding:12px 18px; border:1px solid rgba(129,140,248,0.45); box-shadow:0 8px 20px rgba(15,23,42,0.18);">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; flex:1; min-width:220px;">
+          <span style="background:#e11d48; color:#fff; font-size:10px; font-weight:900; padding:4px 10px; border-radius:8px; letter-spacing:0.8px;">NEWS &amp; REMINDERS</span>
+          <div id="login-news-content" style="font-size:13px; font-weight:700; color:#f1f5f9;"></div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button type="button" class="btn-dark btn-sm" onclick="cycleLoginNews(1)">Next Notice</button>
+          <button type="button" class="btn-danger btn-sm" onclick="dismissLoginNewsBanner()">Dismiss</button>
+        </div>
       </div>
     </div>
 
@@ -1164,10 +1145,7 @@
         </div>
       </div>
 
-      <div class="news-reminders-banner" onclick="openNewsModal()">
-        <span class="news-faded-bg">NEWS &</span>
-        <span class="reminders-fg">REMINDERS</span>
-      </div>
+
     </div>
 
     <!-- ==================== PAGE 4: STUDENT DETAILS / ADD / EDIT ==================== -->
@@ -1242,10 +1220,7 @@
         </div>
       </div>
 
-      <div class="news-reminders-banner" onclick="openNewsModal()">
-        <span class="news-faded-bg">NEWS &</span>
-        <span class="reminders-fg">REMINDERS</span>
-      </div>
+
     </div>
 
     <!-- ==================== FINANCE DATABASE & QUERIES PORTAL ==================== -->
@@ -1338,10 +1313,7 @@
         </div>
       </div>
 
-      <div class="news-reminders-banner" onclick="openNewsModal()">
-        <span class="news-faded-bg">NEWS &</span>
-        <span class="reminders-fg">REMINDERS</span>
-      </div>
+
     </div>
 
     <!-- ==================== DOS OVERSIGHT & TEACHERS/TIMETABLE ==================== -->
@@ -1745,15 +1717,49 @@
           </div>
         </div>
 
-        <!-- DOS NOTICES -->
+        <!-- DOS NOTICES & SMS DISPATCH -->
         <div id="dos-tab-notices" style="display:none;">
-          <div class="panel-card">
-            <h3 style="margin-bottom:12px; font-weight:900;">Post News &amp; Reminder</h3>
-            <div style="display:flex; flex-direction:column; gap:10px; max-width:600px;">
-              <input type="text" id="dos-notice-title" class="field-input" placeholder="Notice Title">
-              <textarea id="dos-notice-body" class="field-input" style="height:90px; padding:10px;"
-                placeholder="Message for staff, students, and parents..."></textarea>
-              <button class="btn-primary" onclick="dosPostNotice()">Publish Notice</button>
+          <div class="two-col-grid">
+            <div class="panel-card">
+              <h3 style="margin-bottom:12px; font-weight:900;">Post News &amp; Reminder (Shown at Login)</h3>
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <input type="text" id="dos-notice-title" class="field-input" placeholder="Notice Title">
+                <textarea id="dos-notice-body" class="field-input" style="height:90px; padding:10px;"
+                  placeholder="Message shown on login banner for staff, students, and parents..."></textarea>
+                <button class="btn-primary" onclick="dosPostNotice()">Publish Login Notice</button>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <h3 style="margin-bottom:12px; font-weight:900;">Send Direct SMS / Share School Link</h3>
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <input type="tel" id="dos-sms-to" class="field-input" placeholder="Recipient Phone (e.g. 0772123456)">
+                <textarea id="dos-sms-msg" class="field-input" style="height:90px; padding:10px;"
+                  placeholder="Type parent message, visitation card link, or school notice..."></textarea>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button class="btn-emerald" onclick="dosSendCustomSms()">Send SMS Now</button>
+                  <button class="btn-dark" onclick="loadSmsLogs()">Refresh SMS Logs</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" style="margin-top:18px;">
+            <h3 style="margin-bottom:10px; font-weight:900;">SMS Delivery Audit Log (OTPs, Notes, Links &amp; Cards)</h3>
+            <div class="table-container">
+              <table class="student-table">
+                <thead>
+                  <tr>
+                    <th>TIME</th>
+                    <th>RECIPIENT</th>
+                    <th>CATEGORY</th>
+                    <th>PROVIDER</th>
+                    <th>STATUS</th>
+                    <th>MESSAGE</th>
+                  </tr>
+                </thead>
+                <tbody id="dos-sms-logs-tbody"></tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -1872,13 +1878,29 @@
               <div id="ob-posters-list" style="display:flex; flex-direction:column; gap:8px; margin-top:12px;"></div>
             </div>
           </div>
+
+          <!-- SMS GATEWAY PROVIDER CONFIGURATION (TECH ONLY) -->
+          <div class="panel-card" style="margin-top:18px;">
+            <h3 style="margin-bottom:6px; font-weight:900;">SMS Gateway Integration (Parent OTP, Password Reset, Links &amp; Teacher Notes)</h3>
+            <p style="font-size:12px; color:#64748b; margin-bottom:12px;">Configure Africa's Talking, Twilio, or a Custom HTTP SMS Gateway to deliver live SMS notifications.</p>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap:10px;">
+              <select id="ob-sms-provider" class="field-input">
+                <option value="log">Sandbox / Local SMS Log</option>
+                <option value="africastalking">Africa's Talking SMS API</option>
+                <option value="twilio">Twilio Programmable SMS</option>
+                <option value="http">Custom HTTP SMS Gateway URL</option>
+              </select>
+              <input type="text" id="ob-sms-user" class="field-input" placeholder="API Username / Twilio Account SID">
+              <input type="password" id="ob-sms-key" class="field-input" placeholder="API Key / Auth Token (blank = keep saved)">
+              <input type="text" id="ob-sms-sender" class="field-input" placeholder="Sender ID / From Number">
+              <input type="url" id="ob-sms-url" class="field-input" placeholder="Custom HTTP Gateway URL (optional)">
+            </div>
+            <button class="btn-emerald" style="margin-top:12px;" onclick="saveOnboardingSmsConfig()">Save SMS Gateway Settings</button>
+          </div>
         </div>
       </div>
 
-      <div class="news-reminders-banner" onclick="openNewsModal()">
-        <span class="news-faded-bg">NEWS &</span>
-        <span class="reminders-fg">REMINDERS</span>
-      </div>
+
     </div>
 
     <!-- ==================== TEACHER PORTAL (TIMETABLE, NEXT CLASS, ROLL CALL & PHONE NOTES) ==================== -->
@@ -1962,6 +1984,9 @@
                 <textarea id="tn-content" class="field-input" style="height:100px; padding:10px;" placeholder="Write lesson summary or notes students and teachers can read on their phone..."></textarea>
                 <input type="file" id="tn-file" class="field-input" style="padding:7px;" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg">
                 <input type="url" id="tn-url" class="field-input" placeholder="Or paste External Notes / Video Link">
+                <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:800; color:#0369a1; cursor:pointer;">
+                  <input type="checkbox" id="tn-notify-sms" checked> Notify Class Parents via SMS with Phone Link
+                </label>
                 <button class="btn-primary" onclick="saveTeacherLessonNote()">Save Notes &amp; Publish to Phone Link</button>
               </div>
             </div>
@@ -1977,18 +2002,16 @@
               <input type="text" id="tn-phone-link-url" class="field-input" readonly style="background:#1e2533; color:#93c5fd; border-color:rgba(255,255,255,0.16); font-size:12px;">
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button class="btn-amber" onclick="copyShareLink(document.getElementById('tn-phone-link-url').value, this)">Copy Phone Notes Link</button>
-                <a id="tn-open-phone-btn" href="#" target="_blank" rel="noopener" class="btn-emerald" style="text-decoration:none; display:inline-flex; align-items:center;">Open Phone Reader</a>
+                <button class="btn-emerald" onclick="promptSmsShare(document.getElementById('tn-phone-link-url').value, 'Class Notes')">SMS Phone Link</button>
+                <a id="tn-open-phone-btn" href="#" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none; display:inline-flex; align-items:center;">Open Phone Reader</a>
               </div>
-              <div id="tn-notes-books-list" style="display:flex; flex-direction:column; gap:8px; max-height:220px; overflow-y:auto;"></div>
+              <div id="tn-notes-books-list" style="display:flex; flex-direction:column; gap:8px;"></div>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="news-reminders-banner" onclick="openNewsModal()">
-        <span class="news-faded-bg">NEWS &</span>
-        <span class="reminders-fg">REMINDERS</span>
-      </div>
+
     </div>
 
     <!-- ==================== SCHOOL ATTENDANCE (FINGERPRINT / QR + CLASS GRAPH) ==================== -->
@@ -2065,10 +2088,7 @@
         </div>
       </div>
 
-      <div class="news-reminders-banner" onclick="openNewsModal()">
-        <span class="news-faded-bg">NEWS &</span>
-        <span class="reminders-fg">REMINDERS</span>
-      </div>
+
     </div>
 
     <!-- ==================== PARENT PORTAL (UP TO 20 KIDS · FEES BALANCE · TERM TRIPS · DOWNLOAD VISITOR CARDS) ==================== -->
@@ -2133,10 +2153,7 @@
         </div>
       </div>
 
-      <div class="news-reminders-banner" onclick="openNewsModal()">
-        <span class="news-faded-bg">NEWS &</span>
-        <span class="reminders-fg">REMINDERS</span>
-      </div>
+
     </div>
 
     <!-- ==================== SECURITY PORTAL (BARCODE + ANTI-BUDDY-PUNCHING) ==================== -->
@@ -2232,10 +2249,7 @@
         </div>
       </div>
 
-      <div class="news-reminders-banner" onclick="openNewsModal()">
-        <span class="news-faded-bg">NEWS &</span>
-        <span class="reminders-fg">REMINDERS</span>
-      </div>
+
     </div>
 
     <!-- ==================== LIBRARY (EBOOKS, PAST PAPERS, HOLIDAY WORK) ==================== -->
@@ -2298,31 +2312,17 @@
         <div id="lib-resources-grid" class="two-col-grid"></div>
       </div>
 
-      <div class="news-reminders-banner" onclick="openNewsModal()">
-        <span class="news-faded-bg">NEWS &</span>
-        <span class="reminders-fg">REMINDERS</span>
-      </div>
+
     </div>
 
-    <!-- ==================== MODALS (FINANCE + NEWS) ==================== -->
+    <!-- ==================== MODAL (FINANCE) ==================== -->
     <div id="finance-sub-modal" class="modal-overlay"
       onclick="if(event.target.id==='finance-sub-modal') closeFinanceSubModal()">
       <div class="modal-drawer" id="finance-sub-modal-body"></div>
     </div>
-
-    <div id="news-modal" class="modal-overlay"
-      onclick="if(event.target.id==='news-modal') this.classList.remove('open')">
-      <div class="modal-drawer">
-        <h3 style="margin-bottom:12px; font-weight:900; color:var(--accent-red); font-size:20px;">NEWS &amp; REMINDERS
-        </h3>
-        <div id="news-drawer-list" style="margin-bottom:16px;"></div>
-        <button class="btn-primary" style="width:100%;"
-          onclick="document.getElementById('news-modal').classList.remove('open')">Dismiss</button>
-      </div>
-    </div>
   </div>
 
-  <script src="/app_architecture.js?v=8"></script>
+  <script src="/app_architecture.js?v=9"></script>
 </body>
 
 </html>

@@ -26,6 +26,11 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
+    html {
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
     body {
       font-family: 'Plus Jakarta Sans', sans-serif;
       background: var(--bg-canvas);
@@ -34,7 +39,6 @@
       justify-content: center;
       min-height: 100dvh;
       width: 100%;
-      overflow-x: hidden;
     }
 
     .app-viewport {
@@ -43,9 +47,8 @@
       background: var(--app-bg);
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      justify-content: flex-start;
       position: relative;
-      overflow-x: hidden;
     }
 
     /* TOP BANNER (PHOTO 1) */
@@ -263,70 +266,6 @@
     .msg-error { color: #b91c1c; background: #fee2e2; border: 1px solid #f87171; }
     .msg-info { color: #0369a1; background: #e0f2fe; border: 1px solid #38bdf8; }
 
-    /* BOTTOM NEWS & REMINDERS BANNER (PHOTO 1) */
-    .news-reminders-banner {
-      position: relative;
-      width: calc(100% - 60px);
-      max-width: 1300px;
-      background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
-      clip-path: polygon(4% 0%, 96% 0%, 100% 50%, 96% 100%, 4% 100%, 0% 50%);
-      padding: 24px 20px;
-      text-align: center;
-      margin: 10px auto 20px auto;
-      cursor: pointer;
-      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
-      border-top: 1px solid rgba(255, 71, 87, 0.25);
-      transition: transform 0.25s, box-shadow 0.25s;
-    }
-
-    .news-reminders-banner:hover {
-      transform: translateY(-2px) scale(1.01);
-      box-shadow: 0 15px 35px rgba(15, 23, 42, 0.35);
-    }
-
-    .news-faded-bg {
-      font-family: 'Permanent Marker', cursive;
-      font-size: clamp(46px, 5.5vw, 70px);
-      color: rgba(148, 163, 184, 0.25);
-      line-height: 0.8;
-      transform: rotate(-5deg);
-      display: block;
-      margin-bottom: -16px;
-      letter-spacing: 2px;
-    }
-
-    .reminders-fg {
-      font-family: 'Permanent Marker', cursive;
-      font-size: clamp(54px, 6.2vw, 82px);
-      color: var(--accent-red);
-      transform: rotate(-5deg);
-      display: block;
-      text-shadow: 0 5px 22px rgba(255, 71, 87, 0.55);
-      line-height: 1;
-    }
-
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.65);
-      backdrop-filter: blur(4px);
-      display: none;
-      align-items: flex-end;
-      z-index: 100;
-    }
-    .modal-overlay.open { display: flex; }
-    .modal-drawer {
-      background: #ffffff;
-      width: 100%;
-      max-width: 900px;
-      margin: 0 auto;
-      border-top-left-radius: 28px;
-      border-top-right-radius: 28px;
-      padding: 30px;
-      box-shadow: 0 -12px 35px rgba(0,0,0,0.3);
-      border-top: 4px solid var(--accent-red);
-    }
-
     @media (max-width: 600px) {
       .top-hero-banner { border-bottom-left-radius: 30px; border-bottom-right-radius: 30px; padding: 20px 14px 26px 14px; }
       .login-content { padding: 18px 16px 16px 16px; gap: 14px; }
@@ -336,7 +275,6 @@
       .login-row label { width: auto; font-size: 13px; }
       .btn-login { width: 100%; padding: 13px 20px; }
       .title-systems { margin-left: 32px; }
-      .news-reminders-banner { width: calc(100% - 24px); padding: 16px 12px; }
     }
     .btn-biometric {
       background: #059669;
@@ -454,47 +392,109 @@
         </div>
       </form>
 
-      <!-- PARENT PHONE + OTP LOGIN -->
+      <!-- PARENT PHONE LOGIN (OTP · PASSWORD · SMS PASSWORD RESET) -->
       <form class="auth-panel" id="parent-login-form">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+          <button type="button" class="demo-chip" id="p-mode-otp" style="background:#0f172a; color:#38bdf8;" onclick="switchParentSubMode('otp')">Phone &amp; OTP</button>
+          <button type="button" class="demo-chip" id="p-mode-pass" onclick="switchParentSubMode('password')">Phone &amp; Password</button>
+          <button type="button" class="demo-chip" id="p-mode-reset" onclick="switchParentSubMode('reset')">Reset Password via SMS</button>
+        </div>
+
         <div class="login-row">
           <label for="parent-phone">PHONE NUMBER</label>
           <input type="tel" id="parent-phone" class="login-input" placeholder="Phone submitted to school (e.g. 0772123456)" required>
         </div>
 
-        <div class="login-row" id="otp-input-row" style="display:none;">
-          <label for="parent-otp">OTP CODE</label>
-          <input type="text" id="parent-otp" class="login-input" placeholder="Enter 6-digit OTP" maxlength="6">
+        <div class="login-row" id="p-pass-row" style="display:none;">
+          <label for="parent-password">PASSWORD</label>
+          <input type="password" id="parent-password" class="login-input" placeholder="Your Parent Portal password">
         </div>
 
-        <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
+        <div class="login-row" id="otp-input-row" style="display:none;">
+          <label for="parent-otp" id="parent-otp-label">OTP CODE</label>
+          <input type="text" id="parent-otp" class="login-input" placeholder="Enter 6-digit SMS Code" maxlength="6">
+        </div>
+
+        <div class="login-row" id="p-newpass-row" style="display:none;">
+          <label for="parent-new-password">NEW PASSWORD</label>
+          <input type="password" id="parent-new-password" class="login-input" placeholder="Set new password (4+ characters)">
+        </div>
+
+        <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;" id="p-otp-actions">
           <button type="button" class="btn-secondary-pill" id="btn-send-otp" onclick="requestParentOTP()">Send OTP to School Phone</button>
           <button type="submit" class="btn-login" id="btn-verify-otp" style="display:none; padding:12px 45px;">Verify OTP &amp; Login</button>
         </div>
-      </form>
-    </div>
 
-    <!-- BOTTOM BANNER -->
-    <div class="news-reminders-banner" onclick="openNewsModal()">
-      <span class="news-faded-bg">NEWS &</span>
-      <span class="reminders-fg">REMINDERS</span>
-    </div>
-
-    <!-- NEWS & REMINDERS DRAWER -->
-    <div id="news-modal" class="modal-overlay" onclick="closeNewsModal(event)">
-      <div class="modal-drawer">
-        <h3 style="margin-bottom:14px; font-weight:900; color:var(--accent-red); font-size:20px;">NEWS &amp; REMINDERS</h3>
-        <div id="login-notices-list" style="margin-bottom:18px; color:#334155; font-weight:600; font-size:15px;">
-          <p style="margin-bottom:8px;">• Mid-term examinations schedule has been uploaded.</p>
-          <p style="margin-bottom:8px;">• Fee clearance &amp; uniform verification for Term 1/2 active in Finance.</p>
-          <p>• Parents can log in with their school-registered phone number + OTP to generate Visitor Cards.</p>
+        <div style="display:none; gap:12px; flex-wrap:wrap; justify-content:center;" id="p-pass-actions">
+          <button type="button" class="btn-login" style="padding:12px 45px;" onclick="loginParentWithPassword()">Sign In with Password</button>
+          <button type="button" class="btn-secondary-pill" onclick="switchParentSubMode('reset')">Forgot Password? Reset via SMS</button>
         </div>
-        <button class="btn-login" style="width:100%; padding:12px;" onclick="document.getElementById('news-modal').classList.remove('open')">Dismiss</button>
-      </div>
+
+        <div style="display:none; gap:12px; flex-wrap:wrap; justify-content:center;" id="p-reset-actions">
+          <button type="button" class="btn-secondary-pill" onclick="requestParentPasswordResetSms()">Send Reset Code via SMS</button>
+          <button type="button" class="btn-login" style="padding:12px 45px;" onclick="submitParentPasswordReset()">Confirm SMS Code &amp; Save Password</button>
+        </div>
+      </form>
     </div>
   </div>
 
   <script>
     const BASE = window.location.protocol === 'file:' ? 'http://localhost:3005' : window.location.origin;
+    let currentParentSubMode = 'otp';
+
+    function switchParentSubMode(sub) {
+      currentParentSubMode = sub;
+      document.getElementById('error-msg').style.display = 'none';
+      document.getElementById('info-msg').style.display = 'none';
+      document.getElementById('p-mode-otp').style.background = sub === 'otp' ? '#0f172a' : '#f1f5f9';
+      document.getElementById('p-mode-otp').style.color = sub === 'otp' ? '#38bdf8' : '#0f172a';
+      document.getElementById('p-mode-pass').style.background = sub === 'password' ? '#0f172a' : '#f1f5f9';
+      document.getElementById('p-mode-pass').style.color = sub === 'password' ? '#38bdf8' : '#0f172a';
+      document.getElementById('p-mode-reset').style.background = sub === 'reset' ? '#0f172a' : '#f1f5f9';
+      document.getElementById('p-mode-reset').style.color = sub === 'reset' ? '#38bdf8' : '#0f172a';
+
+      document.getElementById('p-pass-row').style.display = sub === 'password' ? 'flex' : 'none';
+      document.getElementById('otp-input-row').style.display = sub === 'reset' ? 'flex' : 'none';
+      document.getElementById('p-newpass-row').style.display = sub === 'reset' ? 'flex' : 'none';
+      document.getElementById('p-otp-actions').style.display = sub === 'otp' ? 'flex' : 'none';
+      document.getElementById('p-pass-actions').style.display = sub === 'password' ? 'flex' : 'none';
+      document.getElementById('p-reset-actions').style.display = sub === 'reset' ? 'flex' : 'none';
+    }
+
+    async function requestParentPasswordResetSms() {
+      const phone = document.getElementById('parent-phone').value.trim();
+      if (!phone) return showErr('Enter your school-registered phone number first.');
+      const res = await fetch(`${BASE}/api/parent/forgot-password`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone })
+      });
+      const data = await res.json();
+      if (!res.ok) return showErr(data.error || 'Could not send reset SMS.');
+      showInfo(`${data.message} (SMS Code: ${data.dev_otp})`);
+    }
+
+    async function submitParentPasswordReset() {
+      const phone = document.getElementById('parent-phone').value.trim();
+      const otp = document.getElementById('parent-otp').value.trim();
+      const new_password = document.getElementById('parent-new-password').value;
+      const res = await fetch(`${BASE}/api/parent/reset-password`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, otp, new_password })
+      });
+      const data = await res.json();
+      if (!res.ok) return showErr(data.error || 'Password reset failed.');
+      showInfo(data.message);
+      switchParentSubMode('password');
+    }
+
+    async function loginParentWithPassword() {
+      const phone = document.getElementById('parent-phone').value.trim();
+      const password = document.getElementById('parent-password').value;
+      const res = await fetch(`${BASE}/api/parent/login-password`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password })
+      });
+      const data = await res.json();
+      if (!res.ok) return showErr(data.error || 'Invalid phone or password.');
+      saveSessionAndRedirect(data);
+    }
 
     function switchAuthMode(mode) {
       document.getElementById('error-msg').style.display = 'none';
@@ -519,25 +519,6 @@
       document.getElementById('error-msg').style.display = 'none';
     }
 
-    async function openNewsModal() {
-      document.getElementById('news-modal').classList.add('open');
-      try {
-        const res = await fetch(`${BASE}/api/school/notices`);
-        if (res.ok) {
-          const rows = await res.json();
-          if (Array.isArray(rows) && rows.length > 0) {
-            document.getElementById('login-notices-list').innerHTML = rows.slice(0, 6).map(n =>
-              `<p style="margin-bottom:10px;">• <strong>${escapeHtml(n.title)}:</strong> ${escapeHtml(n.body)}</p>`
-            ).join('');
-          }
-        }
-      } catch (e) {}
-    }
-
-    function closeNewsModal(e) {
-      if (e.target.id === 'news-modal') document.getElementById('news-modal').classList.remove('open');
-    }
-
     function escapeHtml(s) {
       return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
     }
@@ -554,6 +535,7 @@
       }
       localStorage.setItem('jomish_head_security', data.is_head_of_security ? '1' : '0');
       if (data.permissions) localStorage.setItem('jomish_permissions', JSON.stringify(data.permissions));
+      sessionStorage.setItem('jomish_show_login_news', '1');
       window.location.href = 'index.html';
     }
 

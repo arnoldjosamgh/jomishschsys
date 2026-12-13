@@ -6,6 +6,8 @@
   <title>School Shared Book &amp; Notes Reader</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <script src="/lib/JsBarcode.all.min.js"></script>
+  <script src="/lib/qrious.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -141,12 +143,63 @@
     (async function init() {
       const qs = new URLSearchParams(window.location.search);
       const bookId = qs.get('book');
+      const cardCode = qs.get('card');
       const classId = qs.get('class_id');
       const noteId = qs.get('note_id');
       const tenant = qs.get('tenant') || '';
       const area = document.getElementById('content-area');
 
       try {
+        if (cardCode) {
+          const res = await fetch(`/api/school/public/visitor-card/${encodeURIComponent(cardCode)}?tenant=${encodeURIComponent(tenant)}`);
+          if (!res.ok) throw new Error('Visitation card was not found.');
+          const data = await res.json();
+          applySchoolHeader(data.school);
+          const c = data.card;
+          area.innerHTML = `
+            <div class="card" style="align-items:center; text-align:center;">
+              <span class="badge" style="background:#dcfce7; color:#15803d;">OFFICIAL STUDENT VISITATION CARD</span>
+              <h2 style="font-size:22px; font-weight:900; color:#059669;">Student: ${esc(c.student_name)} ${c.student_grade ? '(' + esc(c.student_grade) + ')' : ''}</h2>
+              <div style="font-size:18px; font-weight:800;">Visitor: ${esc(c.visitor_name)}</div>
+              <div style="font-size:13px; color:#475569;">Date: <strong>${esc(c.valid_date)}</strong> · Code: <strong>${esc(c.card_code)}</strong> · Purpose: ${esc(c.purpose || 'Visit')}</div>
+              <svg id="share-card-barcode" style="max-width:100%;"></svg>
+              <canvas id="share-card-qr" style="margin-top:6px;"></canvas>
+              <div class="btn-row" style="margin-top:10px;">
+                <button class="btn btn-emerald" id="btn-dl-share-card">Download Visitation Card (PNG)</button>
+                <button class="btn btn-slate" onclick="window.print()">Print Card</button>
+              </div>
+            </div>
+          `;
+          if (typeof JsBarcode !== 'undefined') {
+            JsBarcode('#share-card-barcode', c.barcode, { format: 'CODE128', width: 2, height: 55, displayValue: true });
+          }
+          if (typeof QRious !== 'undefined') {
+            new QRious({ element: document.getElementById('share-card-qr'), value: c.barcode, size: 110 });
+          }
+          document.getElementById('btn-dl-share-card').onclick = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 760; canvas.height = 420;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#0e1117'; ctx.fillRect(0, 0, 760, 420);
+            ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 6; ctx.strokeRect(12, 12, 736, 396);
+            ctx.fillStyle = '#93c5fd'; ctx.font = 'bold 16px sans-serif';
+            ctx.fillText((data.school?.school_name || 'SCHOOL VISITATION PASS').toUpperCase(), 36, 52);
+            ctx.fillStyle = '#34d399'; ctx.font = 'bold 26px sans-serif';
+            ctx.fillText(`STUDENT: ${c.student_name}`, 36, 108);
+            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px sans-serif';
+            ctx.fillText(`VISITOR: ${c.visitor_name}`, 36, 154);
+            ctx.font = '18px sans-serif';
+            ctx.fillText(`DATE: ${c.valid_date}   ·   BARCODE: ${c.barcode}`, 36, 194);
+            ctx.fillText(`PURPOSE: ${c.purpose || 'Visitation'}`, 36, 230);
+            const qrc = document.getElementById('share-card-qr');
+            if (qrc) { ctx.fillStyle = '#fff'; ctx.fillRect(580, 130, 136, 136); ctx.drawImage(qrc, 588, 138, 120, 120); }
+            const a = document.createElement('a');
+            a.href = canvas.toDataURL('image/png');
+            a.download = `Visitation-Card-${(c.student_name || 'Student').replace(/\s+/g, '_')}.png`;
+            document.body.appendChild(a); a.click(); a.remove();
+          };
+          return;
+        }
         if (bookId) {
           const res = await fetch(`/api/school/public/book/${encodeURIComponent(bookId)}?tenant=${encodeURIComponent(tenant)}`);
           if (!res.ok) throw new Error('Shared book was not found.');

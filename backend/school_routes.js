@@ -1,6 +1,30 @@
 module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT_SECRET) {
     const jwt = require("jsonwebtoken");
+    const bcrypt = require("bcryptjs");
     const { uploadMedia } = require("./s3_storage.js");
+    const { sendSms } = require("./sms_service.js");
+
+    function getSmsConfig(cb) {
+        getAppSetting("sms_config", (raw) => {
+            let parsed = {};
+            try { if (raw) parsed = JSON.parse(raw); } catch (e) {}
+            cb(parsed);
+        });
+    }
+
+    function dispatchSchoolSms(to, message, category = "GENERAL") {
+        return new Promise((resolve) => {
+            getSmsConfig((cfg) => {
+                sendSms({ db, to, message, category, cfg }).then(resolve);
+            });
+        });
+    }
+
+    function buildPublicBase(req) {
+        const host = req.get && req.get("host");
+        const proto = (req.headers && req.headers["x-forwarded-proto"]) || req.protocol || "http";
+        return host ? `${proto}://${host}` : "http://localhost:3005";
+    }
 
     // Auth middleware wrapper (uses server's authenticateToken)
     const auth = (req, res, next) => {
@@ -1014,8 +1038,18 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         const { student_id, teacher_id, note_text } = req.body;
         db.run(`INSERT INTO student_notes (student_id, teacher_id, note_text) VALUES (?,?,?)`, [student_id, teacher_id, note_text], function(err) {
             if (err) return res.status(500).json({ error: err.message });
-            if (io) io.emit("dos_notification", { type: "new_note", student_id, note_id: this.lastID });
-            res.json({ success: true, note_id: this.lastID });
+            const noteId = this.lastID;
+            if (io) io.emit("dos_notification", { type: "new_note", student_id, note_id: noteId });
+
+            // Push teacher note to parent via SMS automatically
+            db.get(`SELECT first_name, last_name, parent_phone FROM students WHERE id = ?`, [student_id], async (e2, st) => {
+                let smsResult = null;
+                if (st && st.parent_phone) {
+                    const msg = `School Note (${st.first_name} ${st.last_name}): ${note_text} | Login: ${buildPublicBase(req)}/login.html`;
+                    smsResult = await dispatchSchoolSms(st.parent_phone, msg, "TEACHER_NOTE");
+                }
+                res.json({ success: true, note_id: noteId, sms_sent: Boolean(smsResult && smsResult.ok) });
+            });
         });
     });
 
@@ -1575,18 +1609,125 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             db.run(
                 `INSERT INTO parent_otps (phone, otp_code, expires_at, verified) VALUES (?, ?, ?, 0)`,
                 [norm, otp, expiresAt],
-                function(err2) {
+                async function(err2) {
                     if (err2) return res.status(500).json({ error: err2.message });
                     console.log(`[PARENT OTP] Phone: ${phone} (norm: ${norm}) -> OTP: ${otp}`);
+                    const sms = await dispatchSchoolSms(phone, `Your School Parent Portal OTP is ${otp}. Valid for 10 minutes.`, "PARENT_OTP");
                     res.json({
                         success: true,
-                        message: `OTP sent to ${phone}. Valid for 10 minutes.`,
+                        message: `OTP sent via SMS to ${phone}. Valid for 10 minutes.`,
+                        sms_status: sms.status,
                         children_count: matchingChildren.length,
                         parent_name: matchingChildren[0].parent_name || "Parent",
                         dev_otp: otp
                     });
                 }
             );
+        });
+    });
+
+    // Parent Password Reset via SMS (Request Code)
+    app.post("/api/parent/forgot-password", (req, res) => {
+        const { phone } = req.body;
+        const norm = normalizePhoneDigits(phone);
+        if (!norm || norm.length < 7) return res.status(400).json({ error: "Enter your school-registered parent phone number." });
+
+        db.all(`SELECT id, first_name, parent_name, parent_phone FROM students WHERE status != 'REJECTED'`, [], (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            const matchingChildren = (rows || []).filter(r => normalizePhoneDigits(r.parent_phone) === norm);
+            if (matchingChildren.length === 0) {
+                return res.status(404).json({ error: "Phone number not found in school student records." });
+            }
+
+            const otp = String(Math.floor(100000 + Math.random() * 900000));
+            const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+            db.run(
+                `INSERT INTO parent_otps (phone, otp_code, expires_at, verified) VALUES (?, ?, ?, 0)`,
+                [norm, otp, expiresAt],
+                async function(err2) {
+                    if (err2) return res.status(500).json({ error: err2.message });
+                    const sms = await dispatchSchoolSms(phone, `School Password Reset Code: ${otp}. Enter this code to set your new Parent Portal password.`, "PARENT_PASSWORD_RESET");
+                    res.json({
+                        success: true,
+                        message: `Password reset SMS sent to ${phone}.`,
+                        sms_status: sms.status,
+                        dev_otp: otp
+                    });
+                }
+            );
+        });
+    });
+
+    // Parent Password Reset via SMS (Verify OTP & Save Password)
+    app.post("/api/parent/reset-password", async (req, res) => {
+        const { phone, otp, new_password } = req.body;
+        const norm = normalizePhoneDigits(phone);
+        if (!norm || !otp || !new_password || String(new_password).length < 4) {
+            return res.status(400).json({ error: "Phone number, 6-digit SMS code, and new password (4+ chars) are required." });
+        }
+
+        db.get(
+            `SELECT * FROM parent_otps WHERE phone = ? AND otp_code = ? AND verified = 0 ORDER BY id DESC LIMIT 1`,
+            [norm, String(otp).trim()],
+            async (err, otpRow) => {
+                if (err) return res.status(500).json({ error: err.message });
+                if (!otpRow) return res.status(401).json({ error: "Invalid SMS reset code." });
+                if (new Date(otpRow.expires_at) < new Date()) return res.status(401).json({ error: "SMS reset code expired." });
+
+                db.run(`UPDATE parent_otps SET verified = 1 WHERE id = ?`, [otpRow.id], () => {});
+                const hash = await bcrypt.hash(String(new_password), 10);
+
+                db.run(
+                    `INSERT INTO parent_accounts (phone, password_hash, parent_name, updated_at) VALUES (?, ?, 'Parent', CURRENT_TIMESTAMP)
+                     ON CONFLICT(phone) DO UPDATE SET password_hash = excluded.password_hash, updated_at = CURRENT_TIMESTAMP`,
+                    [norm, hash],
+                    function(err2) {
+                        if (err2) return res.status(500).json({ error: err2.message });
+                        res.json({ success: true, message: "Parent password updated! You can now sign in with Phone + Password." });
+                    }
+                );
+            }
+        );
+    });
+
+    // Parent Login using Phone + Password
+    app.post("/api/parent/login-password", (req, res) => {
+        const { phone, password } = req.body;
+        const norm = normalizePhoneDigits(phone);
+        if (!norm || !password) return res.status(400).json({ error: "Phone number and password required." });
+
+        db.get(`SELECT * FROM parent_accounts WHERE phone = ?`, [norm], async (err, acc) => {
+            if (err) return res.status(500).json({ error: err.message });
+            if (!acc || !acc.password_hash) {
+                return res.status(401).json({ error: "No password set for this phone yet. Use 'Reset Password via SMS' or Phone + OTP." });
+            }
+            const ok = await bcrypt.compare(String(password), acc.password_hash);
+            if (!ok) return res.status(401).json({ error: "Incorrect password. Use 'Reset Password via SMS' if forgotten." });
+
+            db.all(`SELECT id, first_name, last_name, parent_name, parent_phone, student_id, grade FROM students WHERE status != 'REJECTED'`, [], (err2, rows) => {
+                if (err2) return res.status(500).json({ error: err2.message });
+                const children = (rows || []).filter(r => normalizePhoneDigits(r.parent_phone) === norm);
+                if (children.length === 0) return res.status(404).json({ error: "No linked students found for this phone." });
+
+                const parentName = children[0].parent_name || acc.parent_name || "Parent / Guardian";
+                const prefix = db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public";
+                const permissions = { can_see_parent: 1 };
+                const token = jwt.sign(
+                    {
+                        id: children[0].id,
+                        role: "Parent",
+                        name: parentName,
+                        phone: norm,
+                        raw_phone: phone,
+                        student_ids: children.map(c => c.id),
+                        permissions,
+                        prefix
+                    },
+                    JWT_SECRET,
+                    { expiresIn: "8h" }
+                );
+                res.json({ success: true, token, role: "Parent", name: parentName, phone: norm, children, prefix, permissions });
+            });
         });
     });
 
@@ -1810,15 +1951,24 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 `INSERT INTO visitor_cards (card_code, barcode, visitor_name, visitor_phone, parent_phone, student_id, purpose, valid_date, status, scanned_by_security)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)`,
                 [cardCode, barcode, visitor_name.trim(), visitor_phone || normParentPhone, normParentPhone, st.id, purpose || `Visitation Card (Issued by ${req.user.name || req.user.role})`, dateStr, req.user.id || 0],
-                function(err2) {
+                async function(err2) {
                     if (err2) return res.status(500).json({ error: err2.message });
                     if (io) io.emit("db_updated", { module: "visitor_cards" });
+                    const tenant = req.tenantPrefix || process.env.SCHOOL_PREFIX || "TSCH";
+                    const shareUrl = `${buildPublicBase(req)}/share.html?card=${encodeURIComponent(barcode)}&tenant=${encodeURIComponent(tenant)}`;
+                    const smsTarget = visitor_phone || st.parent_phone || "";
+                    if (smsTarget) {
+                        const msg = `Visitation Card for ${st.first_name} ${st.last_name} (${dateStr}). Visitor: ${visitor_name.trim()}. Barcode: ${barcode}. Download link: ${shareUrl}`;
+                        await dispatchSchoolSms(smsTarget, msg, "VISITOR_CARD");
+                    }
                     res.json({
                         success: true,
+                        share_url: shareUrl,
                         card: {
                             id: this.lastID,
                             card_code: cardCode,
                             barcode,
+                            share_url: shareUrl,
                             visitor_name: visitor_name.trim(),
                             visitor_phone: visitor_phone || normParentPhone,
                             parent_phone: normParentPhone,
@@ -1832,6 +1982,105 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                     });
                 }
             );
+        });
+    });
+
+    // Public Phone Reader Endpoint for Shared Visitation Card Link
+    app.get("/api/school/public/visitor-card/:code", (req, res) => {
+        const code = String(req.params.code || "").trim();
+        getSchoolProfile((school) => {
+            db.get(
+                `SELECT v.*, s.first_name as student_first, s.last_name as student_last, s.grade as student_grade, s.student_id as student_code
+                 FROM visitor_cards v
+                 LEFT JOIN students s ON v.student_id = s.id
+                 WHERE v.barcode = ? OR v.card_code = ? OR CAST(v.id AS TEXT) = ?`,
+                [code, code, code],
+                (err, row) => {
+                    if (err) return res.status(500).json({ error: err.message });
+                    if (!row) return res.status(404).json({ error: "Visitation card not found." });
+                    res.json({
+                        school,
+                        card: {
+                            ...row,
+                            student_name: `${row.student_first || ""} ${row.student_last || ""}`.trim() || "Student"
+                        }
+                    });
+                }
+            );
+        });
+    });
+
+    // Send or Resend any Visitation Card Link via SMS
+    app.post("/api/security/visitor-cards/:id/send-sms", auth, (req, res) => {
+        const toPhone = req.body && req.body.phone;
+        db.get(
+            `SELECT v.*, s.first_name as student_first, s.last_name as student_last
+             FROM visitor_cards v LEFT JOIN students s ON v.student_id = s.id WHERE v.id = ?`,
+            [req.params.id],
+            async (err, v) => {
+                if (err || !v) return res.status(404).json({ error: "Visitor card not found" });
+                const target = toPhone || v.visitor_phone || v.parent_phone;
+                const tenant = req.tenantPrefix || (req.user && req.user.prefix) || process.env.SCHOOL_PREFIX || "TSCH";
+                const shareUrl = `${buildPublicBase(req)}/share.html?card=${encodeURIComponent(v.barcode)}&tenant=${encodeURIComponent(tenant)}`;
+                const stName = `${v.student_first || ""} ${v.student_last || ""}`.trim() || "Student";
+                const msg = `Visitation Card (${stName}, ${v.valid_date}): Visitor ${v.visitor_name}. Barcode: ${v.barcode}. Open & download: ${shareUrl}`;
+                const sms = await dispatchSchoolSms(target, msg, "VISITOR_CARD");
+                res.json({ success: true, share_url: shareUrl, sms });
+            }
+        );
+    });
+
+    // Multi-provider SMS Configuration & Dispatch Endpoints
+    app.get("/api/school/sms-config", auth, (req, res) => {
+        if (!isTechRole(req.user) && !["DOS", "Admin", "Headteacher", "CEO"].includes(req.user.role)) {
+            return res.status(403).json({ error: "Forbidden" });
+        }
+        getSmsConfig((cfg) => {
+            res.json({
+                provider: cfg.provider || "log",
+                username: cfg.username || "",
+                sender_id: cfg.sender_id || "",
+                gateway_url: cfg.gateway_url || "",
+                api_key_set: Boolean(cfg.api_key)
+            });
+        });
+    });
+
+    app.post("/api/school/sms-config", auth, (req, res) => {
+        if (!isTechRole(req.user) && !["DOS", "Admin", "Headteacher", "CEO"].includes(req.user.role)) {
+            return res.status(403).json({ error: "Forbidden" });
+        }
+        getSmsConfig((prev) => {
+            const nextCfg = {
+                provider: (req.body.provider || prev.provider || "log").trim().toLowerCase(),
+                username: (req.body.username ?? prev.username ?? "").trim(),
+                sender_id: (req.body.sender_id ?? prev.sender_id ?? "").trim(),
+                gateway_url: (req.body.gateway_url ?? prev.gateway_url ?? "").trim(),
+                api_key: (req.body.api_key && req.body.api_key.trim()) ? req.body.api_key.trim() : (prev.api_key || "")
+            };
+            db.run(
+                `INSERT INTO app_settings (setting_key, setting_value) VALUES ('sms_config', ?)
+                 ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
+                [JSON.stringify(nextCfg)],
+                (err) => {
+                    if (err) return res.status(500).json({ error: err.message });
+                    res.json({ success: true, provider: nextCfg.provider });
+                }
+            );
+        });
+    });
+
+    app.post("/api/school/sms/send", auth, async (req, res) => {
+        const { to, message, category } = req.body;
+        if (!to || !message) return res.status(400).json({ error: "Recipient phone and message required." });
+        const result = await dispatchSchoolSms(to, message, category || "SHARE_LINK");
+        res.json({ success: result.ok, ...result });
+    });
+
+    app.get("/api/school/sms/logs", auth, (req, res) => {
+        db.all(`SELECT * FROM sms_logs ORDER BY id DESC LIMIT 50`, [], (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json(rows || []);
         });
     });
 
@@ -1872,9 +2121,10 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         if (!phone) return res.status(400).json({ error: "Registered parent phone required" });
         const otp = String(Math.floor(100000 + Math.random() * 900000));
         const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-        db.run(`INSERT INTO parent_otps (phone, otp_code, expires_at, verified) VALUES (?, ?, ?, 0)`, [phone, otp, expiresAt], function(err) {
+        db.run(`INSERT INTO parent_otps (phone, otp_code, expires_at, verified) VALUES (?, ?, ?, 0)`, [phone, otp, expiresAt], async function(err) {
             if (err) return res.status(500).json({ error: err.message });
-            res.json({ success: true, message: "Visitor Card authorization OTP sent to your phone.", dev_otp: otp });
+            const sms = await dispatchSchoolSms(phone, `Visitor Card OTP: ${otp}. Use this code to authorize your school visitor card.`, "VISITOR_OTP");
+            res.json({ success: true, message: "Visitor Card authorization OTP sent via SMS.", sms_status: sms.status, dev_otp: otp });
         });
     });
 
@@ -2400,7 +2650,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     app.post("/api/school/lesson-notes", auth, (req, res) => {
         const allowed = ["DOS", "Admin", "Teacher", "Headteacher", "CEO", "System Technician", "Tech"];
         if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
-        const { class_id, subject_id, title, content, attachment_name, attachment_mime, attachment_data, external_url } = req.body;
+        const { class_id, subject_id, title, content, attachment_name, attachment_mime, attachment_data, external_url, notify_parents } = req.body;
         if (!title) return res.status(400).json({ error: "Lesson note title required" });
         const shareCode = "NT" + Date.now().toString(36).toUpperCase();
 
@@ -2408,9 +2658,22 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             `INSERT INTO lesson_notes (class_id, subject_id, teacher_id, title, content, attachment_name, attachment_mime, attachment_data, external_url, share_code)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [class_id || null, subject_id || null, req.user.id || null, title.trim(), content || "", attachment_name || null, attachment_mime || null, attachment_data || null, external_url || null, shareCode],
-            function(err) {
+            async function(err) {
                 if (err) return res.status(500).json({ error: err.message });
-                res.json({ success: true, id: this.lastID, share_code: shareCode });
+                const noteId = this.lastID;
+                const tenant = req.tenantPrefix || (req.user && req.user.prefix) || process.env.SCHOOL_PREFIX || "TSCH";
+                const shareUrl = `${buildPublicBase(req)}/share.html?note_id=${noteId}&tenant=${encodeURIComponent(tenant)}`;
+
+                if (notify_parents && class_id) {
+                    db.all(`SELECT DISTINCT parent_phone, first_name FROM students WHERE status != 'REJECTED' AND class_id = ? AND parent_phone IS NOT NULL AND parent_phone != '' LIMIT 30`, [class_id], async (e2, parents) => {
+                        if (Array.isArray(parents)) {
+                            for (const p of parents) {
+                                await dispatchSchoolSms(p.parent_phone, `Class Notes Shared (${title.trim()}): Open on phone: ${shareUrl}`, "LESSON_NOTE");
+                            }
+                        }
+                    });
+                }
+                res.json({ success: true, id: noteId, share_code: shareCode, share_url: shareUrl });
             }
         );
     });
