@@ -68,6 +68,76 @@ let currentAttendanceMethod = 'QR';
 let activeTeacherSession = null;
 let gateQrInstance = null;
 let secQrInstance = null;
+let schoolTenantPrefix = localStorage.getItem('jomish_prefix') || 'TSCH';
+
+function getAppOrigin() {
+  return window.location.protocol === 'file:' ? 'http://localhost:3005' : window.location.origin;
+}
+
+function buildBookShareUrl(bookId) {
+  return `${getAppOrigin()}/share.html?book=${encodeURIComponent(bookId)}&tenant=${encodeURIComponent(schoolTenantPrefix)}`;
+}
+
+function buildNotesShareUrl(classId, noteId) {
+  const qs = noteId
+    ? `note_id=${encodeURIComponent(noteId)}&tenant=${encodeURIComponent(schoolTenantPrefix)}`
+    : `class_id=${encodeURIComponent(classId || '')}&tenant=${encodeURIComponent(schoolTenantPrefix)}`;
+  return `${getAppOrigin()}/share.html?${qs}`;
+}
+
+function copyShareLink(url, btnEl) {
+  if (!url) return;
+  const finish = () => {
+    if (btnEl) {
+      const orig = btnEl.textContent;
+      btnEl.textContent = 'Copied Link';
+      setTimeout(() => { btnEl.textContent = orig; }, 1600);
+    } else {
+      alert('Share link copied:\n' + url);
+    }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(finish).catch(() => {
+      window.prompt('Copy this shareable phone link:', url);
+    });
+  } else {
+    window.prompt('Copy this shareable phone link:', url);
+  }
+}
+
+async function loadSchoolProfile() {
+  try {
+    const res = await apiFetch('/api/school/profile');
+    if (!res.ok) return null;
+    const p = await res.json();
+    if (p.tenant_prefix) schoolTenantPrefix = p.tenant_prefix;
+    const name = p.school_name || 'School OS';
+    const topName = document.getElementById('top-school-name');
+    if (topName) topName.textContent = name;
+    const topBadge = document.getElementById('top-school-badge');
+    if (topBadge) {
+      if (p.school_badge) {
+        topBadge.src = p.school_badge;
+        topBadge.style.display = 'inline-block';
+      } else {
+        topBadge.style.display = 'none';
+      }
+    }
+    const osName = document.getElementById('os-brand-name');
+    if (osName) osName.textContent = name;
+    const osDot = document.getElementById('os-brand-dot');
+    if (osDot) {
+      if (p.school_badge) {
+        osDot.innerHTML = `<img src="${escapeHtml(p.school_badge)}" alt="" style="width:100%; height:100%; object-fit:cover; border-radius:8px;">`;
+      } else {
+        osDot.textContent = (name.trim().charAt(0) || 'S').toUpperCase();
+      }
+    }
+    return p;
+  } catch (e) {
+    return null;
+  }
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('user-display').textContent = USER_NAME;
@@ -80,7 +150,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (visDateEl) visDateEl.value = today;
 
   buildTopModuleNav();
-  await loadClassesAndSubjects();
+  await Promise.all([loadSchoolProfile(), loadClassesAndSubjects()]);
 
   // Route based on Role Architecture
   const r = USER_ROLE;
@@ -201,6 +271,10 @@ async function loadClassesAndSubjects() {
   const libUpSel = document.getElementById('lib-up-class');
   if (libUpSel) {
     libUpSel.innerHTML = `<option value="ALL">All Classes</option>` + allClasses.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
+  }
+  const obBookCls = document.getElementById('ob-book-class');
+  if (obBookCls) {
+    obBookCls.innerHTML = `<option value="ALL">All Classes</option>` + allClasses.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
   }
   const dosSubSel = document.getElementById('dos-tt-subject');
   if (dosSubSel && Array.isArray(allSubjects)) {
@@ -699,7 +773,7 @@ async function runSchoolPaySync(mode) {
 // DOS OVERSIGHT, TEACHERS, TIMETABLE & ATTENDANCE COMPARISON GRAPH
 // ============================================================================
 function switchDosTab(tabName, btnEl) {
-  ['overview', 'teachers', 'performance', 'notices'].forEach(t => {
+  ['overview', 'onboarding', 'teachers', 'performance', 'notices'].forEach(t => {
     const el = document.getElementById('dos-tab-' + t);
     if (el) el.style.display = t === tabName ? 'block' : 'none';
   });
@@ -707,11 +781,139 @@ function switchDosTab(tabName, btnEl) {
     document.querySelectorAll('#page-dos .pill-btn').forEach(b => b.classList.remove('active-tab'));
     btnEl.classList.add('active-tab');
   }
-  if (tabName === 'teachers') {
+  if (tabName === 'onboarding') {
+    loadSchoolOnboardingTab();
+  } else if (tabName === 'teachers') {
     loadDosTeachersAndTimetable();
   } else if (tabName === 'performance') {
     dosLoadPerformanceAndNotes();
   }
+}
+
+async function previewOnboardingBadge(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  if (file.size > 4 * 1024 * 1024) return alert('Badge image must be under 4MB.');
+  const dataUrl = await readFileAsDataUrl(file);
+  const urlEl = document.getElementById('ob-school-badge-url');
+  if (urlEl) urlEl.value = dataUrl;
+  const prev = document.getElementById('ob-badge-preview');
+  if (prev) {
+    prev.src = dataUrl;
+    prev.style.display = 'block';
+  }
+}
+
+async function loadSchoolOnboardingTab() {
+  const p = await loadSchoolProfile();
+  if (p) {
+    const nameEl = document.getElementById('ob-school-name');
+    if (nameEl) nameEl.value = p.school_name || '';
+    const urlEl = document.getElementById('ob-school-badge-url');
+    if (urlEl) urlEl.value = p.school_badge || '';
+    const prev = document.getElementById('ob-badge-preview');
+    if (prev) {
+      if (p.school_badge) {
+        prev.src = p.school_badge;
+        prev.style.display = 'block';
+      } else {
+        prev.style.display = 'none';
+      }
+    }
+    const active = p.active_levels || [];
+    document.querySelectorAll('input[name="ob_dos_level"]').forEach(cb => {
+      cb.checked = active.length === 0 ? true : active.includes(cb.value);
+    });
+  }
+  loadOnboardingBooks();
+}
+
+async function saveSchoolOnboarding() {
+  const school_name = (document.getElementById('ob-school-name')?.value || '').trim();
+  const school_badge = (document.getElementById('ob-school-badge-url')?.value || '').trim();
+  const levels = Array.from(document.querySelectorAll('input[name="ob_dos_level"]:checked')).map(cb => cb.value);
+  if (!school_name) return alert('Please enter a School Name.');
+  if (levels.length === 0) return alert('Select at least one education level.');
+
+  const res = await apiFetch('/api/school/profile', {
+    method: 'POST',
+    body: JSON.stringify({ school_name, school_badge, levels })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to save school onboarding profile.');
+
+  await loadSchoolProfile();
+  await loadClassesAndSubjects();
+  loadDosOverview();
+  alert('School onboarding profile (Name, Badge & Levels) saved!');
+}
+
+async function addOnboardingBook() {
+  const title = (document.getElementById('ob-book-title')?.value || '').trim();
+  const category = document.getElementById('ob-book-cat')?.value || 'TEXTBOOK';
+  const subject = (document.getElementById('ob-book-subject')?.value || '').trim() || 'General';
+  const class_name = document.getElementById('ob-book-class')?.value || 'ALL';
+  const description = (document.getElementById('ob-book-desc')?.value || '').trim();
+  const external_url = (document.getElementById('ob-book-url')?.value || '').trim();
+  const fileEl = document.getElementById('ob-book-file');
+  const file = fileEl && fileEl.files && fileEl.files[0];
+
+  if (!title) return alert('Book title is required.');
+  const matchedCls = allClasses.find(c => c.name === class_name);
+  const level_category = matchedCls ? (matchedCls.level_category || 'ALL') : 'ALL';
+
+  let file_name = null, file_mime = null, file_data = null;
+  if (file) {
+    if (file.size > 15 * 1024 * 1024) return alert('Max file size is 15MB.');
+    file_name = file.name;
+    file_mime = file.type || 'application/octet-stream';
+    file_data = await readFileAsDataUrl(file);
+  }
+
+  const res = await apiFetch('/api/school/library', {
+    method: 'POST',
+    body: JSON.stringify({ title, category, subject, class_name, level_category, description, file_name, file_mime, file_data, external_url })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to add book.');
+
+  document.getElementById('ob-book-title').value = '';
+  document.getElementById('ob-book-subject').value = '';
+  document.getElementById('ob-book-desc').value = '';
+  document.getElementById('ob-book-url').value = '';
+  if (fileEl) fileEl.value = '';
+  loadOnboardingBooks();
+}
+
+async function loadOnboardingBooks() {
+  const tbody = document.getElementById('ob-books-tbody');
+  if (!tbody) return;
+  const res = await apiFetch('/api/school/library');
+  const rows = res.ok ? await res.json() : [];
+  tbody.innerHTML = rows.map(b => {
+    const shareUrl = buildBookShareUrl(b.id);
+    return `
+      <tr>
+        <td style="text-align:left;"><strong>${escapeHtml(b.title)}</strong></td>
+        <td><span class="badge-pill badge-info">${escapeHtml(b.category)}</span></td>
+        <td>${escapeHtml(b.subject || '-')}</td>
+        <td>${escapeHtml(b.class_name || 'ALL')}</td>
+        <td>
+          <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
+            <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(shareUrl)}, this)">Copy Teacher Link</button>
+            <a class="btn-primary btn-sm" style="text-decoration:none;" href="${escapeHtml(shareUrl)}" target="_blank" rel="noopener">Open</a>
+            <button class="btn-danger btn-sm" onclick="deleteOnboardingBook(${b.id})">Delete</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('') || '<tr><td colspan="5">No books added yet. Add a book above to generate share links for teachers.</td></tr>';
+}
+
+async function deleteOnboardingBook(id) {
+  if (!confirm('Remove this book?')) return;
+  const res = await apiFetch(`/api/school/library/${id}`, { method: 'DELETE' });
+  if (res.ok) loadOnboardingBooks();
 }
 
 function toggleOsLevelsDrawer() {
@@ -1088,39 +1290,125 @@ async function dosPostNotice() {
 }
 
 // ============================================================================
-// TEACHER PORTAL (STRICTLY OWN TIMETABLE & EXACT CLASS ROLL CALL)
+// TEACHER PORTAL (TIMETABLE, NEXT CLASS, EXACT CLASS ROLL CALL & PHONE NOTES)
 // ============================================================================
 async function loadTeacherTimetable() {
   const tbody = document.getElementById('teacher-timetable-tbody');
-  tbody.innerHTML = '<tr><td colspan="6">Loading your timetable...</td></tr>';
+  const nextCard = document.getElementById('teacher-next-class-card');
+  if (tbody) tbody.innerHTML = '<tr><td colspan="7">Loading your timetable...</td></tr>';
 
-  const res = await apiFetch('/api/school/timetable');
-  const slots = res.ok ? await res.json() : [];
+  const res = await apiFetch('/api/school/teacher/schedule');
+  const data = res.ok ? await res.json() : { slots: [], current_slot: null, next_slot: null };
+  const slots = data.slots || [];
+  const activeOrNext = data.current_slot || data.next_slot;
+
+  if (nextCard) {
+    if (data.current_slot) {
+      const s = data.current_slot;
+      nextCard.innerHTML = `
+        <div>
+          <span class="badge-pill badge-good" style="margin-bottom:8px;">LIVE CLASS IN PROGRESS NOW</span>
+          <h2 style="font-size:clamp(18px, 2.2vw, 24px); font-weight:900;">${escapeHtml(s.class_name)} — ${escapeHtml(s.subject_name)}</h2>
+          <p style="font-size:13px; color:#cbd5e1; margin-top:4px;">${escapeHtml(s.day_of_week)} · ${escapeHtml(s.start_time)} – ${escapeHtml(s.end_time)} · Room: ${escapeHtml(s.room || 'Main Block')}</p>
+        </div>
+        <button class="btn-emerald" style="padding:12px 24px; font-size:14px;" onclick='startTeacherClass(${s.class_id}, ${s.subject_id}, ${JSON.stringify(s.class_name)}, ${JSON.stringify(s.subject_name)})'>
+          Start Class &amp; Open Roll Call
+        </button>
+      `;
+    } else if (data.next_slot) {
+      const s = data.next_slot;
+      nextCard.innerHTML = `
+        <div>
+          <span class="badge-pill badge-warn" style="margin-bottom:8px;">NEXT CLASS · ${escapeHtml(s.starts_in_label || 'UPCOMING')}</span>
+          <h2 style="font-size:clamp(18px, 2.2vw, 24px); font-weight:900;">${escapeHtml(s.class_name)} — ${escapeHtml(s.subject_name)}</h2>
+          <p style="font-size:13px; color:#cbd5e1; margin-top:4px;">${escapeHtml(s.day_of_week)} · ${escapeHtml(s.start_time)} – ${escapeHtml(s.end_time)} · Room: ${escapeHtml(s.room || 'Main Block')}</p>
+        </div>
+        <button class="btn-primary" style="padding:12px 24px; font-size:14px;" onclick='startTeacherClass(${s.class_id}, ${s.subject_id}, ${JSON.stringify(s.class_name)}, ${JSON.stringify(s.subject_name)})'>
+          Start Next Class &amp; Roll Call
+        </button>
+      `;
+    } else {
+      nextCard.innerHTML = `
+        <div>
+          <span class="badge-pill badge-info" style="margin-bottom:6px;">NO CLASSES SCHEDULED</span>
+          <h2 style="font-size:18px; font-weight:900;">Your personal timetable has no assigned lessons yet</h2>
+          <p style="font-size:12px; color:#94a3b8; margin-top:4px;">Ask DOS to assign your classes &amp; periods on the timetable.</p>
+        </div>
+      `;
+    }
+  }
+
   if (slots.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6" style="padding:20px; color:#64748b;">No timetable slots assigned to you yet. Ask DOS to assign your classes on the timetable.</td></tr>';
+    if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="padding:20px; color:#64748b;">No timetable slots assigned to you yet. Ask DOS to assign your classes on the timetable.</td></tr>';
     return;
   }
-  tbody.innerHTML = slots.map(s => `
-    <tr>
-      <td><strong>${escapeHtml(s.day_of_week)}</strong></td>
-      <td>${escapeHtml(s.start_time)} - ${escapeHtml(s.end_time)}</td>
-      <td><strong>${escapeHtml(s.class_name)}</strong></td>
-      <td>${escapeHtml(s.subject_name)}</td>
-      <td>${escapeHtml(s.room || '-')}</td>
-      <td>
-        <button class="btn-primary btn-sm" onclick="startTeacherClass(${s.class_id}, ${s.subject_id}, '${escapeHtml(s.class_name)}', '${escapeHtml(s.subject_name)}')">
-          Start Class &amp; Roll Call
-        </button>
-      </td>
-    </tr>
-  `).join('');
+
+  tbody.innerHTML = slots.map(s => {
+    const isCurrent = data.current_slot && data.current_slot.id === s.id;
+    const isNext = !isCurrent && data.next_slot && data.next_slot.id === s.id;
+    const statusBadge = isCurrent
+      ? '<span class="badge-pill badge-good">LIVE NOW</span>'
+      : isNext
+        ? `<span class="badge-pill badge-warn">UP NEXT (${escapeHtml(data.next_slot.starts_in_label || '')})</span>`
+        : '<span class="badge-pill badge-info">SCHEDULED</span>';
+
+    return `
+      <tr>
+        <td><strong>${escapeHtml(s.day_of_week)}</strong></td>
+        <td>${escapeHtml(s.start_time)} - ${escapeHtml(s.end_time)}</td>
+        <td>${statusBadge}</td>
+        <td><strong>${escapeHtml(s.class_name)}</strong></td>
+        <td>${escapeHtml(s.subject_name)}</td>
+        <td>${escapeHtml(s.room || '-')}</td>
+        <td>
+          <button class="${isCurrent ? 'btn-emerald' : 'btn-primary'} btn-sm" onclick='startTeacherClass(${s.class_id}, ${s.subject_id}, ${JSON.stringify(s.class_name)}, ${JSON.stringify(s.subject_name)})'>
+            Start Class &amp; Roll Call
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function setRowRollStatus(btnEl, status) {
+  const tr = btnEl.closest('tr[data-student-id]');
+  if (!tr) return;
+  tr.setAttribute('data-roll-status', status);
+  tr.querySelectorAll('.rc-toggle-btn').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-val') === status);
+  });
+  updateRollCallSummary();
+}
+
+function updateRollCallSummary() {
+  const rows = Array.from(document.querySelectorAll('#teacher-rollcall-tbody tr[data-student-id]'));
+  const counts = { PRESENT: 0, ABSENT: 0, LATE: 0 };
+  rows.forEach(tr => {
+    const st = tr.getAttribute('data-roll-status') || 'PRESENT';
+    if (counts[st] !== undefined) counts[st]++;
+  });
+  const el = document.getElementById('rc-summary-counters');
+  if (el) {
+    el.innerHTML = `<span style="color:#059669;">Present: ${counts.PRESENT}</span> · <span style="color:#e11d48;">Absent: ${counts.ABSENT}</span> · <span style="color:#d97706;">Late: ${counts.LATE}</span> (Total: ${rows.length})`;
+  }
 }
 
 async function startTeacherClass(classId, subjectId, className, subjectName) {
   activeTeacherSession = { class_id: classId, subject_id: subjectId, class_name: className, subject_name: subjectName };
   const panel = document.getElementById('teacher-active-session');
   panel.style.display = 'block';
-  document.getElementById('teacher-session-title').textContent = `Class Session: ${className} — ${subjectName}`;
+  document.getElementById('teacher-session-title').textContent = `Class Session Started: ${className} — ${subjectName}`;
+
+  const phoneUrl = buildNotesShareUrl(classId);
+  const urlInp = document.getElementById('tn-phone-link-url');
+  if (urlInp) urlInp.value = phoneUrl;
+  const openBtn = document.getElementById('tn-open-phone-btn');
+  if (openBtn) openBtn.href = phoneUrl;
+  const qrCanvas = document.getElementById('teacher-notes-qr');
+  if (qrCanvas && typeof QRious !== 'undefined') {
+    new QRious({ element: qrCanvas, value: phoneUrl, size: 88 });
+  }
+  loadActiveClassNotesAndBooks();
 
   const res = await apiFetch(`/api/school/teacher/class-students?class_id=${encodeURIComponent(classId)}`);
   const tbody = document.getElementById('teacher-rollcall-tbody');
@@ -1133,19 +1421,20 @@ async function startTeacherClass(classId, subjectId, className, subjectName) {
   const students = data.students || [];
   if (students.length === 0) {
     tbody.innerHTML = `<tr><td colspan="6" style="padding:20px; color:#64748b;">No students are enrolled in ${escapeHtml(className)} yet.</td></tr>`;
+    updateRollCallSummary();
     return;
   }
   tbody.innerHTML = students.map(s => `
-    <tr data-student-id="${s.id}">
+    <tr data-student-id="${s.id}" data-roll-status="PRESENT">
       <td><strong>${escapeHtml(s.student_id)}</strong></td>
       <td style="text-align:left;">${escapeHtml(s.first_name)} ${escapeHtml(s.last_name)}</td>
       <td>${escapeHtml(s.gender || '-')}</td>
       <td>
-        <select class="field-input rc-status" style="max-width:140px; height:36px;">
-          <option value="PRESENT">PRESENT</option>
-          <option value="ABSENT">ABSENT</option>
-          <option value="LATE">LATE</option>
-        </select>
+        <div class="rc-toggle-group">
+          <button type="button" class="rc-toggle-btn active" data-val="PRESENT" onclick="setRowRollStatus(this, 'PRESENT')">Present</button>
+          <button type="button" class="rc-toggle-btn" data-val="ABSENT" onclick="setRowRollStatus(this, 'ABSENT')">Absent</button>
+          <button type="button" class="rc-toggle-btn" data-val="LATE" onclick="setRowRollStatus(this, 'LATE')">Late</button>
+        </div>
       </td>
       <td>
         <div style="display:flex; gap:6px; justify-content:center;">
@@ -1161,7 +1450,107 @@ async function startTeacherClass(classId, subjectId, className, subjectName) {
       </td>
     </tr>
   `).join('');
+  updateRollCallSummary();
   panel.scrollIntoView({ behavior: 'smooth' });
+}
+
+async function saveTeacherLessonNote() {
+  if (!activeTeacherSession) return alert('Start a class first.');
+  const title = (document.getElementById('tn-title')?.value || '').trim();
+  const content = (document.getElementById('tn-content')?.value || '').trim();
+  const external_url = (document.getElementById('tn-url')?.value || '').trim();
+  const fileEl = document.getElementById('tn-file');
+  const file = fileEl && fileEl.files && fileEl.files[0];
+
+  if (!title) return alert('Enter a Lesson Topic / Note Title.');
+  let attachment_name = null, attachment_mime = null, attachment_data = null;
+  if (file) {
+    if (file.size > 15 * 1024 * 1024) return alert('Max file size is 15MB.');
+    attachment_name = file.name;
+    attachment_mime = file.type || 'application/octet-stream';
+    attachment_data = await readFileAsDataUrl(file);
+  }
+
+  const res = await apiFetch('/api/school/lesson-notes', {
+    method: 'POST',
+    body: JSON.stringify({
+      class_id: activeTeacherSession.class_id,
+      subject_id: activeTeacherSession.subject_id,
+      title,
+      content,
+      attachment_name,
+      attachment_mime,
+      attachment_data,
+      external_url
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to publish lesson notes.');
+
+  document.getElementById('tn-title').value = '';
+  document.getElementById('tn-content').value = '';
+  document.getElementById('tn-url').value = '';
+  if (fileEl) fileEl.value = '';
+  loadActiveClassNotesAndBooks();
+  alert('Lesson notes saved! Anyone can now access them via the phone link or QR code.');
+}
+
+async function loadActiveClassNotesAndBooks() {
+  const box = document.getElementById('tn-notes-books-list');
+  if (!box || !activeTeacherSession) return;
+  const [nRes, bRes] = await Promise.all([
+    apiFetch(`/api/school/lesson-notes?class_id=${encodeURIComponent(activeTeacherSession.class_id)}`),
+    apiFetch(`/api/school/library?class_name=${encodeURIComponent(activeTeacherSession.class_name)}`)
+  ]);
+  const notes = nRes.ok ? await nRes.json() : [];
+  const books = bRes.ok ? await bRes.json() : [];
+
+  let html = '';
+  if (notes.length > 0) {
+    html += `<div style="font-size:11px; font-weight:800; color:#93c5fd; text-transform:uppercase;">Published Lesson Notes</div>`;
+    html += notes.map(n => {
+      const link = buildNotesShareUrl(n.class_id, n.id);
+      return `
+        <div style="background:#1c2331; border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:9px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:800; font-size:13px; color:#fff;">${escapeHtml(n.title)}</div>
+            <div style="font-size:11px; color:#94a3b8;">${escapeHtml((n.content || '').slice(0, 60))}</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(link)}, this)">Copy Link</button>
+            <a class="btn-primary btn-sm" style="text-decoration:none;" href="${escapeHtml(link)}" target="_blank" rel="noopener">Phone</a>
+            <button class="btn-danger btn-sm" onclick="deleteTeacherLessonNote(${n.id})">Del</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+  if (books.length > 0) {
+    html += `<div style="font-size:11px; font-weight:800; color:#6ee7b7; text-transform:uppercase; margin-top:4px;">Shareable Books (${escapeHtml(activeTeacherSession.class_name)})</div>`;
+    html += books.map(b => {
+      const link = buildBookShareUrl(b.id);
+      return `
+        <div style="background:#1c2331; border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:9px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:800; font-size:13px; color:#fff;">${escapeHtml(b.title)}</div>
+            <div style="font-size:11px; color:#94a3b8;">${escapeHtml(b.category)} · ${escapeHtml(b.subject || 'General')}</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(link)}, this)">Share Book Link</button>
+            <a class="btn-emerald btn-sm" style="text-decoration:none;" href="${escapeHtml(link)}" target="_blank" rel="noopener">Open</a>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+  if (!html) html = '<div style="color:#94a3b8; font-size:12px;">No lesson notes or books published for this class yet.</div>';
+  box.innerHTML = html;
+}
+
+async function deleteTeacherLessonNote(id) {
+  if (!confirm('Delete this lesson note?')) return;
+  const res = await apiFetch(`/api/school/lesson-notes/${id}`, { method: 'DELETE' });
+  if (res.ok) loadActiveClassNotesAndBooks();
 }
 
 async function saveTeacherComment(studentId, btnEl) {
@@ -1184,7 +1573,13 @@ async function saveTeacherComment(studentId, btnEl) {
 }
 
 function markAllSessionPresent() {
-  document.querySelectorAll('#teacher-rollcall-tbody .rc-status').forEach(sel => { sel.value = 'PRESENT'; });
+  document.querySelectorAll('#teacher-rollcall-tbody tr[data-student-id]').forEach(tr => {
+    tr.setAttribute('data-roll-status', 'PRESENT');
+    tr.querySelectorAll('.rc-toggle-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-val') === 'PRESENT');
+    });
+  });
+  updateRollCallSummary();
 }
 
 async function submitTeacherRollCall() {
@@ -1192,7 +1587,7 @@ async function submitTeacherRollCall() {
   const rows = Array.from(document.querySelectorAll('#teacher-rollcall-tbody tr[data-student-id]'));
   const attendance = rows.map(tr => ({
     student_id: parseInt(tr.getAttribute('data-student-id'), 10),
-    status: tr.querySelector('.rc-status').value
+    status: tr.getAttribute('data-roll-status') || 'PRESENT'
   }));
   const res = await apiFetch('/api/school/class-attendance', {
     method: 'POST',
@@ -1640,28 +2035,32 @@ async function loadLibraryResources() {
     return;
   }
 
-  const catLabels = { EBOOK: 'Ebook', PAST_PAPER: 'Past Paper', HOLIDAY_WORK: 'Holiday Work' };
-  const catColors = { EBOOK: 'badge-info', PAST_PAPER: 'badge-warn', HOLIDAY_WORK: 'badge-good' };
+  const catLabels = { TEXTBOOK: 'Textbook', EBOOK: 'Ebook', PAST_PAPER: 'Past Paper', HOLIDAY_WORK: 'Holiday Work', NOTES: 'Study Notes' };
+  const catColors = { TEXTBOOK: 'badge-good', EBOOK: 'badge-info', PAST_PAPER: 'badge-warn', HOLIDAY_WORK: 'badge-good', NOTES: 'badge-info' };
 
-  grid.innerHTML = rows.map(r => `
-    <div class="panel-card" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
-      <div>
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-          <span class="badge-pill ${catColors[r.category] || 'badge-info'}">${escapeHtml(catLabels[r.category] || r.category)}</span>
-          <span style="font-size:11px; font-weight:800; color:#64748b;">${escapeHtml(r.class_name || 'ALL')} · ${escapeHtml(r.subject || 'General')}</span>
+  grid.innerHTML = rows.map(r => {
+    const shareUrl = buildBookShareUrl(r.id);
+    return `
+      <div class="panel-card" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+            <span class="badge-pill ${catColors[r.category] || 'badge-info'}">${escapeHtml(catLabels[r.category] || r.category)}</span>
+            <span style="font-size:11px; font-weight:800; color:#64748b;">${escapeHtml(r.class_name || 'ALL')} · ${escapeHtml(r.subject || 'General')}</span>
+          </div>
+          <h3 style="font-weight:900; font-size:17px; color:#0f172a;">${escapeHtml(r.title)}</h3>
+          <p style="font-size:13px; color:#475569; margin-top:4px;">${escapeHtml(r.description || 'Available for all students.')}</p>
         </div>
-        <h3 style="font-weight:900; font-size:17px; color:#0f172a;">${escapeHtml(r.title)}</h3>
-        <p style="font-size:13px; color:#475569; margin-top:4px;">${escapeHtml(r.description || 'Available for all students.')}</p>
-      </div>
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px solid #e2e8f0;">
-        <span style="font-size:11px; color:#64748b; font-weight:700;">By ${escapeHtml(r.uploaded_by || 'Staff')} · ${r.downloads || 0} downloads</span>
-        <div style="display:flex; gap:8px;">
-          <button class="btn-primary btn-sm" onclick="downloadLibraryResource(${r.id})">Open / Download</button>
-          ${canDelete ? `<button class="btn-danger btn-sm" onclick="deleteLibraryResource(${r.id})">Delete</button>` : ''}
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px solid #e2e8f0;">
+          <span style="font-size:11px; color:#64748b; font-weight:700;">By ${escapeHtml(r.uploaded_by || 'Staff')} · ${r.downloads || 0} downloads</span>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(shareUrl)}, this)">Share Link</button>
+            <button class="btn-primary btn-sm" onclick="downloadLibraryResource(${r.id})">Open / Download</button>
+            ${canDelete ? `<button class="btn-danger btn-sm" onclick="deleteLibraryResource(${r.id})">Delete</button>` : ''}
+          </div>
         </div>
       </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 async function downloadLibraryResource(id) {

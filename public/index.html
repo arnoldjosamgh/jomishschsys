@@ -482,6 +482,42 @@
       border-radius: 12px;
     }
 
+    /* ROLL CALL TACTILE TOGGLE PILLS */
+    .rc-toggle-group {
+      display: inline-flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .rc-toggle-btn {
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      color: #475569;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.14s;
+    }
+    .rc-toggle-btn.active[data-val="PRESENT"] { background: #059669; color: #fff; border-color: #047857; box-shadow: 0 3px 10px rgba(5,150,105,0.28); }
+    .rc-toggle-btn.active[data-val="ABSENT"] { background: #e11d48; color: #fff; border-color: #be123c; box-shadow: 0 3px 10px rgba(225,29,72,0.28); }
+    .rc-toggle-btn.active[data-val="LATE"] { background: #d97706; color: #fff; border-color: #b45309; box-shadow: 0 3px 10px rgba(217,119,6,0.28); }
+
+    .teacher-next-hero {
+      background: #141820;
+      color: #f8fafc;
+      border-radius: 18px;
+      padding: clamp(14px, 2vw, 22px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.28);
+    }
+
     /* PAGE 4 FORM */
     .p4-top-nav {
       width: calc(100% - 64px);
@@ -1051,7 +1087,10 @@
   <div class="app-viewport">
     <!-- TOP BAR -->
     <div class="top-user-bar">
-      <div>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <img id="top-school-badge" src="" alt="" style="display:none; width:30px; height:30px; border-radius:8px; object-fit:cover; border:1px solid rgba(255,255,255,0.25);">
+        <span id="top-school-name" style="color:#93c5fd; font-weight:900; font-size:13px;">School OS</span>
+        <span style="color:#475569;">|</span>
         <strong id="user-display" style="color:#ffffff;">User</strong>
         <span id="role-display" class="role-badge">ROLE</span>
       </div>
@@ -1285,6 +1324,7 @@
         <div class="nav-btn-grid">
           <button class="pill-btn pill-cobalt active-tab" onclick="switchDosTab('overview', this)">SYSTEM OVERVIEW &amp;
             GRAPH</button>
+          <button class="pill-btn pill-teal" onclick="switchDosTab('onboarding', this)">SCHOOL ONBOARDING</button>
           <button class="pill-btn pill-amber" onclick="switchDosTab('teachers', this)">TEACHERS &amp; TIMETABLE</button>
           <button class="pill-btn pill-emerald" onclick="switchDosTab('performance', this)">PERFORMANCE &amp; REPORTS</button>
           <button class="pill-btn pill-rose" onclick="switchDosTab('notices', this)">NEWS &amp; REMINDERS</button>
@@ -1298,8 +1338,8 @@
             <!-- Top OS Bar -->
             <div class="os-topbar">
               <div class="os-brand">
-                <div class="os-brand-dot">S</div>
-                <span>School OS</span>
+                <div class="os-brand-dot" id="os-brand-dot">S</div>
+                <span id="os-brand-name">School OS</span>
               </div>
               <div class="os-search-pill">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
@@ -1667,6 +1707,90 @@
             </div>
           </div>
         </div>
+
+        <!-- DOS SCHOOL ONBOARDING TAB (LEVEL, SCHOOL NAME, BADGE & SHAREABLE BOOKS) -->
+        <div id="dos-tab-onboarding" style="display:none;">
+          <div class="two-col-grid">
+            <!-- LEFT: SCHOOL IDENTITY, BADGE & LEVELS -->
+            <div class="panel-card">
+              <h3 style="margin-bottom:6px; font-weight:900;">School Identity, Badge &amp; Education Levels</h3>
+              <p style="font-size:12px; color:#64748b; margin-bottom:14px;">Configure your school name, official crest/badge, and supported education levels.</p>
+              <div style="display:flex; flex-direction:column; gap:12px;">
+                <div>
+                  <label style="font-size:12px; font-weight:800; color:#334155; display:block; margin-bottom:4px;">School Name</label>
+                  <input type="text" id="ob-school-name" class="field-input" placeholder="e.g. St. Mary's High School">
+                </div>
+                <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                  <img id="ob-badge-preview" src="" alt="Badge Preview" style="display:none; width:64px; height:64px; border-radius:12px; object-fit:cover; border:2px solid #cbd5e1;">
+                  <div style="flex:1; min-width:180px;">
+                    <label style="font-size:12px; font-weight:800; color:#334155; display:block; margin-bottom:4px;">Upload School Badge / Crest</label>
+                    <input type="file" id="ob-school-badge-file" class="field-input" style="padding:7px;" accept="image/*" onchange="previewOnboardingBadge(this)">
+                  </div>
+                </div>
+                <div>
+                  <label style="font-size:12px; font-weight:800; color:#334155; display:block; margin-bottom:4px;">Or School Badge Image URL</label>
+                  <input type="text" id="ob-school-badge-url" class="field-input" placeholder="https://... or leave uploaded image">
+                </div>
+                <div>
+                  <label style="font-size:12px; font-weight:800; color:#334155; display:block; margin-bottom:6px;">Education Levels Offered</label>
+                  <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="ob_dos_level" value="Nursery"> Nursery (Baby–Top)</label>
+                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="ob_dos_level" value="Primary"> Primary (P1–P7)</label>
+                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="ob_dos_level" value="Secondary O-Level"> Secondary O-Level (S1–S4)</label>
+                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="ob_dos_level" value="Secondary A-Level"> Secondary A-Level (S5–S6)</label>
+                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="ob_dos_level" value="University"> University (Year 1–4)</label>
+                  </div>
+                </div>
+                <button class="btn-emerald" onclick="saveSchoolOnboarding()">Save School Onboarding Profile</button>
+              </div>
+            </div>
+
+            <!-- RIGHT: ONBOARD SCHOOL BOOKS (SHAREABLE BY LINK BY TEACHER) -->
+            <div class="panel-card">
+              <h3 style="margin-bottom:6px; font-weight:900;">Onboard School Books (Shareable by Link)</h3>
+              <p style="font-size:12px; color:#64748b; margin-bottom:14px;">Add textbooks, ebooks, past papers, or study guides. Teachers get a direct share link for phones.</p>
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <input type="text" id="ob-book-title" class="field-input" placeholder="Book Title (e.g. New Century Mathematics S3)">
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                  <select id="ob-book-cat" class="field-input" style="flex:1; min-width:130px;">
+                    <option value="TEXTBOOK">Textbook</option>
+                    <option value="EBOOK">Ebook</option>
+                    <option value="PAST_PAPER">Past Paper</option>
+                    <option value="HOLIDAY_WORK">Holiday Work</option>
+                    <option value="NOTES">Study Notes</option>
+                  </select>
+                  <input type="text" id="ob-book-subject" class="field-input" style="flex:1; min-width:130px;" placeholder="Subject (e.g. Biology)">
+                  <select id="ob-book-class" class="field-input" style="flex:1; min-width:130px;"></select>
+                </div>
+                <textarea id="ob-book-desc" class="field-input" style="height:68px; padding:10px;" placeholder="Book notes or chapters summary..."></textarea>
+                <input type="file" id="ob-book-file" class="field-input" style="padding:7px;" accept=".pdf,.doc,.docx,.epub,.txt,.png,.jpg,.jpeg">
+                <input type="url" id="ob-book-url" class="field-input" placeholder="Or paste External Book PDF URL">
+                <button class="btn-primary" onclick="addOnboardingBook()">Add Book &amp; Generate Share Link</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" style="margin-top:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+              <h3 style="font-weight:900;">Onboarded Books &amp; Teacher Share Links</h3>
+              <button class="btn-dark btn-sm" onclick="loadOnboardingBooks()">Refresh Books</button>
+            </div>
+            <div class="table-container">
+              <table class="student-table">
+                <thead>
+                  <tr>
+                    <th>BOOK TITLE</th>
+                    <th>TYPE</th>
+                    <th>SUBJECT</th>
+                    <th>CLASS</th>
+                    <th>SHARE BY LINK (TEACHER / PHONE)</th>
+                  </tr>
+                </thead>
+                <tbody id="ob-books-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="news-reminders-banner" onclick="openNewsModal()">
@@ -1675,24 +1799,36 @@
       </div>
     </div>
 
-    <!-- ==================== TEACHER PORTAL (ONLY OWN TIMETABLE + EXACT CLASS ROLL CALL) ==================== -->
+    <!-- ==================== TEACHER PORTAL (TIMETABLE, NEXT CLASS, ROLL CALL & PHONE NOTES) ==================== -->
     <div id="page-teacher" class="page-view">
       <div class="p3-top-container">
         <div class="nav-btn-row-1">
-          <span style="color:#38bdf8; font-weight:900; font-size:18px;">TEACHER TIMETABLE &amp; EXACT CLASS ROLL
-            CALL</span>
+          <span style="color:#f8fafc; font-weight:900; font-size:18px;">TEACHER TIMETABLE, NEXT CLASS, ROLL CALL &amp; PHONE NOTES</span>
         </div>
       </div>
 
       <div class="section-shell">
+        <!-- NEXT CLASS / LIVE CLASS CARD -->
+        <div id="teacher-next-class-card" class="teacher-next-hero">
+          <div>
+            <span class="badge-pill badge-info" style="margin-bottom:6px;">NEXT SCHEDULED CLASS</span>
+            <h2 style="font-size:20px; font-weight:900;">Checking your timetable...</h2>
+            <p style="font-size:12px; color:#94a3b8; margin-top:4px;">Your upcoming lesson and one-tap Start Class button will appear here.</p>
+          </div>
+        </div>
+
         <div class="panel-card">
-          <h3 style="margin-bottom:12px; font-weight:900;">My Personal Timetable (Scoped Only to Your Classes)</h3>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <h3 style="font-weight:900;">My Personal Timetable (Scoped Only to Your Classes)</h3>
+            <button class="btn-dark btn-sm" onclick="loadTeacherTimetable()">Refresh Timetable</button>
+          </div>
           <div class="table-container">
             <table class="student-table">
               <thead>
                 <tr>
                   <th>DAY</th>
                   <th>TIME</th>
+                  <th>STATUS</th>
                   <th>CLASS</th>
                   <th>SUBJECT</th>
                   <th>ROOM</th>
@@ -1704,18 +1840,18 @@
           </div>
         </div>
 
-        <!-- ACTIVE CLASS SESSION (ROLL CALL + MARKS) -->
-        <div id="teacher-active-session" class="panel-card" style="display:none; border-color:var(--brand-primary);">
+        <!-- ACTIVE CLASS SESSION (ROLL CALL + MARKS + LESSON NOTES & PHONE ACCESS) -->
+        <div id="teacher-active-session" class="panel-card" style="display:none; border:2px solid #2563eb;">
           <div
             style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
             <div>
-              <h3 id="teacher-session-title" style="font-weight:900; color:var(--brand-primary);">Active Class Session
-              </h3>
-              <p style="font-size:12px; color:#64748b;">Showing ONLY students enrolled in this exact class.</p>
+              <h3 id="teacher-session-title" style="font-weight:900; color:#1d4ed8; font-size:20px;">Active Class Session</h3>
+              <p style="font-size:12px; color:#64748b;">Mark Present, Absent, or Late for this exact class, save marks/comments, and share notes to phones.</p>
+              <div id="rc-summary-counters" style="margin-top:6px; font-size:12px; font-weight:800; color:#0f172a;"></div>
             </div>
-            <div style="display:flex; gap:10px;">
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
               <button class="btn-dark" onclick="markAllSessionPresent()">Mark All Present</button>
-              <button class="btn-primary" onclick="submitTeacherRollCall()">Submit Roll Call</button>
+              <button class="btn-emerald" onclick="submitTeacherRollCall()">Submit Roll Call</button>
             </div>
           </div>
 
@@ -1726,13 +1862,43 @@
                   <th>STUDENT NO.</th>
                   <th>STUDENT NAME</th>
                   <th>GENDER</th>
-                  <th>ROLL CALL STATUS</th>
+                  <th>ROLL CALL (PRESENT / ABSENT)</th>
                   <th>ENTER MARK (0-100)</th>
                   <th>COMMENT FOR PARENT</th>
                 </tr>
               </thead>
               <tbody id="teacher-rollcall-tbody"></tbody>
             </table>
+          </div>
+
+          <!-- LESSON NOTES, SHAREABLE BOOKS & PHONE ACCESS -->
+          <div class="two-col-grid" style="margin-top:22px; padding-top:18px; border-top:2px solid #e2e8f0;">
+            <div style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:16px; padding:16px;">
+              <h3 style="font-weight:900; margin-bottom:10px; color:#0f172a;">Class Lesson Notes &amp; Phone Link</h3>
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <input type="text" id="tn-title" class="field-input" placeholder="Lesson Topic / Note Title (e.g. Photosynthesis Part 1)">
+                <textarea id="tn-content" class="field-input" style="height:100px; padding:10px;" placeholder="Write lesson summary or notes students and teachers can read on their phone..."></textarea>
+                <input type="file" id="tn-file" class="field-input" style="padding:7px;" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg">
+                <input type="url" id="tn-url" class="field-input" placeholder="Or paste External Notes / Video Link">
+                <button class="btn-primary" onclick="saveTeacherLessonNote()">Save Notes &amp; Publish to Phone Link</button>
+              </div>
+            </div>
+
+            <div style="background:#141820; color:#f8fafc; border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                  <h3 style="font-weight:900; color:#f8fafc;">Access Notes on Any Phone</h3>
+                  <p style="font-size:12px; color:#94a3b8;">Scan QR or copy link to open these notes and books directly on your phone.</p>
+                </div>
+                <canvas id="teacher-notes-qr" width="88" height="88" style="background:#fff; padding:4px; border-radius:8px;"></canvas>
+              </div>
+              <input type="text" id="tn-phone-link-url" class="field-input" readonly style="background:#1e2533; color:#93c5fd; border-color:rgba(255,255,255,0.16); font-size:12px;">
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn-amber" onclick="copyShareLink(document.getElementById('tn-phone-link-url').value, this)">Copy Phone Notes Link</button>
+                <a id="tn-open-phone-btn" href="#" target="_blank" rel="noopener" class="btn-emerald" style="text-decoration:none; display:inline-flex; align-items:center;">Open Phone Reader</a>
+              </div>
+              <div id="tn-notes-books-list" style="display:flex; flex-direction:column; gap:8px; max-height:220px; overflow-y:auto;"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -1998,9 +2164,11 @@
             <div style="display:flex; flex-direction:column; gap:10px;">
               <input type="text" id="lib-up-title" class="field-input" placeholder="Title (e.g. P7 Science 2025 Mock Paper)">
               <select id="lib-up-cat" class="field-input">
+                <option value="TEXTBOOK">Textbook</option>
                 <option value="EBOOK">Ebook</option>
                 <option value="PAST_PAPER">Past Paper</option>
                 <option value="HOLIDAY_WORK">Holiday Work</option>
+                <option value="NOTES">Study Notes</option>
               </select>
               <input type="text" id="lib-up-subject" class="field-input" placeholder="Subject (e.g. Mathematics)">
               <select id="lib-up-class" class="field-input">
@@ -2047,7 +2215,7 @@
     </div>
   </div>
 
-  <script src="/app_architecture.js?v=6"></script>
+  <script src="/app_architecture.js?v=7"></script>
 </body>
 
 </html>

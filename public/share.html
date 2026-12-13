@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>School Shared Book &amp; Notes Reader</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: #0e1117;
+      color: #f1f5f9;
+      min-height: 100dvh;
+      padding: clamp(12px, 3vw, 24px);
+    }
+    .reader-wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .school-header {
+      background: #161b25;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .school-badge {
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      object-fit: cover;
+      background: #2563eb;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 20px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .card {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 18px;
+      padding: clamp(16px, 3vw, 24px);
+      box-shadow: 0 14px 35px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      background: #dbeafe;
+      color: #1d4ed8;
+    }
+    .note-body {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 15px;
+      line-height: 1.65;
+      white-space: pre-wrap;
+      color: #1e293b;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .btn {
+      padding: 11px 18px;
+      border-radius: 10px;
+      border: none;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn-blue { background: #2563eb; color: #fff; }
+    .btn-emerald { background: #059669; color: #fff; }
+    .btn-slate { background: #1e293b; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="reader-wrap">
+    <div class="school-header">
+      <div id="badge-slot" class="school-badge">S</div>
+      <div>
+        <div style="font-size:11px; font-weight:800; color:#93c5fd; text-transform:uppercase; letter-spacing:0.8px;">Phone Study &amp; Resource Access</div>
+        <h1 id="school-name" style="font-size:clamp(17px, 3vw, 22px); font-weight:900;">School Library &amp; Class Notes</h1>
+      </div>
+    </div>
+
+    <div id="content-area">
+      <div class="card"><strong>Loading shared content...</strong></div>
+    </div>
+  </div>
+
+  <script>
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+    }
+
+    function applySchoolHeader(school) {
+      if (!school) return;
+      const nameEl = document.getElementById('school-name');
+      const badgeEl = document.getElementById('badge-slot');
+      if (school.school_name) nameEl.textContent = school.school_name;
+      if (school.school_badge) {
+        badgeEl.outerHTML = `<img id="badge-slot" class="school-badge" src="${esc(school.school_badge)}" alt="School Badge">`;
+      } else if (school.school_name) {
+        badgeEl.textContent = school.school_name.trim().charAt(0).toUpperCase() || 'S';
+      }
+    }
+
+    function openDataFile(dataUrl, fileName) {
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = fileName || 'resource';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    (async function init() {
+      const qs = new URLSearchParams(window.location.search);
+      const bookId = qs.get('book');
+      const classId = qs.get('class_id');
+      const noteId = qs.get('note_id');
+      const tenant = qs.get('tenant') || '';
+      const area = document.getElementById('content-area');
+
+      try {
+        if (bookId) {
+          const res = await fetch(`/api/school/public/book/${encodeURIComponent(bookId)}?tenant=${encodeURIComponent(tenant)}`);
+          if (!res.ok) throw new Error('Shared book was not found.');
+          const data = await res.json();
+          applySchoolHeader(data.school);
+          const b = data.book;
+          area.innerHTML = `
+            <div class="card">
+              <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
+                <span class="badge">${esc(b.category)} · ${esc(b.subject || 'General')}</span>
+                <span style="font-size:12px; color:#64748b; font-weight:700;">Class: ${esc(b.class_name || 'All')}</span>
+              </div>
+              <h2 style="font-size:22px; font-weight:900;">${esc(b.title)}</h2>
+              <div class="note-body">${esc(b.description || 'Shared study book from your teacher.')}</div>
+              <div class="btn-row">
+                ${b.file_data ? `<button class="btn btn-emerald" onclick="openDataFile(${JSON.stringify(b.file_data)}, ${JSON.stringify(b.file_name || b.title)})">Download / Open Book File</button>` : ''}
+                ${b.external_url ? `<a class="btn btn-blue" href="${esc(b.external_url)}" target="_blank" rel="noopener">Open External Book Link</a>` : ''}
+                <button class="btn btn-slate" onclick="navigator.clipboard?.writeText(window.location.href).then(()=>alert('Link copied'))">Copy Link</button>
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        const res = await fetch(`/api/school/public/notes?class_id=${encodeURIComponent(classId || '')}&note_id=${encodeURIComponent(noteId || '')}&tenant=${encodeURIComponent(tenant)}`);
+        if (!res.ok) throw new Error('Unable to load class notes.');
+        const data = await res.json();
+        applySchoolHeader(data.school);
+
+        const notes = data.notes || [];
+        const books = data.books || [];
+        let html = '';
+
+        if (notes.length === 0 && books.length === 0) {
+          html = '<div class="card"><strong>No notes or books shared for this class yet.</strong></div>';
+        } else {
+          if (notes.length > 0) {
+            html += notes.map(n => `
+              <div class="card">
+                <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                  <span class="badge">${esc(n.class_name || 'Class Notes')} · ${esc(n.subject_name || 'Subject')}</span>
+                  <span style="font-size:12px; color:#64748b; font-weight:700;">Teacher: ${esc((n.teacher_first || '') + ' ' + (n.teacher_last || ''))}</span>
+                </div>
+                <h2 style="font-size:20px; font-weight:900;">${esc(n.title)}</h2>
+                ${n.content ? `<div class="note-body">${esc(n.content)}</div>` : ''}
+                <div class="btn-row">
+                  ${n.attachment_data ? `<button class="btn btn-emerald" onclick="openDataFile(${JSON.stringify(n.attachment_data)}, ${JSON.stringify(n.attachment_name || n.title)})">Download Notes File</button>` : ''}
+                  ${n.external_url ? `<a class="btn btn-blue" href="${esc(n.external_url)}" target="_blank" rel="noopener">Open Link</a>` : ''}
+                </div>
+              </div>
+            `).join('');
+          }
+          if (books.length > 0) {
+            html += `
+              <div class="card">
+                <h2 style="font-size:18px; font-weight:900;">Recommended Class Books (${esc(data.class_name || 'School')})</h2>
+                ${books.map(b => `
+                  <div style="border:1px solid #e2e8f0; border-radius:12px; padding:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <div>
+                      <div style="font-weight:800;">${esc(b.title)}</div>
+                      <div style="font-size:12px; color:#64748b;">${esc(b.category)} · ${esc(b.subject || 'General')}</div>
+                    </div>
+                    <a class="btn btn-blue" href="/share.html?book=${b.id}&tenant=${encodeURIComponent(tenant)}">Open Book</a>
+                  </div>
+                `).join('')}
+              </div>
+            `;
+          }
+        }
+        area.innerHTML = html;
+      } catch (e) {
+        area.innerHTML = `<div class="card" style="color:#b91c1c;"><strong>${esc(e.message)}</strong></div>`;
+      }
+    })();
+  </script>
+</body>
+</html>

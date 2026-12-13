@@ -68,7 +68,7 @@ if (process.env.DATABASE_URL) {
 }
 
 let db;
-const CURRENT_VERSION = 211;
+const CURRENT_VERSION = 212;
 
 if (config.dbType === 'postgres') {
     const poolConfig = { ...config.postgres, max: 100, idleTimeoutMillis: 30000 };
@@ -560,6 +560,21 @@ const schema = [
         external_url TEXT,
         uploaded_by TEXT,
         downloads INTEGER DEFAULT 0,
+        share_code TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS lesson_notes (
+        id SERIAL PRIMARY KEY,
+        class_id INTEGER,
+        subject_id INTEGER,
+        teacher_id INTEGER,
+        title TEXT NOT NULL,
+        content TEXT,
+        attachment_name TEXT,
+        attachment_mime TEXT,
+        attachment_data TEXT,
+        external_url TEXT,
+        share_code TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`
 ];
@@ -666,6 +681,14 @@ function runMigrations(fromVersion) {
     }
     if (fromVersion < 211) {
         db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "211"]);
+    }
+    if (fromVersion < 212) {
+        db.run('ALTER TABLE library_resources ADD COLUMN share_code TEXT', [], () => {});
+        const lnSql = config.dbType === 'postgres'
+            ? `CREATE TABLE IF NOT EXISTS lesson_notes (id SERIAL PRIMARY KEY, class_id INTEGER, subject_id INTEGER, teacher_id INTEGER, title TEXT NOT NULL, content TEXT, attachment_name TEXT, attachment_mime TEXT, attachment_data TEXT, external_url TEXT, share_code TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`
+            : `CREATE TABLE IF NOT EXISTS lesson_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, class_id INTEGER, subject_id INTEGER, teacher_id INTEGER, title TEXT NOT NULL, content TEXT, attachment_name TEXT, attachment_mime TEXT, attachment_data TEXT, external_url TEXT, share_code TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`;
+        db.run(lnSql, [], () => {});
+        db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "212"]);
     }
 }
 

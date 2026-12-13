@@ -199,9 +199,11 @@ app.use((req, res, next) => {
     } catch (e) {}
   } else if (req.headers["x-company-prefix"]) {
     prefix = String(req.headers["x-company-prefix"]).trim();
+  } else if (req.query && req.query.tenant) {
+    prefix = String(req.query.tenant).trim().replace(/[^a-zA-Z0-9_]/g, "");
   } else if (req.body && req.body.prefix) {
     prefix = String(req.body.prefix).trim();
-  } else if (req.path.startsWith("/api/parent/") || req.path.startsWith("/api/security/")) {
+  } else if (req.path.startsWith("/api/parent/") || req.path.startsWith("/api/security/") || req.path.startsWith("/api/school/public/")) {
     prefix = db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH") : "public";
   }
 
@@ -225,6 +227,7 @@ app.use((req, res, next) => {
     }
   }
 
+  req.tenantPrefix = prefix;
   const schemaName =
     prefix.toLowerCase() === "public" ? "public" : "t_" + prefix.toLowerCase();
 

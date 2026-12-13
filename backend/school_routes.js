@@ -348,13 +348,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     });
 
-    app.post("/api/school/levels", auth, async (req, res) => {
-        const allowed = ["DOS", "Admin", "Headteacher", "CEO", "System Technician", "Tech"];
-        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
-
-        const rawLevels = Array.isArray(req.body.levels) ? req.body.levels : parseLevelsSetting(req.body.levels);
-        const validLevels = rawLevels.filter(lv => Object.prototype.hasOwnProperty.call(EDUCATION_LEVELS_MAP, lv));
-
+    async function syncEducationLevelClasses(validLevels) {
         await new Promise((resolve, reject) => {
             db.run(
                 `INSERT INTO app_settings (setting_key, setting_value) VALUES ('school_levels', ?)
@@ -362,9 +356,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 [JSON.stringify(validLevels)],
                 (err) => err ? reject(err) : resolve()
             );
-        }).catch(err => res.status(500).json({ error: err.message }));
-
-        // Ensure classes for the selected education levels exist in the classes table
+        });
         for (const lv of validLevels) {
             const classNames = EDUCATION_LEVELS_MAP[lv] || [];
             for (const cName of classNames) {
@@ -378,8 +370,85 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 });
             }
         }
+    }
 
-        res.json({ success: true, active_levels: validLevels });
+    function getSchoolProfile(cb) {
+        db.all(
+            `SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('school_name', 'school_badge', 'school_levels')`,
+            [],
+            (err, rows) => {
+                const map = {};
+                (rows || []).forEach(r => { map[r.setting_key] = r.setting_value; });
+                const active_levels = parseLevelsSetting(map.school_levels);
+                cb({
+                    school_name: map.school_name || "School OS",
+                    school_badge: map.school_badge || "",
+                    active_levels
+                });
+            }
+        );
+    }
+
+    app.get("/api/school/profile", (req, res) => {
+        getSchoolProfile((profile) => {
+            res.json({
+                ...profile,
+                all_levels: Object.keys(EDUCATION_LEVELS_MAP),
+                levels_map: EDUCATION_LEVELS_MAP,
+                tenant_prefix: req.tenantPrefix || (req.user && req.user.prefix) || req.query.tenant || process.env.SCHOOL_PREFIX || "TSCH"
+            });
+        });
+    });
+
+    app.post("/api/school/profile", auth, async (req, res) => {
+        const allowed = ["DOS", "Admin", "Headteacher", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+
+        const { school_name, school_badge, levels } = req.body;
+        try {
+            if (school_name !== undefined) {
+                await new Promise((resolve, reject) => {
+                    db.run(
+                        `INSERT INTO app_settings (setting_key, setting_value) VALUES ('school_name', ?)
+                         ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
+                        [String(school_name).trim() || "School OS"],
+                        (err) => err ? reject(err) : resolve()
+                    );
+                });
+            }
+            if (school_badge !== undefined) {
+                await new Promise((resolve, reject) => {
+                    db.run(
+                        `INSERT INTO app_settings (setting_key, setting_value) VALUES ('school_badge', ?)
+                         ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
+                        [String(school_badge || "")],
+                        (err) => err ? reject(err) : resolve()
+                    );
+                });
+            }
+            if (levels !== undefined) {
+                const rawLevels = Array.isArray(levels) ? levels : parseLevelsSetting(levels);
+                const validLevels = rawLevels.filter(lv => Object.prototype.hasOwnProperty.call(EDUCATION_LEVELS_MAP, lv));
+                await syncEducationLevelClasses(validLevels);
+            }
+            getSchoolProfile((profile) => res.json({ success: true, ...profile }));
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    app.post("/api/school/levels", auth, async (req, res) => {
+        const allowed = ["DOS", "Admin", "Headteacher", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+
+        const rawLevels = Array.isArray(req.body.levels) ? req.body.levels : parseLevelsSetting(req.body.levels);
+        const validLevels = rawLevels.filter(lv => Object.prototype.hasOwnProperty.call(EDUCATION_LEVELS_MAP, lv));
+        try {
+            await syncEducationLevelClasses(validLevels);
+            res.json({ success: true, active_levels: validLevels });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
     });
 
     app.get("/api/school/classes", (req, res) => {
@@ -643,6 +712,62 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             if (err) return res.json({ slot: null, message: "No school timetable configured yet." });
             const active = (rows || []).find(r => nowMinutes >= r.start_minutes && nowMinutes < r.end_minutes);
             res.json({ slot: active || null });
+        });
+    });
+
+    app.get("/api/school/teacher/schedule", auth, (req, res) => {
+        const isTeacher = req.user.role === "Teacher";
+        const filterTeacherId = isTeacher ? req.user.id : (req.query.teacher_id || req.user.id);
+        db.all(`
+            SELECT tt.*, c.name as class_name, s.name as subject_name
+            FROM school_timetable tt
+            LEFT JOIN classes c ON tt.class_id = c.id
+            LEFT JOIN subjects s ON tt.subject_id = s.id
+            WHERE tt.teacher_id = ?
+            ORDER BY CASE tt.day_of_week WHEN 'MON' THEN 1 WHEN 'TUE' THEN 2 WHEN 'WED' THEN 3 WHEN 'THU' THEN 4 WHEN 'FRI' THEN 5 WHEN 'SAT' THEN 6 ELSE 7 END, tt.start_minutes ASC
+        `, [filterTeacherId], (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            const dayIdxMap = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
+            const now = new Date();
+            const nowDayIdx = now.getDay();
+            const nowMins = now.getHours() * 60 + now.getMinutes();
+            const formatted = (rows || []).map(r => ({
+                ...r,
+                start_time: formatMinutes(r.start_minutes),
+                end_time: formatMinutes(r.end_minutes)
+            }));
+
+            let current_slot = null;
+            let next_slot = null;
+            let minDelta = Infinity;
+
+            formatted.forEach(s => {
+                const sDayIdx = dayIdxMap[(s.day_of_week || "").toUpperCase()];
+                if (sDayIdx === undefined) return;
+                if (sDayIdx === nowDayIdx && nowMins >= s.start_minutes && nowMins < s.end_minutes) {
+                    current_slot = s;
+                    return;
+                }
+                let dayDiff = (sDayIdx - nowDayIdx + 7) % 7;
+                if (dayDiff === 0 && s.start_minutes <= nowMins) dayDiff = 7;
+                const totalDelta = dayDiff * 1440 + (s.start_minutes - nowMins);
+                if (totalDelta > 0 && totalDelta < minDelta) {
+                    minDelta = totalDelta;
+                    const hrs = Math.floor(totalDelta / 60);
+                    const mins = totalDelta % 60;
+                    const label = dayDiff === 0
+                        ? (hrs > 0 ? `Today in ${hrs}h ${mins}m` : `In ${mins} min${mins === 1 ? "" : "s"}`)
+                        : (dayDiff === 1 ? `Tomorrow at ${s.start_time}` : `${s.day_of_week} at ${s.start_time}`);
+                    next_slot = { ...s, starts_in_label: label };
+                }
+            });
+
+            res.json({
+                slots: formatted,
+                current_slot,
+                next_slot,
+                now_day: Object.keys(dayIdxMap).find(k => dayIdxMap[k] === nowDayIdx) || "MON"
+            });
         });
     });
 
@@ -1786,7 +1911,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         getActiveSchoolLevels((activeLevels) => {
             db.all(
                 `SELECT id, title, category, subject, class_name, level_category, description,
-                        file_name, file_mime, external_url, uploaded_by, downloads, created_at,
+                        file_name, file_mime, external_url, uploaded_by, downloads, share_code, created_at,
                         (CASE WHEN file_data IS NOT NULL AND file_data != '' THEN 1 ELSE 0 END) as has_file
                  FROM library_resources
                  ORDER BY id DESC`,
@@ -1824,15 +1949,16 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Only DOS, Admin, or Teachers can upload library resources." });
 
         const { title, category, subject, class_name, level_category, description, file_name, file_mime, file_data, external_url } = req.body;
-        if (!title || !category) return res.status(400).json({ error: "Title and category (EBOOK, PAST_PAPER, HOLIDAY_WORK) are required." });
+        if (!title || !category) return res.status(400).json({ error: "Title and category are required." });
         const cat = String(category).toUpperCase();
-        if (!["EBOOK", "PAST_PAPER", "HOLIDAY_WORK"].includes(cat)) {
-            return res.status(400).json({ error: "Category must be EBOOK, PAST_PAPER, or HOLIDAY_WORK." });
+        if (!["EBOOK", "PAST_PAPER", "HOLIDAY_WORK", "TEXTBOOK", "NOTES"].includes(cat)) {
+            return res.status(400).json({ error: "Category must be EBOOK, PAST_PAPER, HOLIDAY_WORK, TEXTBOOK, or NOTES." });
         }
+        const shareCode = "BK" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
 
         db.run(
-            `INSERT INTO library_resources (title, category, subject, class_name, level_category, description, file_name, file_mime, file_data, external_url, uploaded_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO library_resources (title, category, subject, class_name, level_category, description, file_name, file_mime, file_data, external_url, uploaded_by, share_code)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 title.trim(),
                 cat,
@@ -1844,11 +1970,12 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 file_mime || null,
                 file_data || null,
                 external_url || null,
-                req.user.name || req.user.role
+                req.user.name || req.user.role,
+                shareCode
             ],
             function(err) {
                 if (err) return res.status(500).json({ error: err.message });
-                res.json({ success: true, id: this.lastID });
+                res.json({ success: true, id: this.lastID, share_code: shareCode });
             }
         );
     });
@@ -1862,12 +1989,109 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     });
 
+    app.get("/api/school/public/book/:id", (req, res) => {
+        getSchoolProfile((school) => {
+            db.get(`SELECT * FROM library_resources WHERE id = ?`, [req.params.id], (err, row) => {
+                if (err) return res.status(500).json({ error: err.message });
+                if (!row) return res.status(404).json({ error: "Book or resource not found." });
+                db.run(`UPDATE library_resources SET downloads = COALESCE(downloads, 0) + 1 WHERE id = ?`, [row.id], () => {});
+                res.json({ school, book: row });
+            });
+        });
+    });
+
     app.delete("/api/school/library/:id", auth, (req, res) => {
         const allowed = ["DOS", "Admin", "Teacher", "Headteacher", "CEO", "System Technician", "Tech"];
         if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
         db.run(`DELETE FROM library_resources WHERE id = ?`, [req.params.id], function(err) {
             if (err) return res.status(500).json({ error: err.message });
             res.json({ success: true });
+        });
+    });
+
+    // =====================================================
+    // TEACHER LESSON NOTES & PHONE SHARE ACCESS
+    // =====================================================
+
+    app.get("/api/school/lesson-notes", auth, (req, res) => {
+        const { class_id, subject_id } = req.query;
+        let sql = `
+            SELECT ln.*, c.name as class_name, s.name as subject_name, u.first_name as teacher_first, u.last_name as teacher_last
+            FROM lesson_notes ln
+            LEFT JOIN classes c ON ln.class_id = c.id
+            LEFT JOIN subjects s ON ln.subject_id = s.id
+            LEFT JOIN users u ON ln.teacher_id = u.id
+            WHERE 1=1
+        `;
+        const params = [];
+        if (class_id) { sql += ` AND ln.class_id = ?`; params.push(class_id); }
+        if (subject_id) { sql += ` AND ln.subject_id = ?`; params.push(subject_id); }
+        sql += ` ORDER BY ln.id DESC LIMIT 60`;
+        db.all(sql, params, (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json(rows || []);
+        });
+    });
+
+    app.post("/api/school/lesson-notes", auth, (req, res) => {
+        const allowed = ["DOS", "Admin", "Teacher", "Headteacher", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+        const { class_id, subject_id, title, content, attachment_name, attachment_mime, attachment_data, external_url } = req.body;
+        if (!title) return res.status(400).json({ error: "Lesson note title required" });
+        const shareCode = "NT" + Date.now().toString(36).toUpperCase();
+
+        db.run(
+            `INSERT INTO lesson_notes (class_id, subject_id, teacher_id, title, content, attachment_name, attachment_mime, attachment_data, external_url, share_code)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [class_id || null, subject_id || null, req.user.id || null, title.trim(), content || "", attachment_name || null, attachment_mime || null, attachment_data || null, external_url || null, shareCode],
+            function(err) {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json({ success: true, id: this.lastID, share_code: shareCode });
+            }
+        );
+    });
+
+    app.delete("/api/school/lesson-notes/:id", auth, (req, res) => {
+        const allowed = ["DOS", "Admin", "Teacher", "Headteacher", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+        db.run(`DELETE FROM lesson_notes WHERE id = ?`, [req.params.id], function(err) {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json({ success: true });
+        });
+    });
+
+    app.get("/api/school/public/notes", (req, res) => {
+        const { class_id, note_id } = req.query;
+        getSchoolProfile((school) => {
+            let nSql = `
+                SELECT ln.*, c.name as class_name, s.name as subject_name, u.first_name as teacher_first, u.last_name as teacher_last
+                FROM lesson_notes ln
+                LEFT JOIN classes c ON ln.class_id = c.id
+                LEFT JOIN subjects s ON ln.subject_id = s.id
+                LEFT JOIN users u ON ln.teacher_id = u.id
+                WHERE 1=1
+            `;
+            const params = [];
+            if (note_id) { nSql += ` AND ln.id = ?`; params.push(note_id); }
+            else if (class_id) { nSql += ` AND ln.class_id = ?`; params.push(class_id); }
+            nSql += ` ORDER BY ln.id DESC LIMIT 40`;
+
+            db.all(nSql, params, (err, notes) => {
+                if (err) return res.status(500).json({ error: err.message });
+                db.get(`SELECT name FROM classes WHERE id = ?`, [class_id || 0], (e2, clsRow) => {
+                    const clsName = clsRow ? clsRow.name : null;
+                    db.all(
+                        `SELECT id, title, category, subject, class_name, description, file_name, external_url, uploaded_by, downloads
+                         FROM library_resources
+                         ${clsName ? `WHERE class_name = 'ALL' OR LOWER(class_name) = LOWER(?)` : ``}
+                         ORDER BY id DESC LIMIT 30`,
+                        clsName ? [clsName] : [],
+                        (e3, books) => {
+                            res.json({ school, class_name: clsName, notes: notes || [], books: books || [] });
+                        }
+                    );
+                });
+            });
         });
     });
 };
