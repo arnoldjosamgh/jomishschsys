@@ -69,20 +69,20 @@
       align-items: center;
       flex-wrap: wrap;
       gap: 12px;
-      padding: 12px 32px;
-      background: linear-gradient(90deg, #0f172a 0%, #1e293b 100%);
+      padding: 12px clamp(14px, 2.5vw, 32px);
+      background: #101319;
       color: #e2e8f0;
       font-size: 13px;
       font-weight: 700;
-      border-bottom: 2px solid rgba(56, 189, 248, 0.25);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
 
     .role-badge {
-      background: rgba(56, 189, 248, 0.16);
-      color: var(--accent-cyan);
-      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(99, 102, 241, 0.22);
+      color: #a5b4fc;
+      border: 1px solid rgba(129, 140, 248, 0.45);
       padding: 3px 10px;
-      border-radius: 12px;
+      border-radius: 10px;
       font-size: 11px;
       font-weight: 800;
       text-transform: uppercase;
@@ -97,35 +97,54 @@
     }
 
     .top-nav-pill {
-      background: var(--dark-pill-bg);
-      color: var(--accent-cyan);
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      border-radius: 24px;
-      padding: 7px 16px;
+      --pill-bg: #1e2430;
+      --pill-border: rgba(255, 255, 255, 0.14);
+      --pill-fg: #e2e8f0;
+      --pill-active-bg: #2563eb;
+      background: var(--pill-bg);
+      color: var(--pill-fg);
+      border: 1px solid var(--pill-border);
+      border-radius: 12px;
+      padding: 8px 15px;
       font-size: 12px;
       font-weight: 800;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: transform 0.14s, background 0.18s, box-shadow 0.18s;
+      letter-spacing: 0.1px;
     }
 
-    .top-nav-pill:hover,
+    .top-nav-pill[data-nav="page-classes"] { --pill-bg: rgba(37, 99, 235, 0.22); --pill-border: rgba(59, 130, 246, 0.55); --pill-fg: #93c5fd; --pill-active-bg: #2563eb; }
+    .top-nav-pill[data-nav="page-dos"] { --pill-bg: rgba(79, 70, 229, 0.24); --pill-border: rgba(129, 140, 248, 0.55); --pill-fg: #c7d2fe; --pill-active-bg: #4f46e5; }
+    .top-nav-pill[data-nav="page-finance"] { --pill-bg: rgba(16, 185, 129, 0.2); --pill-border: rgba(52, 211, 153, 0.5); --pill-fg: #6ee7b7; --pill-active-bg: #059669; }
+    .top-nav-pill[data-nav="page-library"] { --pill-bg: rgba(139, 92, 246, 0.22); --pill-border: rgba(167, 139, 250, 0.55); --pill-fg: #ddd6fe; --pill-active-bg: #7c3aed; }
+    .top-nav-pill[data-nav="page-attendance"] { --pill-bg: rgba(13, 148, 136, 0.22); --pill-border: rgba(45, 212, 191, 0.5); --pill-fg: #5eead4; --pill-active-bg: #0d9488; }
+    .top-nav-pill[data-nav="page-security"] { --pill-bg: rgba(245, 158, 11, 0.2); --pill-border: rgba(251, 191, 36, 0.55); --pill-fg: #fde68a; --pill-active-bg: #d97706; }
+    .top-nav-pill[data-nav="page-teacher"] { --pill-bg: rgba(249, 115, 22, 0.22); --pill-border: rgba(251, 146, 60, 0.55); --pill-fg: #fed7aa; --pill-active-bg: #ea580c; }
+    .top-nav-pill[data-nav="page-parent"] { --pill-bg: rgba(225, 29, 72, 0.22); --pill-border: rgba(251, 113, 133, 0.55); --pill-fg: #fecdd3; --pill-active-bg: #e11d48; }
+
+    .top-nav-pill:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.12);
+    }
+
     .top-nav-pill.active {
-      background: var(--brand-primary);
+      background: var(--pill-active-bg);
       color: #ffffff;
-      border-color: var(--brand-primary);
-      box-shadow: 0 4px 12px var(--brand-primary-glow);
+      border-color: rgba(255, 255, 255, 0.35);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
     }
 
     .btn-logout-chip {
-      background: #ef4444;
+      background: #dc2626;
       color: #fff;
-      border: none;
-      padding: 7px 16px;
-      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 8px 16px;
+      border-radius: 12px;
       font-size: 12px;
       font-weight: 800;
       cursor: pointer;
     }
+    .btn-logout-chip:hover { background: #b91c1c; }
 
     /* PAGE VIEWS */
     .page-view {
@@ -152,217 +171,6 @@
       }
     }
 
-    /* ==================== PAGE 2: SHRINKS ON SCROLL CLASS PICKER ==================== */
-    .pick-class-shell {
-      width: 100%;
-      max-width: min(760px, 100%);
-      margin: 0 auto;
-      padding: clamp(10px, 1.5vw, 14px) clamp(12px, 2vw, 18px) 92px clamp(12px, 2vw, 18px);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      flex: 1;
-    }
-
-    .pick-top-strip {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      background: #ffffff;
-      color: #0f172a;
-      padding: 10px 18px;
-      border-radius: 22px;
-      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
-      border: 1.5px solid #e2e8f0;
-      cursor: pointer;
-    }
-
-    .pick-search-bar {
-      display: none;
-      gap: 10px;
-      align-items: center;
-    }
-    .pick-search-bar.open { display: flex; }
-
-    .pick-scroll-feed {
-      height: calc(100dvh - 195px);
-      min-height: 320px;
-      overflow-y: auto;
-      padding: 6px 2px 84px 2px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      scroll-behavior: smooth;
-      position: relative;
-    }
-    .pick-scroll-feed::-webkit-scrollbar { width: 5px; }
-    .pick-scroll-feed::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
-
-    .shrink-class-card {
-      position: relative;
-      border-radius: clamp(18px, 2.5vw, 26px);
-      height: clamp(175px, 28dvh, 255px);
-      flex-shrink: 0;
-      overflow: hidden;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      padding: 20px 22px;
-      color: #ffffff;
-      box-shadow: 0 14px 30px -8px rgba(15, 23, 42, 0.3);
-      transform-origin: center top;
-      transition: height 0.16s ease-out, transform 0.16s ease-out, opacity 0.16s ease-out, border-radius 0.16s ease-out, padding 0.16s ease-out;
-      will-change: height, transform, opacity;
-    }
-
-    .shrink-class-card.is-shrunk {
-      height: 50px !important;
-      border-radius: 18px;
-      padding: 10px 18px;
-      justify-content: center;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
-    }
-
-    .shrink-card-art {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      overflow: hidden;
-    }
-
-    .shrink-card-scrim {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(180deg, rgba(15, 23, 42, 0.05) 0%, rgba(15, 23, 42, 0.28) 55%, rgba(15, 23, 42, 0.78) 100%);
-      pointer-events: none;
-    }
-
-    .shrink-card-fav {
-      position: absolute;
-      top: 14px;
-      right: 14px;
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.22);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 15px;
-      font-weight: 900;
-      color: #ffffff;
-      z-index: 3;
-      transition: opacity 0.15s;
-    }
-
-    .shrink-class-card.is-shrunk .shrink-card-fav {
-      opacity: 0;
-      pointer-events: none;
-    }
-
-    .shrink-card-bottom {
-      position: relative;
-      z-index: 3;
-      text-align: left;
-    }
-
-    .shrink-card-title {
-      font-size: clamp(20px, 3vw, 30px);
-      font-weight: 900;
-      line-height: 1.08;
-      letter-spacing: -0.5px;
-      text-shadow: 0 2px 10px rgba(0,0,0,0.45);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .shrink-card-title em {
-      font-family: Georgia, 'Times New Roman', serif;
-      font-style: italic;
-      font-weight: 500;
-      margin-left: 6px;
-      opacity: 0.95;
-    }
-
-    .shrink-card-sub {
-      font-size: 13px;
-      font-weight: 700;
-      opacity: 0.92;
-      margin-top: 4px;
-      letter-spacing: 0.2px;
-      text-shadow: 0 1px 6px rgba(0,0,0,0.4);
-    }
-
-    .shrink-class-card.is-shrunk .shrink-card-title {
-      font-size: 14px;
-      font-weight: 800;
-      display: inline;
-    }
-    .shrink-class-card.is-shrunk .shrink-card-sub {
-      display: inline;
-      font-size: 12px;
-      margin-left: 8px;
-      margin-top: 0;
-      opacity: 0.85;
-    }
-
-    /* Floating Bottom Nav matching phone mockup */
-    .pick-floating-dock {
-      position: fixed;
-      bottom: 18px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: min(644px, calc(100vw - 32px));
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      z-index: 60;
-      pointer-events: none;
-    }
-    .pick-floating-dock > * { pointer-events: auto; }
-
-    .dock-circle-btn {
-      width: 52px;
-      height: 52px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(12px);
-      border: 1.5px solid #cbd5e1;
-      color: #0f172a;
-      font-size: 18px;
-      font-weight: 900;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.22);
-      transition: transform 0.2s, background 0.2s;
-    }
-    .dock-circle-btn:hover { transform: scale(1.08); background: #0f172a; color: var(--accent-cyan); }
-
-    .dock-center-news {
-      flex: 1;
-      max-width: 340px;
-      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-      color: #ffffff;
-      border: 1.5px solid rgba(255, 71, 87, 0.45);
-      border-radius: 30px;
-      padding: 12px 22px;
-      text-align: center;
-      font-weight: 900;
-      font-size: 13px;
-      letter-spacing: 1px;
-      cursor: pointer;
-      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.28);
-    }
-    .dock-center-news span { color: var(--accent-red); }
-
     /* ==================== SHARED CONTENT CONTAINERS ==================== */
     .section-shell {
       width: calc(100% - clamp(14px, 3vw, 48px));
@@ -377,14 +185,14 @@
       width: calc(100% - clamp(14px, 3vw, 48px));
       max-width: 1720px;
       margin: clamp(8px, 1.4vw, 18px) auto 0 auto;
-      background: linear-gradient(160deg, var(--dark-banner-top) 0%, var(--dark-banner-bot) 100%);
-      border-radius: clamp(18px, 2.4vw, 36px);
+      background: #141820;
+      border-radius: clamp(16px, 2vw, 24px);
       padding: clamp(12px, 1.8vw, 18px) clamp(14px, 2.2vw, 24px);
       display: flex;
       flex-direction: column;
       gap: 12px;
-      box-shadow: 0 12px 30px -5px rgba(15, 23, 42, 0.25);
-      border: 1px solid rgba(56, 189, 248, 0.15);
+      box-shadow: 0 10px 26px -6px rgba(15, 23, 42, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.08);
     }
 
     .nav-btn-row-1 {
@@ -395,20 +203,19 @@
     }
 
     .btn-back-to-class {
-      background: #000000;
+      background: #f97316;
       color: #ffffff;
       border: 1px solid rgba(255, 255, 255, 0.25);
-      padding: 10px 28px;
-      border-radius: 16px;
+      padding: 10px 22px;
+      border-radius: 12px;
       font-size: 12px;
       font-weight: 800;
       cursor: pointer;
-      letter-spacing: 0.8px;
+      letter-spacing: 0.6px;
     }
 
     .btn-back-to-class:hover {
-      background: var(--brand-primary);
-      border-color: var(--brand-primary);
+      background: #ea580c;
     }
 
     .nav-btn-grid {
@@ -416,34 +223,47 @@
       justify-content: center;
       align-items: center;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
     }
 
     .pill-btn {
-      background: var(--dark-pill-bg);
-      color: var(--accent-cyan);
-      border: 1px solid rgba(56, 189, 248, 0.25);
-      border-radius: 30px;
-      padding: 10px 22px;
+      background: #222938;
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 9px 18px;
       font-size: 12px;
       font-weight: 800;
       cursor: pointer;
-      letter-spacing: 0.6px;
-      transition: all 0.2s;
+      letter-spacing: 0.4px;
+      transition: transform 0.15s, filter 0.18s, background 0.18s;
     }
 
-    .pill-btn.white-text {
-      color: #ffffff;
-      border-color: rgba(255, 255, 255, 0.25);
-    }
+    .pill-btn.white-text { color: #ffffff; }
+    .pill-btn.pill-cobalt { background: #1e3a8a; border-color: #3b82f6; color: #dbeafe; }
+    .pill-btn.pill-emerald { background: #064e3b; border-color: #10b981; color: #d1fae5; }
+    .pill-btn.pill-amber { background: #78350f; border-color: #f59e0b; color: #fef3c7; }
+    .pill-btn.pill-rose { background: #881337; border-color: #f43f5e; color: #ffe4e6; }
+    .pill-btn.pill-violet { background: #4c1d95; border-color: #8b5cf6; color: #ede9fe; }
+    .pill-btn.pill-teal { background: #134e4a; border-color: #14b8a6; color: #ccfbf1; }
+    .pill-btn.pill-indigo { background: #312e81; border-color: #6366f1; color: #e0e7ff; }
+    .pill-btn.pill-orange { background: #7c2d12; border-color: #f97316; color: #ffedd5; }
 
-    .pill-btn:hover,
+    .pill-btn:hover { transform: translateY(-1px); filter: brightness(1.18); }
+
     .pill-btn.active-tab {
-      background: var(--brand-primary);
+      background: #2563eb;
       color: #ffffff;
-      border-color: var(--brand-primary);
-      box-shadow: 0 6px 16px var(--brand-primary-glow);
+      border-color: #93c5fd;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
     }
+    .pill-btn.pill-emerald.active-tab { background: #059669; border-color: #6ee7b7; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.4); }
+    .pill-btn.pill-amber.active-tab { background: #d97706; border-color: #fcd34d; box-shadow: 0 4px 14px rgba(245, 158, 11, 0.4); }
+    .pill-btn.pill-rose.active-tab { background: #e11d48; border-color: #fda4af; box-shadow: 0 4px 14px rgba(244, 63, 94, 0.4); }
+    .pill-btn.pill-violet.active-tab { background: #7c3aed; border-color: #c4b5fd; box-shadow: 0 4px 14px rgba(139, 92, 246, 0.4); }
+    .pill-btn.pill-teal.active-tab { background: #0d9488; border-color: #5eead4; box-shadow: 0 4px 14px rgba(20, 184, 166, 0.4); }
+    .pill-btn.pill-indigo.active-tab { background: #4f46e5; border-color: #a5b4fc; box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4); }
+    .pill-btn.pill-orange.active-tab { background: #ea580c; border-color: #fdba74; box-shadow: 0 4px 14px rgba(249, 115, 22, 0.4); }
 
     /* SEARCH BAR */
     .search-section {
@@ -614,35 +434,44 @@
     }
 
     .btn-primary {
-      background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-primary-dark) 100%);
+      background: #2563eb;
       color: #fff;
       font-weight: 800;
       font-size: 13px;
-      padding: 10px 22px;
-      border-radius: 22px;
-      border: none;
+      padding: 10px 20px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
       cursor: pointer;
-      box-shadow: 0 6px 16px var(--brand-primary-glow);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+      transition: transform 0.14s, background 0.16s;
     }
+    .btn-primary:hover { background: #1d4ed8; transform: translateY(-1px); }
 
     .btn-dark {
-      background: #0f172a;
-      color: var(--accent-cyan);
+      background: #0d9488;
+      color: #ffffff;
       font-weight: 800;
       font-size: 13px;
-      padding: 10px 20px;
-      border-radius: 22px;
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 10px 18px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
       cursor: pointer;
+      box-shadow: 0 4px 12px rgba(13, 148, 136, 0.25);
+      transition: transform 0.14s, background 0.16s;
     }
+    .btn-dark:hover { background: #0f766e; transform: translateY(-1px); }
+
+    .btn-emerald { background: #059669; color: #fff; border: none; font-weight: 800; font-size: 13px; padding: 10px 18px; border-radius: 11px; cursor: pointer; }
+    .btn-amber { background: #d97706; color: #fff; border: none; font-weight: 800; font-size: 13px; padding: 10px 18px; border-radius: 11px; cursor: pointer; }
+    .btn-violet { background: #7c3aed; color: #fff; border: none; font-weight: 800; font-size: 13px; padding: 10px 18px; border-radius: 11px; cursor: pointer; }
 
     .btn-danger {
-      background: #ef4444;
+      background: #e11d48;
       color: #fff;
       font-weight: 800;
       font-size: 12px;
       padding: 7px 14px;
-      border-radius: 16px;
+      border-radius: 10px;
       border: none;
       cursor: pointer;
     }
@@ -757,15 +586,15 @@
       color: #64748b;
     }
 
-    /* ==================== SYSTEM OVERVIEW (SPATIAL DARK GLASS OS) ==================== */
+    /* ==================== SYSTEM OVERVIEW (ARCHITECTURAL STUDIO OS) ==================== */
     .os-frame {
       width: 100%;
-      background: radial-gradient(circle at 22% 18%, #283d52 0%, #16222f 48%, #0c141d 100%);
-      border-radius: clamp(16px, 2vw, 28px);
+      background: #0e1117;
+      border-radius: clamp(14px, 1.8vw, 22px);
       padding: clamp(10px, 1.6vw, 20px);
       color: #f1f5f9;
-      border: 1px solid rgba(148, 163, 184, 0.22);
-      box-shadow: 0 28px 65px -12px rgba(2, 6, 23, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 20px 50px -12px rgba(2, 6, 23, 0.55);
       display: flex;
       flex-direction: column;
       gap: clamp(10px, 1.4vw, 16px);
@@ -778,7 +607,7 @@
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 10px 14px;
-      padding: 4px 6px;
+      padding: 4px 4px;
     }
 
     .os-brand {
@@ -795,24 +624,23 @@
     .os-brand-dot {
       width: 28px;
       height: 28px;
-      border-radius: 9px;
-      background: linear-gradient(135deg, #93c5fd 0%, #3b82f6 100%);
+      border-radius: 8px;
+      background: #2563eb;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 14px;
-      color: #0b1220;
+      color: #ffffff;
       font-weight: 900;
-      box-shadow: 0 0 18px rgba(96, 165, 250, 0.5);
     }
 
     .os-search-pill {
       flex: 1 1 220px;
       min-width: 0;
       max-width: 420px;
-      background: rgba(15, 23, 42, 0.6);
-      border: 1px solid rgba(148, 163, 184, 0.2);
-      border-radius: 24px;
+      background: #171c26;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
       height: 38px;
       display: flex;
       align-items: center;
@@ -846,11 +674,11 @@
 
     .os-campus-hero {
       position: relative;
-      border-radius: clamp(16px, 1.8vw, 22px);
+      border-radius: clamp(14px, 1.6vw, 18px);
       min-height: clamp(200px, 31dvh, 330px);
       overflow: hidden;
-      background: linear-gradient(180deg, #334e68 0%, #1c2e3f 65%, #111c27 100%);
-      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: #151a24;
+      border: 1px solid rgba(255, 255, 255, 0.1);
       padding: clamp(12px, 1.5vw, 18px);
       display: flex;
       justify-content: space-between;
@@ -861,10 +689,9 @@
     .os-left-rail {
       position: relative;
       z-index: 4;
-      background: rgba(12, 20, 29, 0.65);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(148, 163, 184, 0.18);
-      border-radius: 22px;
+      background: #0d1017;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
       padding: 8px 6px;
       display: flex;
       flex-direction: column;
@@ -875,22 +702,24 @@
     .os-rail-btn {
       width: 34px;
       height: 34px;
-      border-radius: 50%;
-      border: none;
-      background: transparent;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.04);
       color: #94a3b8;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 15px;
-      transition: all 0.2s;
+      transition: transform 0.14s, background 0.16s;
     }
-    .os-rail-btn.active, .os-rail-btn:hover {
-      background: rgba(147, 197, 253, 0.22);
-      color: #e0f2fe;
-      box-shadow: 0 0 12px rgba(96, 165, 250, 0.35);
-    }
+    .os-rail-btn.rail-cobalt { color: #60a5fa; background: rgba(37, 99, 235, 0.18); border-color: rgba(59, 130, 246, 0.35); }
+    .os-rail-btn.rail-emerald { color: #34d399; background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.35); }
+    .os-rail-btn.rail-amber { color: #fbbf24; background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.35); }
+    .os-rail-btn.rail-violet { color: #a78bfa; background: rgba(139, 92, 246, 0.18); border-color: rgba(139, 92, 246, 0.35); }
+    .os-rail-btn.rail-rose { color: #fb7185; background: rgba(244, 63, 94, 0.16); border-color: rgba(244, 63, 94, 0.35); }
+    .os-rail-btn.rail-teal { color: #2dd4bf; background: rgba(20, 184, 166, 0.16); border-color: rgba(20, 184, 166, 0.35); }
+    .os-rail-btn.active { background: #2563eb; color: #ffffff; border-color: #60a5fa; }
+    .os-rail-btn:hover { transform: scale(1.06); filter: brightness(1.18); }
 
     .os-campus-pins {
       position: relative;
@@ -907,11 +736,10 @@
     }
 
     .os-pin-chip {
-      background: rgba(15, 25, 38, 0.78);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(147, 197, 253, 0.35);
-      border-radius: 14px;
-      padding: 7px 11px;
+      background: #1a212e;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 7px 12px;
       color: #f8fafc;
       font-size: clamp(11px, 1vw, 12px);
       font-weight: 700;
@@ -921,12 +749,12 @@
       flex-wrap: wrap;
       gap: 6px;
       max-width: 100%;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.3);
-      transition: transform 0.2s, border-color 0.2s;
+      box-shadow: 0 6px 14px rgba(0,0,0,0.28);
+      transition: transform 0.15s, border-color 0.15s;
     }
-    .os-pin-chip:hover { transform: translateY(-3px); border-color: #60a5fa; }
-    .os-pin-dot { width: 8px; height: 8px; border-radius: 50%; background: #60a5fa; box-shadow: 0 0 8px #60a5fa; flex-shrink: 0; }
-    .os-pin-dot.warn { background: #f87171; box-shadow: 0 0 8px #f87171; }
+    .os-pin-chip:hover { transform: translateY(-2px); border-color: #60a5fa; }
+    .os-pin-dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; flex-shrink: 0; }
+    .os-pin-dot.warn { background: #f43f5e; }
 
     .os-mode-pills {
       position: relative;
@@ -938,25 +766,25 @@
     }
 
     .os-mode-pill {
-      background: rgba(12, 20, 29, 0.72);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(148, 163, 184, 0.22);
-      color: #cbd5e1;
-      border-radius: 16px;
-      padding: 7px 14px;
+      background: #232a38;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+      border-radius: 10px;
+      padding: 8px 14px;
       font-size: 11px;
-      font-weight: 700;
+      font-weight: 800;
       cursor: pointer;
       text-align: center;
       white-space: nowrap;
-      transition: all 0.2s;
+      transition: transform 0.14s, filter 0.16s;
     }
-    .os-mode-pill.active, .os-mode-pill:hover {
-      background: linear-gradient(135deg, #bfdbfe 0%, #60a5fa 100%);
-      color: #0b1220;
-      border-color: #93c5fd;
-      font-weight: 800;
-    }
+    .os-mode-pill.mode-cobalt, .os-mode-pill.active { background: #2563eb; border-color: #60a5fa; color: #ffffff; }
+    .os-mode-pill.mode-amber { background: #d97706; border-color: #fbbf24; color: #ffffff; }
+    .os-mode-pill.mode-teal { background: #0d9488; border-color: #2dd4bf; color: #ffffff; }
+    .os-mode-pill.mode-rose { background: #e11d48; border-color: #fb7185; color: #ffffff; }
+    .os-mode-pill.mode-emerald { background: #059669; border-color: #34d399; color: #ffffff; }
+    .os-mode-pill.mode-violet { background: #7c3aed; border-color: #a78bfa; color: #ffffff; }
+    .os-mode-pill:hover { transform: translateY(-1px); filter: brightness(1.12); }
 
     .os-bottom-pair {
       display: grid;
@@ -966,10 +794,9 @@
 
     .os-glass-card {
       min-width: 0;
-      background: rgba(15, 25, 36, 0.76);
-      backdrop-filter: blur(16px);
-      border: 1px solid rgba(148, 163, 184, 0.16);
-      border-radius: clamp(16px, 1.8vw, 22px);
+      background: #161b25;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: clamp(14px, 1.6vw, 18px);
       padding: clamp(12px, 1.4vw, 16px);
       color: #f1f5f9;
     }
@@ -1232,51 +1059,20 @@
       <button class="btn-logout-chip" onclick="handleLogout()">Logout</button>
     </div>
 
-    <!-- ==================== PAGE 2: SHRINKS ON SCROLL CLASS PICKER (DEFAULT) ==================== -->
-    <div id="page-classes" class="page-view">
-      <div class="pick-class-shell">
-        <div class="pick-top-strip" onclick="navigateModule('page-finance')">
-          <div>
-            <div style="font-size:11px; color:#94a3b8; font-weight:800; letter-spacing:1px;">PICK CLASS • SCROLL TO BROWSE</div>
-            <div style="font-size:16px; font-weight:900; color:#38bdf8;">School Budge &amp; Classes</div>
-          </div>
-          <span id="p2-budget-val"
-            style="font-size:12px; color:#10b981; font-weight:800; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.35); padding:5px 12px; border-radius:14px;">Loading...</span>
-        </div>
-
-        <div id="pick-search-bar" class="pick-search-bar">
-          <input type="text" id="pick-class-filter" class="field-input" placeholder="Search class name (e.g. S3, P5, Nursery)..." oninput="renderPickClassFeed()">
-          <button class="btn-dark btn-sm" onclick="togglePickSearch()">Close</button>
-        </div>
-
-        <div id="pick-class-scroll-feed" class="pick-scroll-feed">
-          <!-- Vertical Shrink-on-Scroll Cards rendered by JS -->
-        </div>
-      </div>
-
-      <div class="pick-floating-dock">
-        <button class="dock-circle-btn" title="DOS Oversight" onclick="navigateModule('page-dos')">🧭</button>
-        <div class="dock-center-news" onclick="openNewsModal()">
-          NEWS &amp; <span>REMINDERS</span>
-        </div>
-        <button class="dock-circle-btn" title="Search Classes" onclick="togglePickSearch()">🔍</button>
-      </div>
-    </div>
-
-    <!-- ==================== PAGE 3: CLASS DASHBOARD & TABLE ==================== -->
+    <!-- ==================== CLASS DASHBOARD & TABLE ==================== -->
     <div id="page-class-table" class="page-view">
       <div class="p3-top-container">
         <div class="nav-btn-row-1">
-          <button class="btn-back-to-class" onclick="navigateModule('page-classes')">BACK TO<br>CLASS</button>
-          <span id="p3-class-title" style="color:#38bdf8; font-weight:900; font-size:20px;">CLASS</span>
+          <button class="btn-back-to-class" onclick="navigateModule('page-dos')">BACK TO OVERVIEW</button>
+          <span id="p3-class-title" style="color:#f8fafc; font-weight:900; font-size:20px;">CLASS</span>
         </div>
         <div class="nav-btn-grid">
-          <button class="pill-btn white-text" onclick="navigateModule('page-dos')">PERFOMANCE</button>
-          <button class="pill-btn" onclick="navigateModule('page-dos', 'teachers')">TEACHERS</button>
-          <button class="pill-btn" onclick="navigateModule('page-finance')">ACCOUNTS</button>
-          <button class="pill-btn" onclick="navigateModule('page-attendance')">ATTENDANCE</button>
-          <button class="pill-btn" onclick="navigateModule('page-library')">LIBRARY</button>
-          <button class="pill-btn active-tab" onclick="openAddStudent()">+ STUDENT</button>
+          <button class="pill-btn pill-indigo white-text" onclick="navigateModule('page-dos')">PERFORMANCE</button>
+          <button class="pill-btn pill-amber" onclick="navigateModule('page-dos', 'teachers')">TEACHERS</button>
+          <button class="pill-btn pill-emerald" onclick="navigateModule('page-finance')">ACCOUNTS</button>
+          <button class="pill-btn pill-teal" onclick="navigateModule('page-attendance')">ATTENDANCE</button>
+          <button class="pill-btn pill-violet" onclick="navigateModule('page-library')">LIBRARY</button>
+          <button class="pill-btn pill-cobalt active-tab" onclick="openAddStudent()">+ STUDENT</button>
         </div>
       </div>
 
@@ -1391,15 +1187,15 @@
             SCHOOLPAY ENGINE</span>
         </div>
         <div class="nav-btn-grid">
-          <button class="pill-btn active-tab" onclick="setFinanceQuery('all', this)">ALL STUDENTS DB</button>
-          <button class="pill-btn" onclick="setFinanceQuery('no_uniform', this)">DIDN'T PAY UNIFORM</button>
-          <button class="pill-btn" onclick="setFinanceQuery('under_50', this)">PAID &lt; 50% FEES</button>
-          <button class="pill-btn" onclick="setFinanceQuery('unpaid', this)">0% UNPAID</button>
-          <button class="pill-btn" onclick="setFinanceQuery('paid_full', this)">100% PAID</button>
-          <button class="pill-btn" onclick="openFinanceSubModal('all-payments')">ALL PAYMENTS LOG</button>
-          <button class="pill-btn" onclick="openFinanceSubModal('schoolpay')">SCHOOLPAY API SYNC</button>
-          <button class="pill-btn" onclick="openFinanceSubModal('term-setup')">FEE STRUCTURE</button>
-          <button class="pill-btn white-text" onclick="openAddStudent()">+ ADD STUDENT</button>
+          <button class="pill-btn pill-cobalt active-tab" onclick="setFinanceQuery('all', this)">ALL STUDENTS DB</button>
+          <button class="pill-btn pill-rose" onclick="setFinanceQuery('no_uniform', this)">DIDN'T PAY UNIFORM</button>
+          <button class="pill-btn pill-amber" onclick="setFinanceQuery('under_50', this)">PAID &lt; 50% FEES</button>
+          <button class="pill-btn pill-orange" onclick="setFinanceQuery('unpaid', this)">0% UNPAID</button>
+          <button class="pill-btn pill-emerald" onclick="setFinanceQuery('paid_full', this)">100% PAID</button>
+          <button class="pill-btn pill-teal" onclick="openFinanceSubModal('all-payments')">ALL PAYMENTS LOG</button>
+          <button class="pill-btn pill-indigo" onclick="openFinanceSubModal('schoolpay')">SCHOOLPAY API SYNC</button>
+          <button class="pill-btn pill-violet" onclick="openFinanceSubModal('term-setup')">FEE STRUCTURE</button>
+          <button class="pill-btn pill-emerald white-text" onclick="openAddStudent()">+ ADD STUDENT</button>
         </div>
       </div>
 
@@ -1443,7 +1239,7 @@
               onchange="loadFinanceLedger()">
             <button class="btn-primary" onclick="lookupStudentPaymentReport()">Get Payment Report</button>
           </div>
-          <button class="btn-dark" onclick="openFinanceSubModal('record-payment')">+ Record Payment</button>
+          <button class="btn-emerald" onclick="openFinanceSubModal('record-payment')">+ Record Payment</button>
         </div>
 
         <!-- INDIVIDUAL STUDENT REPORT BOX (IF SEARCHED) -->
@@ -1487,16 +1283,16 @@
             ACADEMICS</span>
         </div>
         <div class="nav-btn-grid">
-          <button class="pill-btn active-tab" onclick="switchDosTab('overview', this)">SYSTEM OVERVIEW &amp;
+          <button class="pill-btn pill-cobalt active-tab" onclick="switchDosTab('overview', this)">SYSTEM OVERVIEW &amp;
             GRAPH</button>
-          <button class="pill-btn" onclick="switchDosTab('teachers', this)">TEACHERS &amp; TIMETABLE</button>
-          <button class="pill-btn" onclick="switchDosTab('performance', this)">PERFORMANCE &amp; REPORTS</button>
-          <button class="pill-btn" onclick="switchDosTab('notices', this)">NEWS &amp; REMINDERS</button>
+          <button class="pill-btn pill-amber" onclick="switchDosTab('teachers', this)">TEACHERS &amp; TIMETABLE</button>
+          <button class="pill-btn pill-emerald" onclick="switchDosTab('performance', this)">PERFORMANCE &amp; REPORTS</button>
+          <button class="pill-btn pill-rose" onclick="switchDosTab('notices', this)">NEWS &amp; REMINDERS</button>
         </div>
       </div>
 
       <div class="section-shell">
-        <!-- DOS OVERVIEW + GRAPH (SPATIAL DARK GLASS OS) -->
+        <!-- DOS OVERVIEW + GRAPH (ARCHITECTURAL STUDIO OS) -->
         <div id="dos-tab-overview">
           <div class="os-frame">
             <!-- Top OS Bar -->
@@ -1506,13 +1302,13 @@
                 <span>School OS</span>
               </div>
               <div class="os-search-pill">
-                <span style="color:#94a3b8;">🔍</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
                 <input type="text" id="os-global-search" placeholder="Search classes, students, teachers..." onkeydown="if(event.key==='Enter') osQuickSearch()">
               </div>
               <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
-                <input type="date" id="dos-graph-date" class="field-input" style="max-width:155px; width:100%; height:36px; background:rgba(15,23,42,0.75); color:#f1f5f9; border-color:rgba(148,163,184,0.25);"
+                <input type="date" id="dos-graph-date" class="field-input" style="max-width:155px; width:100%; height:36px; background:#171c26; color:#f1f5f9; border-color:rgba(255,255,255,0.14);"
                   onchange="loadAttendanceGraph('dos-class-graph', this.value)">
-                <button class="os-mode-pill active" onclick="loadDosOverview()">Refresh</button>
+                <button class="os-mode-pill mode-emerald" onclick="loadDosOverview()">Refresh</button>
               </div>
             </div>
 
@@ -1521,32 +1317,43 @@
               <!-- LEFT COLUMN: Campus Hero + Mix & Attendance Bar Chart -->
               <div class="os-left-col">
                 <div class="os-campus-hero">
-                  <!-- Atmospheric Campus Illustration Backdrop -->
-                  <svg viewBox="0 0 800 320" preserveAspectRatio="none" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;">
+                  <!-- Crisp Architectural Campus Precinct Grid (No generic blobs) -->
+                  <svg viewBox="0 0 800 320" preserveAspectRatio="none" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; opacity:0.55;">
                     <defs>
-                      <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#3b5875" stop-opacity="0.7"/>
-                        <stop offset="100%" stop-color="#0f172a" stop-opacity="0.9"/>
-                      </linearGradient>
+                      <pattern id="archGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+                        <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="1"/>
+                      </pattern>
                     </defs>
-                    <rect width="800" height="320" fill="url(#skyGrad)"/>
-                    <circle cx="630" cy="70" r="85" fill="#93c5fd" fill-opacity="0.14"/>
-                    <!-- Campus buildings / domes silhouette -->
-                    <path d="M0,255 Q120,210 250,245 T520,225 T800,240 L800,320 L0,320 Z" fill="#1e3246"/>
-                    <path d="M90,245 L140,190 L210,190 L260,245 Z" fill="#2c4863" stroke="#93c5fd" stroke-opacity="0.3"/>
-                    <path d="M310,235 L370,170 L470,170 L530,235 Z" fill="#243c54" stroke="#93c5fd" stroke-opacity="0.3"/>
-                    <path d="M560,245 L615,195 L690,195 L740,245 Z" fill="#2c4863" stroke="#93c5fd" stroke-opacity="0.25"/>
-                    <path d="M0,285 Q240,255 480,280 T800,270 L800,320 L0,320 Z" fill="#0f1b27"/>
+                    <rect width="800" height="320" fill="#131822"/>
+                    <rect width="800" height="320" fill="url(#archGrid)"/>
+                    <rect x="70" y="55" width="170" height="90" rx="6" fill="none" stroke="rgba(59,130,246,0.32)" stroke-width="1.5"/>
+                    <rect x="285" y="40" width="230" height="120" rx="6" fill="none" stroke="rgba(16,185,129,0.28)" stroke-width="1.5"/>
+                    <rect x="560" y="75" width="165" height="110" rx="6" fill="none" stroke="rgba(245,158,11,0.28)" stroke-width="1.5"/>
+                    <line x1="155" y1="145" x2="155" y2="250" stroke="rgba(148,163,184,0.2)" stroke-dasharray="4 4"/>
+                    <line x1="155" y1="210" x2="640" y2="210" stroke="rgba(148,163,184,0.2)" stroke-dasharray="4 4"/>
+                    <line x1="400" y1="160" x2="400" y2="265" stroke="rgba(148,163,184,0.2)" stroke-dasharray="4 4"/>
                   </svg>
 
-                  <!-- Left Vertical Icon Rail -->
+                  <!-- Left Vertical SVG Icon Rail -->
                   <div class="os-left-rail">
-                    <button class="os-rail-btn active" title="System Overview" onclick="switchDosTab('overview')">⊞</button>
-                    <button class="os-rail-btn" title="Classes" onclick="navigateModule('page-classes')">🏫</button>
-                    <button class="os-rail-btn" title="Teachers & Timetable" onclick="switchDosTab('teachers')">👩‍🏫</button>
-                    <button class="os-rail-btn" title="Finance DB" onclick="navigateModule('page-finance')">💳</button>
-                    <button class="os-rail-btn" title="Library" onclick="navigateModule('page-library')">📚</button>
-                    <button class="os-rail-btn" title="Security Gate" onclick="navigateModule('page-security')">🛡️</button>
+                    <button class="os-rail-btn rail-cobalt active" title="System Overview" onclick="switchDosTab('overview')">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                    </button>
+                    <button class="os-rail-btn rail-emerald" title="Education Levels" onclick="toggleOsLevelsDrawer()">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                    </button>
+                    <button class="os-rail-btn rail-amber" title="Teachers & Timetable" onclick="switchDosTab('teachers')">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    </button>
+                    <button class="os-rail-btn rail-teal" title="Finance DB" onclick="navigateModule('page-finance')">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+                    </button>
+                    <button class="os-rail-btn rail-violet" title="Library" onclick="navigateModule('page-library')">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                    </button>
+                    <button class="os-rail-btn rail-rose" title="Security Gate" onclick="navigateModule('page-security')">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    </button>
                   </div>
 
                   <!-- Live Class Node Pins on Map -->
@@ -1554,23 +1361,23 @@
                     <!-- Populated dynamically with active classes & live attendance -->
                   </div>
 
-                  <!-- Right Floating Mode Pills -->
+                  <!-- Right Floating Colored Mode Pills -->
                   <div class="os-mode-pills">
-                    <button class="os-mode-pill active" onclick="loadDosOverview()">Campus View</button>
-                    <button class="os-mode-pill" onclick="toggleOsLevelsDrawer()">Education Levels</button>
-                    <button class="os-mode-pill" onclick="navigateModule('page-attendance')">QR / Fingerprint</button>
-                    <button class="os-mode-pill" onclick="navigateModule('page-security')">Security Gate</button>
+                    <button class="os-mode-pill mode-cobalt" onclick="loadDosOverview()">Campus View</button>
+                    <button class="os-mode-pill mode-amber" onclick="toggleOsLevelsDrawer()">Education Levels</button>
+                    <button class="os-mode-pill mode-teal" onclick="navigateModule('page-attendance')">QR / Fingerprint</button>
+                    <button class="os-mode-pill mode-rose" onclick="navigateModule('page-security')">Security Gate</button>
                   </div>
                 </div>
 
                 <!-- Toggleable Onboarded School Education Levels Panel -->
-                <div id="os-levels-drawer" class="os-glass-card" style="display:none; border-color:rgba(96,165,250,0.4);">
+                <div id="os-levels-drawer" class="os-glass-card" style="display:none; border-color:rgba(245,158,11,0.5);">
                   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                     <div>
                       <div class="os-card-title">Onboarded School Education Levels</div>
                       <div class="os-card-sub">Only classes in checked levels appear in Pick Class, Timetables &amp; Graphs.</div>
                     </div>
-                    <button class="os-mode-pill active" onclick="saveSchoolLevels()">Save School Levels</button>
+                    <button class="os-mode-pill mode-emerald" onclick="saveSchoolLevels()">Save School Levels</button>
                   </div>
                   <div id="dos-levels-boxes" style="display:flex; flex-wrap:wrap; gap:14px; margin-top:12px;">
                     <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="dos_school_level" value="Nursery"> Nursery (Baby–Top)</label>
@@ -1625,7 +1432,7 @@
               <div class="os-glass-card" style="display:flex; flex-direction:column; gap:14px;">
                 <div class="os-card-head" style="margin-bottom:0;">
                   <div class="os-card-title" style="font-size:16px;">School Overview</div>
-                  <button class="os-mode-pill" onclick="openAddStudent()" title="Add Student">+</button>
+                  <button class="os-mode-pill mode-cobalt" onclick="openAddStudent()" title="Add Student">+ Student</button>
                 </div>
 
                 <div class="os-mini-grid">
@@ -1678,7 +1485,7 @@
                 <div style="background:rgba(15,25,36,0.85); border:1px solid rgba(148,163,184,0.14); border-radius:16px; padding:12px 14px;">
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
                     <span style="font-size:12px; font-weight:800; color:#cbd5e1;">Active Education Levels</span>
-                    <button class="os-mode-pill" style="padding:3px 10px; font-size:10px;" onclick="toggleOsLevelsDrawer()">Configure</button>
+                    <button class="os-mode-pill mode-amber" style="padding:4px 11px; font-size:10px;" onclick="toggleOsLevelsDrawer()">Configure</button>
                   </div>
                   <div id="os-active-levels-pills" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
                 </div>
@@ -1687,7 +1494,7 @@
                 <div style="flex:1; display:flex; flex-direction:column; gap:8px;">
                   <div style="display:flex; justify-content:space-between; align-items:center;">
                     <span style="font-size:13px; font-weight:800; color:#f8fafc;">Recent Messages &amp; Notes</span>
-                    <button class="os-mode-pill" style="padding:3px 10px; font-size:10px;" onclick="switchDosTab('performance')">View all</button>
+                    <button class="os-mode-pill mode-violet" style="padding:4px 11px; font-size:10px;" onclick="switchDosTab('performance')">View all</button>
                   </div>
                   <div id="os-recent-messages" style="display:flex; flex-direction:column; gap:7px;"></div>
                 </div>
@@ -1950,20 +1757,22 @@
           <div class="panel-card">
             <h3 style="margin-bottom:12px; font-weight:900;">QR &amp; Fingerprint Gate Scanner</h3>
             <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
-              <button class="pill-btn active-tab" id="scan-mode-qr" onclick="setAttendanceMethod('QR')">QR
+              <button class="pill-btn pill-cobalt active-tab" id="scan-mode-qr" onclick="setAttendanceMethod('QR')">QR
                 SCANNER</button>
-              <button class="pill-btn" id="scan-mode-fp" onclick="setAttendanceMethod('FINGERPRINT')">FINGERPRINT
+              <button class="pill-btn pill-teal" id="scan-mode-fp" onclick="setAttendanceMethod('FINGERPRINT')">FINGERPRINT
                 SCANNER</button>
-              <button class="btn-dark btn-sm" onclick="toggleGateQrCamera()">Camera QR</button>
+              <button class="btn-amber btn-sm" style="border-radius:10px; padding:7px 14px;" onclick="toggleGateQrCamera()">Camera QR</button>
             </div>
 
             <div id="att-qr-reader" style="display:none; max-width:340px; margin:10px auto;"></div>
 
             <div id="fp-pad"
-              style="display:none; background:#0f172a; color:#38bdf8; border-radius:18px; padding:20px; text-align:center; margin-bottom:12px; cursor:pointer;"
+              style="display:none; background:#11151d; color:#34d399; border:1px solid rgba(52,211,153,0.35); border-radius:14px; padding:20px; text-align:center; margin-bottom:12px; cursor:pointer;"
               onclick="triggerBiometricFingerprint()">
-              <div style="font-size:34px; margin-bottom:6px;">☝️</div>
-              <div style="font-weight:800; font-size:14px;">BIOMETRIC FINGERPRINT SENSOR READY</div>
+              <div style="margin-bottom:8px; display:flex; justify-content:center;">
+                <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.8" stroke-linecap="round"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
+              </div>
+              <div style="font-weight:800; font-size:14px; color:#f8fafc;">BIOMETRIC FINGERPRINT SENSOR READY</div>
               <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Click to verify device biometric sensor or
                 enter Fingerprint ID (e.g. FP-TSCH-...) below</div>
             </div>
@@ -2163,10 +1972,10 @@
           <span style="color:#38bdf8; font-weight:900; font-size:18px; letter-spacing:1px;">DIGITAL SCHOOL LIBRARY — EBOOKS, PAST PAPERS &amp; HOLIDAY WORK</span>
         </div>
         <div class="nav-btn-grid">
-          <button class="pill-btn active-tab" onclick="setLibraryCategory('ALL', this)">ALL RESOURCES</button>
-          <button class="pill-btn" onclick="setLibraryCategory('EBOOK', this)">EBOOKS</button>
-          <button class="pill-btn" onclick="setLibraryCategory('PAST_PAPER', this)">PAST PAPERS</button>
-          <button class="pill-btn" onclick="setLibraryCategory('HOLIDAY_WORK', this)">HOLIDAY WORK</button>
+          <button class="pill-btn pill-cobalt active-tab" onclick="setLibraryCategory('ALL', this)">ALL RESOURCES</button>
+          <button class="pill-btn pill-emerald" onclick="setLibraryCategory('EBOOK', this)">EBOOKS</button>
+          <button class="pill-btn pill-amber" onclick="setLibraryCategory('PAST_PAPER', this)">PAST PAPERS</button>
+          <button class="pill-btn pill-violet" onclick="setLibraryCategory('HOLIDAY_WORK', this)">HOLIDAY WORK</button>
         </div>
       </div>
 
@@ -2203,7 +2012,7 @@
               <input type="file" id="lib-up-file" class="field-input" style="padding:8px;" accept=".pdf,.doc,.docx,.epub,.txt,.png,.jpg,.jpeg">
               <input type="url" id="lib-up-url" class="field-input" placeholder="Or paste External PDF/Ebook Link URL">
               <div style="display:flex; gap:10px;">
-                <button class="btn-primary" onclick="uploadLibraryResource()">Publish to Library</button>
+                <button class="btn-emerald" onclick="uploadLibraryResource()">Publish to Library</button>
                 <button class="btn-dark" onclick="toggleLibraryUpload()">Cancel</button>
               </div>
             </div>
@@ -2238,7 +2047,7 @@
     </div>
   </div>
 
-  <script src="/public/app_architecture.js?v=4"></script>
+  <script src="/public/app_architecture.js?v=6"></script>
 </body>
 
 </html>

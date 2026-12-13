@@ -171,8 +171,11 @@ app.use((req, res, next) => {
   next();
 });
 
-// Serve Frontend
-app.use(express.static(path.join(APP_BASE_DIR, "public"), { maxAge: 0 }));
+// Serve Frontend (always load login.html at root / before role-based redirect on index.html)
+app.get("/", (req, res) => {
+  res.sendFile(path.join(APP_BASE_DIR, "public", "login.html"));
+});
+app.use(express.static(path.join(APP_BASE_DIR, "public"), { index: "login.html", maxAge: 0 }));
 
 // ---- Barcode Auto-Assignment Engine ----
 // Barcodes derived from product ID: product 1 = 100001-100050, product 2 = 200001-200030

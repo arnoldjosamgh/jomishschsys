@@ -163,7 +163,7 @@
                 <div class="success-ring">
                     <i class="fa-solid fa-check" style="color:#10B981;"></i>
                 </div>
-                <h2 style="color:#34d399;margin-bottom:8px;">You're All Set! 🎉</h2>
+                <h2 style="color:#34d399;margin-bottom:8px;">You're All Set</h2>
                 <p style="color:var(--muted);font-size:.83rem;margin-bottom:20px;line-height:1.6;">Your account has been created. Use the credentials below to log in.</p>
 
                 <div class="cred-box">
@@ -247,10 +247,10 @@
             if (/[^A-Za-z0-9]/.test(val)) score++;
             const map = [
                 { pct: '0%',   color: 'transparent', text: '' },
-                { pct: '25%',  color: '#EF4444',      text: '⚡ Weak' },
-                { pct: '50%',  color: '#F59E0B',      text: '🔶 Fair' },
-                { pct: '75%',  color: '#3B82F6',      text: '🔷 Good' },
-                { pct: '100%', color: '#10B981',      text: '🔒 Strong' }
+                { pct: '25%',  color: '#EF4444',      text: 'Weak' },
+                { pct: '50%',  color: '#F59E0B',      text: 'Fair' },
+                { pct: '75%',  color: '#3B82F6',      text: 'Good' },
+                { pct: '100%', color: '#10B981',      text: 'Strong' }
             ];
             const s = map[score] || map[0];
             fill.style.width = s.pct;
@@ -266,10 +266,10 @@
             const ml = document.getElementById('match-label');
             if (!c) { ml.textContent = ''; return; }
             if (p === c) {
-                ml.textContent = '✓ Passwords match';
+                ml.textContent = 'Passwords match';
                 ml.style.color = '#10B981';
             } else {
-                ml.textContent = '✗ Passwords do not match';
+                ml.textContent = 'Passwords do not match';
                 ml.style.color = '#EF4444';
             }
         }

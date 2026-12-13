@@ -60,10 +60,9 @@ function handleLogout(silent) {
 // ============================================================================
 let allClasses = [];
 let allSubjects = [];
-let activeClassIndex = 0;
 let currentClassObj = null;
 let currentClassStudents = [];
-let studentFormReturnPage = 'page-class-table';
+let studentFormReturnPage = 'page-dos';
 let currentFinanceQuery = 'all';
 let currentAttendanceMethod = 'QR';
 let activeTeacherSession = null;
@@ -94,8 +93,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   } else if (r === 'Security') {
     navigateModule('page-security');
   } else {
-    // DOS / Admin / Headteacher / CEO / Tech -> Oversees everything, starts at Coverflow Class Picker
-    navigateModule('page-classes');
+    // DOS / Admin / Headteacher / CEO / Tech -> System Overview handles all classes & school telemetry
+    navigateModule('page-dos');
   }
 });
 
@@ -107,8 +106,7 @@ function buildTopModuleNav() {
   let buttons = [];
   if (isDOSOrAdmin) {
     buttons = [
-      { id: 'page-classes', label: 'Classes' },
-      { id: 'page-dos', label: 'DOS Oversight' },
+      { id: 'page-dos', label: 'System Overview' },
       { id: 'page-finance', label: 'Finance DB' },
       { id: 'page-library', label: 'Library' },
       { id: 'page-attendance', label: 'QR / Fingerprint' },
@@ -117,7 +115,6 @@ function buildTopModuleNav() {
   } else if (r === 'Finance' || r === 'Accounts' || r === 'Bursar') {
     buttons = [
       { id: 'page-finance', label: 'Finance Database' },
-      { id: 'page-classes', label: 'Classes' },
       { id: 'page-library', label: 'Library' }
     ];
   } else if (r === 'Teacher') {
@@ -143,6 +140,7 @@ function buildTopModuleNav() {
 }
 
 function navigateModule(pageId, subTab) {
+  if (pageId === 'page-classes') pageId = 'page-dos';
   document.querySelectorAll('.page-view').forEach(p => p.classList.remove('active'));
   const target = document.getElementById(pageId);
   if (target) target.classList.add('active');
@@ -151,10 +149,7 @@ function navigateModule(pageId, subTab) {
     b.classList.toggle('active', b.getAttribute('data-nav') === pageId);
   });
 
-  if (pageId === 'page-classes') {
-    renderPickClassFeed();
-    loadBudgetBadge();
-  } else if (pageId === 'page-finance') {
+  if (pageId === 'page-finance') {
     loadFinanceLedger();
   } else if (pageId === 'page-dos') {
     loadDosOverview();
@@ -189,7 +184,6 @@ async function loadClassesAndSubjects() {
       { id: 3, name: 'S3 (O-Level)' }, { id: 4, name: 'S4 (O-Level)' }
     ];
   }
-  activeClassIndex = Math.min(Math.floor(allClasses.length / 2), allClasses.length - 1);
 
   // Populate Class dropdowns
   const formClassSel = document.getElementById('form-class-id');
@@ -219,147 +213,8 @@ async function loadClassesAndSubjects() {
   }
 }
 
-async function loadBudgetBadge() {
-  try {
-    const res = await apiFetch('/api/school/dos/overview');
-    if (res.ok) {
-      const data = await res.json();
-      document.getElementById('p2-budget-val').textContent = `Collected: ${fmtMoney(data.total_fees_collected)} | ${data.total_students} Students`;
-    }
-  } catch (e) {}
-}
-
 // ============================================================================
-// PAGE 2: SHRINKS ON SCROLL CLASS PICKER (Matches Editorial Scroll Stack)
-// ============================================================================
-const CLASS_CARD_THEMES = [
-  { bg: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 48%, #0c4a6e 100%)', accent: '#bae6fd' },
-  { bg: 'linear-gradient(135deg, #2dd4bf 0%, #0f766e 50%, #134e4a 100%)', accent: '#99f6e4' },
-  { bg: 'linear-gradient(135deg, #818cf8 0%, #4f46e5 50%, #312e81 100%)', accent: '#c7d2fe' },
-  { bg: 'linear-gradient(135deg, #fb923c 0%, #ea580c 50%, #7c2d12 100%)', accent: '#fed7aa' },
-  { bg: 'linear-gradient(135deg, #34d399 0%, #059669 50%, #064e3b 100%)', accent: '#a7f3d0' },
-  { bg: 'linear-gradient(135deg, #60a5fa 0%, #2563eb 50%, #1e3a8a 100%)', accent: '#bfdbfe' }
-];
-
-let classStatsCache = {};
-
-function togglePickSearch() {
-  const bar = document.getElementById('pick-search-bar');
-  if (!bar) return;
-  bar.classList.toggle('open');
-  const inp = document.getElementById('pick-class-filter');
-  if (bar.classList.contains('open')) {
-    inp.focus();
-  } else {
-    inp.value = '';
-    renderPickClassFeed();
-  }
-}
-
-async function renderPickClassFeed() {
-  const feed = document.getElementById('pick-class-scroll-feed');
-  if (!feed) return;
-
-  // Fetch live per-class headcount & attendance stats in background once
-  if (Object.keys(classStatsCache).length === 0) {
-    try {
-      const r = await apiFetch('/api/school/attendance/class-comparison');
-      if (r.ok) {
-        const d = await r.json();
-        (d.classes || []).forEach(c => { classStatsCache[c.class_id] = c; });
-      }
-    } catch (e) {}
-  }
-
-  const q = (document.getElementById('pick-class-filter')?.value || '').trim().toLowerCase();
-  const filtered = allClasses.filter(c =>
-    !q ||
-    (c.name || '').toLowerCase().includes(q) ||
-    (c.level_category || '').toLowerCase().includes(q)
-  );
-
-  feed.innerHTML = '';
-  if (filtered.length === 0) {
-    feed.innerHTML = '<div style="text-align:center; padding:40px; color:#64748b; font-weight:700;">No classes matched your search.</div>';
-    return;
-  }
-
-  filtered.forEach((cls, idx) => {
-    const theme = CLASS_CARD_THEMES[idx % CLASS_CARD_THEMES.length];
-    const stat = classStatsCache[cls.id] || { total_students: 0, present_count: 0, attendance_pct: 0 };
-    const parts = (cls.name || 'Class').split(/\s+/);
-    const mainWord = parts[0] || cls.name;
-    const restWords = parts.slice(1).join(' ') || (cls.level_category || 'Class');
-    const card = document.createElement('div');
-    card.className = 'shrink-class-card';
-    card.style.background = theme.bg;
-    card.innerHTML = `
-      <div class="shrink-card-art">
-        <svg viewBox="0 0 600 260" preserveAspectRatio="none" style="width:100%; height:100%;">
-          <circle cx="480" cy="60" r="95" fill="${theme.accent}" fill-opacity="0.24"/>
-          <circle cx="530" cy="180" r="120" fill="#ffffff" fill-opacity="0.14"/>
-          <path d="M0,195 Q160,135 320,185 T600,155 L600,260 L0,260 Z" fill="#0f172a" fill-opacity="0.18"/>
-          <path d="M0,220 Q200,175 410,210 T600,190 L600,260 L0,260 Z" fill="#0f172a" fill-opacity="0.22"/>
-        </svg>
-      </div>
-      <div class="shrink-card-scrim"></div>
-      <div class="shrink-card-fav" title="Open ${escapeHtml(cls.name)}">★</div>
-      <div class="shrink-card-bottom">
-        <div class="shrink-card-title">${escapeHtml(mainWord)}<em>${escapeHtml(restWords)}</em></div>
-        <div class="shrink-card-sub">${escapeHtml(cls.level_category || 'School')} · ${stat.total_students} students · ${stat.attendance_pct}% present today</div>
-      </div>
-    `;
-    card.onclick = () => openClassTable(cls);
-    feed.appendChild(card);
-  });
-
-  requestAnimationFrame(updateShrinkOnScroll);
-}
-
-function updateShrinkOnScroll() {
-  const feed = document.getElementById('pick-class-scroll-feed');
-  if (!feed) return;
-  const feedTop = feed.getBoundingClientRect().top;
-  const viewH = feed.clientHeight || 480;
-  const cards = feed.querySelectorAll('.shrink-class-card');
-
-  cards.forEach((card, i) => {
-    const rect = card.getBoundingClientRect();
-    const relTop = rect.top - feedTop;
-
-    // Cards scrolled near or past top edge shrink into compact slim pill strips ("Shrinks on scroll")
-    if (relTop < 12 && feed.scrollTop > 18) {
-      card.classList.add('is-shrunk');
-      card.style.transform = 'scale(0.96)';
-      card.style.opacity = relTop < -36 ? '0.68' : '0.94';
-    } else {
-      card.classList.remove('is-shrunk');
-      const bottomDist = Math.max(0, relTop + rect.height - viewH);
-      const bottomRatio = Math.min(1, bottomDist / 160);
-      const scale = 1 - bottomRatio * 0.08;
-      const opacity = 1 - bottomRatio * 0.2;
-      card.style.transform = `scale(${scale.toFixed(3)})`;
-      card.style.opacity = opacity.toFixed(3);
-    }
-  });
-}
-
-const pickFeedEl = document.getElementById('pick-class-scroll-feed');
-if (pickFeedEl) {
-  let ticking = false;
-  pickFeedEl.addEventListener('scroll', () => {
-    if (!ticking) {
-      ticking = true;
-      requestAnimationFrame(() => {
-        updateShrinkOnScroll();
-        ticking = false;
-      });
-    }
-  }, { passive: true });
-}
-
-// ============================================================================
-// PAGE 3: CLASS STUDENTS TABLE
+// CLASS STUDENTS TABLE (Accessed via System Overview class pins)
 // ============================================================================
 async function openClassTable(cls) {
   currentClassObj = cls;
@@ -488,7 +343,7 @@ function backFromStudentForm() {
   if (studentFormReturnPage === 'page-class-table' && currentClassObj) {
     openClassTable(currentClassObj);
   } else {
-    navigateModule(studentFormReturnPage || 'page-classes');
+    navigateModule(studentFormReturnPage || 'page-dos');
   }
 }
 
@@ -993,8 +848,8 @@ async function saveSchoolLevels() {
     const d = await res.json();
     return alert(d.error || 'Failed to update levels');
   }
-  classStatsCache = {};
   await loadClassesAndSubjects();
+  await loadSchoolLevels();
   const dateVal = document.getElementById('dos-graph-date').value;
   loadAttendanceGraph('dos-class-graph', dateVal);
   alert(`School levels saved! Only classes for [${levels.join(', ')}] will now be shown.`);
@@ -1016,11 +871,13 @@ async function loadAttendanceGraph(containerId, dateVal) {
       if (classes.length === 0) {
         pinsBox.innerHTML = '<div class="os-pin-chip"><span class="os-pin-dot"></span><span>No classes active</span></div>';
       } else {
-        pinsBox.innerHTML = classes.slice(0, 6).map((c, idx) => {
+        const pinAccents = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#14b8a6', '#ec4899'];
+        pinsBox.innerHTML = classes.map((c, idx) => {
           const isAlert = c.attendance_pct < 50;
+          const borderAccent = isAlert ? '#f43f5e' : pinAccents[idx % pinAccents.length];
           return `
-            <button type="button" class="os-pin-chip" onclick='openClassTable({ id: ${JSON.stringify(c.class_id)}, name: ${JSON.stringify(c.class_name)} })' title="${escapeHtml(c.class_name)}: ${c.present_count}/${c.total_students} present">
-              <span class="os-pin-dot${isAlert ? ' warn' : ''}"></span>
+            <button type="button" class="os-pin-chip" style="border-left:3px solid ${borderAccent};" onclick='openClassTable({ id: ${JSON.stringify(c.class_id)}, name: ${JSON.stringify(c.class_name)} })' title="${escapeHtml(c.class_name)}: ${c.present_count}/${c.total_students} present">
+              <span class="os-pin-dot${isAlert ? ' warn' : ''}" style="${!isAlert ? `background:${borderAccent};` : ''}"></span>
               <span>${escapeHtml(c.class_name)}</span>
               <span style="color:#93c5fd;">${c.attendance_pct}%</span>
               <span style="color:#94a3b8; font-weight:600;">(${c.total_students})</span>
