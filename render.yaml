@@ -4,7 +4,7 @@
 
 services:
   - type: web
-    name: jomishsuite
+    name: jomishschsys
     env: node
     region: oregon  # Change to: frankfurt, singapore, ohio, etc.
     plan: free      # Render free tier. Upgrade to "starter" for always-on hosting.
