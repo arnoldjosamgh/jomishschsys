@@ -4,7 +4,7 @@ const BASE_URL =
   window.location.hostname === "localhost"
     ? "http://localhost:3005"
     : window.location.hostname.includes("github.io")
-      ? "https://jomish-business-suite.onrender.com"
+      ? "https://jomishsuite.onrender.com"
       : "";
 window.API_URL = `${BASE_URL}/api`;
 const API_URL = window.API_URL;

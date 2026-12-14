@@ -28,6 +28,8 @@ const { seedSchoolTenant, seedDefaultClassesAndSubjects } = require("./seed_scho
 const asyncLocalStorage = db.asyncLocalStorage;
 
 const app = express();
+app.set("trust proxy", 1);
+const onlineTunnel = require("./online_tunnel");
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: "*" },
@@ -59,7 +61,7 @@ if (process.env.DATABASE_URL) {
 
 const PORT = process.env.PORT || config.port || 3005;
 const JWT_SECRET = process.env.JWT_SECRET || "jomish_super_secret_key";
-const bonjour = new Bonjour();
+const bonjour = !onlineTunnel.isCloudHosted() ? new Bonjour() : null;
 
 // â”€â”€â”€ Schema-aware TTL Cache (zero extra deps) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Caches GET responses keyed by schema+endpoint. Automatically expires after
@@ -3911,6 +3913,7 @@ app.post("/api/kiosk/scan", authenticateToken, (req, res) => {
 
 // Server discovery endpoint â€” devices on same network can find the server
 app.get("/api/discover", (req, res) => {
+  const tunnel = onlineTunnel.getTunnelStatus();
   res.json({
     service: "Jomish Business Suite",
     version: "2.0",
@@ -3920,7 +3923,39 @@ app.get("/api/discover", (req, res) => {
     hostname: os.hostname(),
     ip: getLocalIP(),
     port: PORT,
+    public_url: tunnel.public_url,
+    lan_url: tunnel.lan_url,
+    tunnel_provider: tunnel.provider,
+    tunnel_active: tunnel.active,
   });
+});
+
+app.get("/api/system/remote-access", authenticateToken, (req, res) => {
+  res.json(onlineTunnel.getTunnelStatus());
+});
+
+app.post("/api/system/remote-access", authenticateToken, (req, res) => {
+  const role = req.user && req.user.role;
+  if (!["Tech", "System Technician", "DOS", "Admin", "Headteacher", "CEO"].includes(role)) {
+    return res.status(403).json({ error: "Access denied" });
+  }
+  const body = req.body || {};
+  const prev = onlineTunnel.loadSavedConfig();
+  const payload = {
+    provider: body.provider || "auto",
+    custom_public_url: String(body.custom_public_url || "").trim().replace(/\/+$/, ""),
+    cf_tunnel_token: body.cf_tunnel_token !== undefined
+      ? String(body.cf_tunnel_token || "").trim()
+      : (prev.cf_tunnel_token || ""),
+  };
+  onlineTunnel.saveConfig(payload);
+  const status = onlineTunnel.startTunnel({
+    port: PORT,
+    provider: payload.provider,
+    customPublicUrl: payload.custom_public_url,
+    cfTunnelToken: payload.cf_tunnel_token,
+  });
+  res.json({ success: true, status });
 });
 
 function getLocalIP() {
@@ -6210,15 +6245,30 @@ server
       }
     });
 
-    // Broadcast service via mDNS (Bonjour)
-    bonjour.publish({
-      name: config.mDNS_name || "business-system",
-      type: "http",
+    // Broadcast service via mDNS (Bonjour) on local networks only
+    if (bonjour) {
+      try {
+        bonjour.publish({
+          name: config.mDNS_name || "business-system",
+          type: "http",
+          port: PORT,
+        });
+        console.log(
+          `Service advertised as ${config.mDNS_name || "business-system"}.local`,
+        );
+      } catch (e) {
+        console.warn("[mDNS] Skipped Bonjour publish:", e.message);
+      }
+    }
+
+    // Start automatic online HTTPS tunnel so app works outside the home network
+    const savedRemote = onlineTunnel.loadSavedConfig();
+    onlineTunnel.startTunnel({
       port: PORT,
+      provider: savedRemote.provider || process.env.REMOTE_TUNNEL_PROVIDER || "auto",
+      customPublicUrl: savedRemote.custom_public_url || process.env.PUBLIC_APP_URL || "",
+      cfTunnelToken: savedRemote.cf_tunnel_token || process.env.CF_TUNNEL_TOKEN || "",
     });
-    console.log(
-      `Service advertised as ${config.mDNS_name || "business-system"}.local`,
-    );
   })
   .on("error", (err) => {
     if (err.code === "EADDRINUSE") {
@@ -6495,7 +6545,7 @@ app.post("/api/students/reg-link", authenticateToken, (req, res) => {
     [token, req.user.email || "secretary", expiresAt],
     function (err) {
       if (err) return res.status(500).json({ error: err.message });
-      const baseUrl = req.protocol + "://" + req.get("host");
+      const baseUrl = onlineTunnel.resolvePublicOrigin(req);
       res.json({ token, link: `${baseUrl}/student-register.html?token=${token}`, expires_at: expiresAt });
     }
   );
@@ -6559,3 +6609,10 @@ app.post("/api/students/self-register", async (req, res) => {
     }
   );
 });
+
+function shutdownGracefully() {
+  try { onlineTunnel.stopTunnel(); } catch (e) {}
+  process.exit(0);
+}
+process.on("SIGINT", shutdownGracefully);
+process.on("SIGTERM", shutdownGracefully);

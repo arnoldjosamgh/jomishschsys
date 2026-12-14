@@ -1,6 +1,7 @@
 # Environment Variables
 .env
 .env.local
+config/remote-access.json
 
 # Database files (ALL locations)
 *.db

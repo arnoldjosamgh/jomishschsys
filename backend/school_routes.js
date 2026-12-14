@@ -3,6 +3,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     const bcrypt = require("bcryptjs");
     const { uploadMedia } = require("./s3_storage.js");
     const { sendSms } = require("./sms_service.js");
+    const onlineTunnel = require("./online_tunnel.js");
 
     function getSmsConfig(cb) {
         getAppSetting("sms_config", (raw) => {
@@ -21,9 +22,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     }
 
     function buildPublicBase(req) {
-        const host = req.get && req.get("host");
-        const proto = (req.headers && req.headers["x-forwarded-proto"]) || req.protocol || "http";
-        return host ? `${proto}://${host}` : "http://localhost:3005";
+        return onlineTunnel.resolvePublicOrigin(req);
     }
 
     // Auth middleware wrapper (uses server's authenticateToken)

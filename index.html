@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -10,9 +10,9 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap"
     rel="stylesheet">
-  <script src="/public/lib/JsBarcode.all.min.js"></script>
-  <script src="/public/lib/qrious.min.js"></script>
-  <script src="/public/lib/html5-qrcode.min.js"></script>
+  <script src="/lib/JsBarcode.all.min.js"></script>
+  <script src="/lib/qrious.min.js"></script>
+  <script src="/lib/html5-qrcode.min.js"></script>
   <style>
     :root {
       --bg-canvas: #f8fafc;
@@ -1063,6 +1063,7 @@
       </div>
       <div class="top-module-nav" id="top-module-nav"></div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <button class="top-nav-pill" id="btn-remote-access" style="background:rgba(14,165,233,0.22); border-color:rgba(56,189,248,0.55); color:#7dd3fc;" onclick="openRemoteAccessModal()">Anywhere Link</button>
         <button class="top-nav-pill" id="btn-enroll-passkey" style="background:rgba(16,185,129,0.22); border-color:rgba(52,211,153,0.55); color:#6ee7b7;" onclick="enrollBiometricPasskey()">Enable Face ID / Fingerprint</button>
         <button class="btn-logout-chip" onclick="handleLogout()">Logout</button>
       </div>
@@ -2315,6 +2316,12 @@
 
     </div>
 
+    <!-- ==================== MODAL (REMOTE ACCESS ANYWHERE LINK) ==================== -->
+    <div id="remote-access-modal" class="modal-overlay"
+      onclick="if(event.target.id==='remote-access-modal') closeRemoteAccessModal()">
+      <div class="modal-drawer" id="remote-access-modal-body" style="max-width:660px;"></div>
+    </div>
+
     <!-- ==================== MODAL (FINANCE) ==================== -->
     <div id="finance-sub-modal" class="modal-overlay"
       onclick="if(event.target.id==='finance-sub-modal') closeFinanceSubModal()">
@@ -2322,7 +2329,7 @@
     </div>
   </div>
 
-  <script src="/public/app_architecture.js?v=9"></script>
+  <script src="/app_architecture.js?v=10"></script>
 </body>
 
 </html>

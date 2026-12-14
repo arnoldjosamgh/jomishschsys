@@ -85,7 +85,134 @@ function hasHeadSecurityAccess() {
 }
 
 function getAppOrigin() {
+  const host = window.location.hostname || '';
+  const isLocal = window.location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(host);
+  if (isLocal && window.ACTIVE_PUBLIC_ORIGIN) return window.ACTIVE_PUBLIC_ORIGIN;
   return window.location.protocol === 'file:' ? 'http://localhost:3005' : window.location.origin;
+}
+
+window.ACTIVE_PUBLIC_ORIGIN = '';
+async function loadRemoteAccessStatus() {
+  try {
+    const res = await apiFetch('/api/system/remote-access');
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data && data.public_url) {
+      window.ACTIVE_PUBLIC_ORIGIN = data.public_url;
+    }
+    const btn = document.getElementById('btn-remote-access');
+    if (btn) {
+      if (data && data.public_url) {
+        btn.textContent = 'Anywhere Link: LIVE';
+        btn.style.background = 'rgba(16,185,129,0.22)';
+        btn.style.borderColor = 'rgba(52,211,153,0.65)';
+        btn.style.color = '#6ee7b7';
+      } else {
+        btn.textContent = 'Anywhere Link';
+      }
+    }
+    return data;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function openRemoteAccessModal() {
+  const overlay = document.getElementById('remote-access-modal');
+  const body = document.getElementById('remote-access-modal-body');
+  if (!overlay || !body) return;
+  overlay.classList.add('open');
+  body.innerHTML = '<div style="padding:16px; font-weight:700;">Checking live public URL &amp; tunnel status...</div>';
+  const status = await loadRemoteAccessStatus();
+  renderRemoteAccessModal(status || {});
+}
+
+function closeRemoteAccessModal() {
+  const overlay = document.getElementById('remote-access-modal');
+  if (overlay) overlay.classList.remove('open');
+}
+
+function renderRemoteAccessModal(st) {
+  const body = document.getElementById('remote-access-modal-body');
+  if (!body) return;
+  const pub = st.public_url || '';
+  const lan = st.lan_url || '';
+  const canConfig = ['Tech', 'System Technician', 'DOS', 'Admin', 'Headteacher', 'CEO'].includes(USER_ROLE);
+  body.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:1px solid #e2e8f0; padding-bottom:12px; margin-bottom:14px;">
+      <div>
+        <h3 style="font-size:18px; font-weight:900; color:#0f172a;">Open Anywhere (Any Network / Mobile Data)</h3>
+        <p style="font-size:12px; color:#64748b;">Works on mobile data, remote schools, and outside your home Wi-Fi.</p>
+      </div>
+      <button type="button" class="btn-dark btn-sm" onclick="closeRemoteAccessModal()">Close</button>
+    </div>
+
+    <div style="background:${pub ? '#ecfdf5' : '#fef3c7'}; border:1px solid ${pub ? '#10b981' : '#f59e0b'}; border-radius:12px; padding:14px; margin-bottom:14px;">
+      <div style="font-size:11px; font-weight:900; text-transform:uppercase; color:${pub ? '#065f46' : '#92400e'};">
+        Public Internet Link (${escapeHtml(st.provider || 'auto')}${st.active ? ' · CONNECTED' : ''})
+      </div>
+      <div style="font-size:15px; font-weight:900; color:#0f172a; margin:6px 0; word-break:break-all;">
+        ${pub ? escapeHtml(pub) : 'Starting online tunnel... wait a few seconds and click Refresh.'}
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+        ${pub ? `<button type="button" class="btn-primary btn-sm" onclick="copyShareLink(${JSON.stringify(pub)}, this)">Copy Anywhere Link</button>` : ''}
+        ${pub ? `<a class="btn-emerald btn-sm" style="text-decoration:none;" href="${escapeHtml(pub)}" target="_blank" rel="noopener">Open in New Tab</a>` : ''}
+        ${pub ? `<button type="button" class="btn-amber btn-sm" onclick="promptSmsShare(${JSON.stringify(pub)}, 'School System Anywhere Link')">SMS Link to Phone</button>` : ''}
+        <button type="button" class="btn-dark btn-sm" onclick="openRemoteAccessModal()">Refresh Status</button>
+      </div>
+    </div>
+
+    ${pub ? `
+      <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap; background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px; margin-bottom:14px;">
+        <canvas id="remote-qr-canvas" width="120" height="120" style="border-radius:8px; background:#fff; padding:4px;"></canvas>
+        <div style="flex:1; min-width:180px;">
+          <div style="font-weight:900; font-size:13px; color:#0f172a;">Scan with Phone Camera</div>
+          <div style="font-size:12px; color:#475569; margin-top:4px;">Scan on any mobile network (4G/5G/other Wi-Fi) to open the school portal immediately.</div>
+        </div>
+      </div>
+    ` : ''}
+
+    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:12px;">
+      <strong>Same Home Wi-Fi Only:</strong> <span style="font-family:monospace;">${escapeHtml(lan)}</span>
+    </div>
+
+    ${canConfig ? `
+      <div style="border-top:1px solid #e2e8f0; padding-top:12px;">
+        <div style="font-weight:900; font-size:13px; color:#0f172a; margin-bottom:8px;">Permanent Domain / Tunnel Settings</div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <select id="ra-provider" class="field-input">
+            <option value="auto" ${st.desired_provider === 'auto' ? 'selected' : ''}>Auto (Cloudflare HTTPS Tunnel — Recommended)</option>
+            <option value="pinggy" ${st.desired_provider === 'pinggy' ? 'selected' : ''}>Pinggy SSH Tunnel Fallback</option>
+            <option value="off" ${st.desired_provider === 'off' ? 'selected' : ''}>Disabled (Local Network / Cloud Only)</option>
+          </select>
+          <input type="url" id="ra-custom-url" class="field-input" value="${escapeHtml(st.custom_public_url || '')}" placeholder="Optional Fixed Public URL (e.g. https://school.yourdomain.com or Render URL)">
+          <input type="password" id="ra-cf-token" class="field-input" placeholder="${st.cf_tunnel_token_set ? 'Cloudflare Tunnel Token saved (leave blank to keep)' : 'Optional Permanent Cloudflare Tunnel Token (CF_TUNNEL_TOKEN)'}">
+          <button type="button" class="btn-primary" onclick="saveRemoteAccessConfig()">Save &amp; Restart Tunnel</button>
+        </div>
+      </div>
+    ` : ''}
+  `;
+
+  if (pub && typeof QRious !== 'undefined') {
+    const canvas = document.getElementById('remote-qr-canvas');
+    if (canvas) new QRious({ element: canvas, value: pub, size: 120 });
+  }
+}
+
+async function saveRemoteAccessConfig() {
+  const provider = document.getElementById('ra-provider')?.value || 'auto';
+  const custom_public_url = document.getElementById('ra-custom-url')?.value.trim() || '';
+  const tokenVal = document.getElementById('ra-cf-token')?.value.trim();
+  const payload = { provider, custom_public_url };
+  if (tokenVal) payload.cf_tunnel_token = tokenVal;
+
+  const res = await apiFetch('/api/system/remote-access', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to update remote access settings.');
+  setTimeout(openRemoteAccessModal, 1800);
 }
 
 function b64UrlToUint8(b64u) {
@@ -304,7 +431,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (tripDateEl) tripDateEl.value = today;
 
   buildTopModuleNav();
-  await Promise.all([loadSchoolProfile(), loadClassesAndSubjects()]);
+  await Promise.all([loadSchoolProfile(), loadClassesAndSubjects(), loadRemoteAccessStatus()]);
   showLoginNewsBanner();
 
   // Route based on Role Architecture
