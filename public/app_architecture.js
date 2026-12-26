@@ -72,6 +72,317 @@ let schoolTenantPrefix = localStorage.getItem('jomish_prefix') || 'TSCH';
 const IS_TECH_USER = ['Tech', 'System Technician'].includes(USER_ROLE);
 let schoolPosters = [];
 let currentPosterIdx = 0;
+let cachedDirectoryStudents = [];
+
+/* ============================================================================
+   UI MOTION & INTERACTION ENGINE
+   - Dark Mode Circular Wipe from Button
+   - Number Odometer (Rolling Digit Tumblers)
+   - Toast Stack for Notes, SMS & Notices
+   - Avatar Fan-Out Student Finder
+   - Touch & Pointer Swipe Actions
+   - 3D Depth Carousel & Delete Collapse
+   - PC Bento Drag-and-Drop Grid
+   ============================================================================ */
+function syncThemeKnobIcon() {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const knob = document.getElementById('theme-knob-icon');
+  if (!knob) return;
+  knob.innerHTML = isDark
+    ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+    : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg>';
+}
+
+function toggleThemeWithWipe(btnEl) {
+  const rect = btnEl ? btnEl.getBoundingClientRect() : { left: window.innerWidth - 40, top: 30, width: 32, height: 32 };
+  const x = Math.round(rect.left + rect.width / 2);
+  const y = Math.round(rect.top + rect.height / 2);
+  document.documentElement.style.setProperty('--wipe-x', x + 'px');
+  document.documentElement.style.setProperty('--wipe-y', y + 'px');
+
+  const nextDark = document.documentElement.getAttribute('data-theme') !== 'dark';
+  const apply = () => {
+    if (nextDark) document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
+    localStorage.setItem('jomish_theme', nextDark ? 'dark' : 'light');
+    syncThemeKnobIcon();
+  };
+
+  if (document.startViewTransition) {
+    document.startViewTransition(apply);
+  } else {
+    const layer = document.createElement('div');
+    layer.className = 'theme-wipe-fallback';
+    layer.style.background = nextDark ? '#111115' : '#efeff2';
+    document.body.appendChild(layer);
+    setTimeout(apply, 220);
+    setTimeout(() => layer.remove(), 620);
+  }
+}
+
+function animateOdometer(targetOrId, formattedText) {
+  const el = typeof targetOrId === 'string' ? document.getElementById(targetOrId) : targetOrId;
+  if (!el) return;
+  const text = String(formattedText ?? '0');
+  const prev = el.getAttribute('data-odo-val');
+  el.setAttribute('data-odo-val', text);
+
+  if (!/\d/.test(text) || text === prev) {
+    el.textContent = text;
+    return;
+  }
+
+  let html = '<span class="odo-wrap" aria-label="' + escapeHtml(text) + '">';
+  let digitIndex = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch >= '0' && ch <= '9') {
+      const targetDigit = parseInt(ch, 10);
+      const startDigit = (targetDigit + 6) % 10;
+      html += `<span class="odo-digit-col"><span class="odo-digit-strip" data-target="${targetDigit}" data-delay="${digitIndex * 45}" style="transform:translateY(-${startDigit * 10}%);"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span></span></span>`;
+      digitIndex++;
+    } else {
+      html += `<span class="odo-sep">${escapeHtml(ch === ' ' ? '\u00A0' : ch)}</span>`;
+    }
+  }
+  html += '</span>';
+  el.innerHTML = html;
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      el.querySelectorAll('.odo-digit-strip').forEach(strip => {
+        const d = parseInt(strip.getAttribute('data-target') || '0', 10);
+        const delay = parseInt(strip.getAttribute('data-delay') || '0', 10);
+        strip.style.transitionDelay = delay + 'ms';
+        strip.style.transform = `translateY(-${d * 10}%)`;
+      });
+    });
+  });
+}
+
+function pushToastStack(title, body, opts = {}) {
+  const host = document.getElementById('toast-stack-host');
+  if (!host) return;
+  const item = document.createElement('div');
+  item.className = 'toast-pill-item';
+  item.innerHTML = `
+    <div class="toast-icon-dot">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+    </div>
+    <div class="toast-body">
+      <strong>${escapeHtml(title)}</strong>
+      <div class="toast-msg">${escapeHtml(body)}</div>
+    </div>
+    <button type="button" class="toast-dismiss-btn" aria-label="Dismiss">&times;</button>
+  `;
+  const closeToast = () => {
+    if (!item.parentNode) return;
+    item.style.opacity = '0';
+    item.style.transform = 'translateY(-14px) scale(0.94)';
+    setTimeout(() => item.remove(), 220);
+  };
+  item.querySelector('.toast-dismiss-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeToast();
+  });
+  attachSwipe(item, {
+    onSwipeLeft: closeToast,
+    onSwipeRight: closeToast
+  });
+  host.prepend(item);
+  while (host.children.length > 4) host.lastElementChild.remove();
+  const ttl = opts.duration || 6500;
+  setTimeout(closeToast, ttl);
+}
+
+function attachSwipe(el, handlers = {}) {
+  if (!el || el.dataset.swipeBound === '1') return;
+  el.dataset.swipeBound = '1';
+  let startX = 0, startY = 0, dragging = false;
+
+  const onStart = (x, y) => { startX = x; startY = y; dragging = true; };
+  const onMove = (x, y) => {
+    if (!dragging) return;
+    const dx = x - startX;
+    const dy = y - startY;
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 12) {
+      const clamped = Math.max(-72, Math.min(72, dx * 0.45));
+      el.style.transform = `translateX(${clamped}px)`;
+    }
+  };
+  const onEnd = (x, y) => {
+    if (!dragging) return;
+    dragging = false;
+    const dx = x - startX;
+    const dy = y - startY;
+    el.style.transform = '';
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) >= 54) {
+      if (dx > 0 && handlers.onSwipeRight) handlers.onSwipeRight(el);
+      if (dx < 0 && handlers.onSwipeLeft) handlers.onSwipeLeft(el);
+    }
+  };
+
+  el.addEventListener('touchstart', e => { if (e.touches[0]) onStart(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  el.addEventListener('touchmove', e => { if (e.touches[0]) onMove(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  el.addEventListener('touchend', e => { if (e.changedTouches[0]) onEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY); }, { passive: true });
+  el.addEventListener('mousedown', e => {
+    if (e.button !== 0 || ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'A'].includes(e.target.tagName)) return;
+    onStart(e.clientX, e.clientY);
+  });
+  el.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+  el.addEventListener('mouseup', e => onEnd(e.clientX, e.clientY));
+  el.addEventListener('mouseleave', () => { dragging = false; el.style.transform = ''; });
+}
+
+async function collapseAndDelete(el, asyncDeleteFn) {
+  if (!el) return asyncDeleteFn();
+  el.style.maxHeight = el.offsetHeight + 'px';
+  requestAnimationFrame(() => {
+    el.classList.add('collapsing-delete');
+  });
+  await new Promise(r => setTimeout(r, 260));
+  return asyncDeleteFn();
+}
+
+function renderAvatarFan(containerId, list, query, onPickStudent) {
+  const cluster = document.getElementById(containerId);
+  if (!cluster) return;
+  const q = String(query || '').trim().toLowerCase();
+  const pool = Array.isArray(list) ? list : [];
+  const matches = q
+    ? pool.filter(s => {
+        const name = (s.full_name || `${s.first_name || ''} ${s.last_name || ''}`).toLowerCase();
+        return name.includes(q) || String(s.student_id || '').toLowerCase().includes(q) || String(s.class_name || s.grade || '').toLowerCase().includes(q);
+      })
+    : pool;
+  const shown = matches.slice(0, 10);
+  cluster.classList.toggle('is-fanned', q.length > 0);
+  if (!cluster.dataset.hoverBound) {
+    cluster.dataset.hoverBound = '1';
+    cluster.addEventListener('mouseenter', () => cluster.classList.add('is-fanned'));
+    cluster.addEventListener('mouseleave', () => {
+      if (!cluster.dataset.forceFan) cluster.classList.remove('is-fanned');
+    });
+  }
+  cluster.dataset.forceFan = q.length > 0 ? '1' : '';
+
+  if (shown.length === 0) {
+    cluster.innerHTML = `<span style="font-size:12px; font-weight:700; color:var(--text-muted);">${q ? 'No matching students' : 'No students loaded yet'}</span>`;
+    return;
+  }
+
+  cluster.innerHTML = shown.map((s, idx) => {
+    const name = s.full_name || `${s.first_name || ''} ${s.last_name || ''}`.trim() || 'Student';
+    const initials = name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+    const img = s.photo_url || s.photo_base64 || '';
+    const angle = ((idx - (shown.length - 1) / 2) * 3.2).toFixed(1);
+    return `
+      <div class="fan-avatar-item" style="--fan-rot:${angle}deg;" data-pick-idx="${idx}" title="${escapeHtml(name)} (${escapeHtml(s.student_id || '')})">
+        <div class="fan-avatar-circle">
+          ${img ? `<img src="${escapeHtml(img)}" alt="">` : escapeHtml(initials)}
+        </div>
+        <div class="fan-avatar-label">${escapeHtml(name.split(' ')[0])} · ${escapeHtml(s.class_name || s.grade || s.student_id || '')}</div>
+      </div>
+    `;
+  }).join('');
+
+  cluster.querySelectorAll('.fan-avatar-item').forEach(node => {
+    node.addEventListener('click', () => {
+      const idx = parseInt(node.getAttribute('data-pick-idx'), 10);
+      const st = shown[idx];
+      if (st && onPickStudent) onPickStudent(st);
+    });
+  });
+}
+
+async function loadDirectoryForFan(query = '') {
+  if (cachedDirectoryStudents.length === 0) {
+    try {
+      const res = await apiFetch('/api/school/students');
+      if (res.ok) cachedDirectoryStudents = await res.json();
+    } catch (e) {}
+  }
+  renderAvatarFan('os-avatar-fan', cachedDirectoryStudents, query, (st) => {
+    if (['Finance', 'Accounts', 'Bursar', 'DOS', 'Admin', 'Tech', 'System Technician', 'CEO'].includes(USER_ROLE)) {
+      navigateModule('page-finance');
+      const finInp = document.getElementById('fin-search');
+      if (finInp) finInp.value = st.student_id || st.first_name || '';
+      lookupStudentPaymentReport(st.student_id || `${st.first_name} ${st.last_name}`);
+    } else {
+      editStudentById(st.id);
+    }
+  });
+}
+
+function filterOsStudentFan(q) {
+  loadDirectoryForFan(q);
+}
+
+const DEFAULT_BENTO_ORDER = ['classes-fan', 'kpis', 'tap-bar', 'alerts'];
+function applySavedBentoLayout() {
+  const board = document.getElementById('dos-bento-board');
+  if (!board) return;
+  try {
+    const saved = JSON.parse(localStorage.getItem('jomish_pc_bento_order') || 'null');
+    if (Array.isArray(saved) && saved.length > 0) {
+      saved.forEach(id => {
+        const w = board.querySelector(`[data-bento-id="${id}"]`);
+        if (w) board.appendChild(w);
+      });
+    }
+  } catch (e) {}
+}
+
+function saveBentoLayout(notify) {
+  const board = document.getElementById('dos-bento-board');
+  if (!board) return;
+  const order = Array.from(board.querySelectorAll('.bento-widget')).map(w => w.getAttribute('data-bento-id'));
+  localStorage.setItem('jomish_pc_bento_order', JSON.stringify(order));
+  if (notify) pushToastStack('Layout Saved', 'Bento widget arrangement saved for desktop.');
+}
+
+function resetBentoLayout() {
+  const board = document.getElementById('dos-bento-board');
+  if (!board) return;
+  localStorage.removeItem('jomish_pc_bento_order');
+  DEFAULT_BENTO_ORDER.forEach(id => {
+    const w = board.querySelector(`[data-bento-id="${id}"]`);
+    if (w) board.appendChild(w);
+  });
+  pushToastStack('Layout Reset', 'Desktop Bento cards restored to default.');
+}
+
+function initBentoDragDrop() {
+  const board = document.getElementById('dos-bento-board');
+  if (!board || board.dataset.bentoInit === '1') return;
+  board.dataset.bentoInit = '1';
+  applySavedBentoLayout();
+
+  let draggedEl = null;
+  board.querySelectorAll('.bento-widget').forEach(widget => {
+    const grip = widget.querySelector('.bento-grip');
+    if (grip) {
+      grip.addEventListener('dragstart', (e) => {
+        draggedEl = widget;
+        widget.classList.add('is-dragging');
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      });
+      grip.addEventListener('dragend', () => {
+        widget.classList.remove('is-dragging');
+        draggedEl = null;
+        saveBentoLayout(false);
+      });
+    }
+    widget.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      if (!draggedEl || draggedEl === widget) return;
+      const rect = widget.getBoundingClientRect();
+      const after = (e.clientY - rect.top) > rect.height / 2;
+      if (after) widget.after(draggedEl);
+      else widget.before(draggedEl);
+    });
+  });
+}
 
 function hasHeadSecurityAccess() {
   try {
@@ -295,7 +606,10 @@ function renderPosterBanner() {
     wrap.style.display = 'none';
     return;
   }
-  const idx = ((currentPosterIdx % schoolPosters.length) + schoolPosters.length) % schoolPosters.length;
+  const len = schoolPosters.length;
+  const idx = ((currentPosterIdx % len) + len) % len;
+  const prevIdx = (idx - 1 + len) % len;
+  const nextIdx = (idx + 1) % len;
   const p = schoolPosters[idx];
   const src = p.image_url || p.image_data;
   if (!src) {
@@ -305,6 +619,28 @@ function renderPosterBanner() {
   document.getElementById('poster-banner-img').src = src;
   document.getElementById('poster-banner-title').textContent = p.title || '';
   document.getElementById('poster-banner-sub').textContent = p.subtitle || '';
+
+  const prevEl = document.getElementById('poster-slide-prev');
+  const nextEl = document.getElementById('poster-slide-next');
+  const prevImg = document.getElementById('poster-prev-img');
+  const nextImg = document.getElementById('poster-next-img');
+  if (len > 1) {
+    if (prevEl) prevEl.style.display = 'block';
+    if (nextEl) nextEl.style.display = 'block';
+    if (prevImg) prevImg.src = schoolPosters[prevIdx].image_url || schoolPosters[prevIdx].image_data || src;
+    if (nextImg) nextImg.src = schoolPosters[nextIdx].image_url || schoolPosters[nextIdx].image_data || src;
+  } else {
+    if (prevEl) prevEl.style.display = 'none';
+    if (nextEl) nextEl.style.display = 'none';
+  }
+
+  const track = document.getElementById('poster-depth-track');
+  if (track) {
+    attachSwipe(track, {
+      onSwipeLeft: () => cycleSchoolPoster(1),
+      onSwipeRight: () => cycleSchoolPoster(-1)
+    });
+  }
   wrap.style.display = 'block';
 }
 
@@ -397,14 +733,15 @@ async function loadSchoolProfile() {
     }
     const osName = document.getElementById('os-brand-name');
     if (osName) osName.textContent = name;
+    const sideName = document.getElementById('sidebar-school-name');
+    if (sideName) sideName.textContent = name;
     const osDot = document.getElementById('os-brand-dot');
-    if (osDot) {
-      if (p.school_badge) {
-        osDot.innerHTML = `<img src="${escapeHtml(p.school_badge)}" alt="" style="width:100%; height:100%; object-fit:cover; border-radius:8px;">`;
-      } else {
-        osDot.textContent = (name.trim().charAt(0) || 'S').toUpperCase();
-      }
-    }
+    const sideDot = document.getElementById('sidebar-brand-dot');
+    const dotHtml = p.school_badge
+      ? `<img src="${escapeHtml(p.school_badge)}" alt="" style="width:100%; height:100%; object-fit:cover; border-radius:8px;">`
+      : (name.trim().charAt(0) || 'S').toUpperCase();
+    if (osDot) osDot.innerHTML = dotHtml;
+    if (sideDot) sideDot.innerHTML = dotHtml;
     schoolPosters = Array.isArray(p.posters) ? p.posters : [];
     renderPosterBanner();
     return p;
@@ -414,8 +751,13 @@ async function loadSchoolProfile() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  syncThemeKnobIcon();
+  initBentoDragDrop();
+  const displayRole = hasHeadSecurityAccess() && USER_ROLE === 'Teacher' ? 'TEACHER · HEAD OF SECURITY' : USER_ROLE;
   document.getElementById('user-display').textContent = USER_NAME;
-  document.getElementById('role-display').textContent = hasHeadSecurityAccess() && USER_ROLE === 'Teacher' ? 'TEACHER · HEAD OF SECURITY' : USER_ROLE;
+  document.getElementById('role-display').textContent = displayRole;
+  if (document.getElementById('sidebar-user-name')) document.getElementById('sidebar-user-name').textContent = USER_NAME;
+  if (document.getElementById('sidebar-role-name')) document.getElementById('sidebar-role-name').textContent = displayRole;
 
   const obTabBtn = document.getElementById('btn-dos-onboarding-tab');
   if (obTabBtn) obTabBtn.style.display = IS_TECH_USER ? 'inline-block' : 'none';
@@ -445,54 +787,77 @@ document.addEventListener('DOMContentLoaded', async () => {
   } else if (r === 'Security') {
     navigateModule('page-security');
   } else {
-    // DOS / Admin / Headteacher / CEO / Tech -> System Overview handles all classes & school telemetry
     navigateModule('page-dos');
   }
 });
 
 function buildTopModuleNav() {
   const nav = document.getElementById('top-module-nav');
+  const sideNav = document.getElementById('pc-sidebar-nav');
+  const mobileDock = document.getElementById('mobile-liquid-dock');
   const r = USER_ROLE;
   const isDOSOrAdmin = ['DOS', 'Admin', 'Headteacher', 'CEO', 'System Technician', 'Tech'].includes(r);
+
+  const icons = {
+    'page-dos': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
+    'page-finance': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
+    'page-library': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+    'page-attendance': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM17 17h4v4h-4z"/></svg>',
+    'page-security': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    'page-teacher': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+    'page-parent': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
+  };
 
   let buttons = [];
   if (isDOSOrAdmin) {
     buttons = [
-      { id: 'page-dos', label: 'System Overview' },
-      { id: 'page-finance', label: 'Finance DB' },
-      { id: 'page-library', label: 'Library' },
-      { id: 'page-attendance', label: 'QR / Fingerprint' },
-      { id: 'page-security', label: 'Security Gate' }
+      { id: 'page-dos', label: 'Overview', short: 'Dashboard' },
+      { id: 'page-finance', label: 'Finance DB', short: 'Finance' },
+      { id: 'page-library', label: 'Library', short: 'Library' },
+      { id: 'page-attendance', label: 'QR / Fingerprint', short: 'Scanner' },
+      { id: 'page-security', label: 'Security Gate', short: 'Gate' }
     ];
   } else if (r === 'Finance' || r === 'Accounts' || r === 'Bursar') {
     buttons = [
-      { id: 'page-finance', label: 'Finance Database' },
-      { id: 'page-library', label: 'Library' }
+      { id: 'page-finance', label: 'Finance Database', short: 'Finance' },
+      { id: 'page-library', label: 'Library', short: 'Library' }
     ];
   } else if (r === 'Teacher') {
     buttons = [
-      { id: 'page-teacher', label: 'My Timetable & Roll Call' },
-      { id: 'page-library', label: 'Library (Upload / Browse)' }
+      { id: 'page-teacher', label: 'Timetable & Roll Call', short: 'Classes' },
+      { id: 'page-library', label: 'Library', short: 'Library' }
     ];
     if (hasHeadSecurityAccess()) {
-      buttons.push({ id: 'page-security', label: 'Head of Security · Cards' });
-      buttons.push({ id: 'page-attendance', label: 'Gate Scanner' });
+      buttons.push({ id: 'page-security', label: 'Security · Cards', short: 'Security' });
+      buttons.push({ id: 'page-attendance', label: 'Gate Scanner', short: 'Scanner' });
     }
   } else if (r === 'Parent') {
     buttons = [
-      { id: 'page-parent', label: 'Parent & Visitor Cards' },
-      { id: 'page-library', label: 'Student Library (Ebooks / Papers)' }
+      { id: 'page-parent', label: 'Parent & Cards', short: 'Home' },
+      { id: 'page-library', label: 'Student Library', short: 'Library' }
     ];
   } else if (r === 'Security') {
     buttons = [
-      { id: 'page-security', label: 'Security Gate Scanner' },
-      { id: 'page-attendance', label: 'Attendance Scanner' }
+      { id: 'page-security', label: 'Security Gate', short: 'Security' },
+      { id: 'page-attendance', label: 'Attendance Scanner', short: 'Scanner' }
     ];
   }
 
-  nav.innerHTML = buttons.map(b =>
-    `<button class="top-nav-pill" data-nav="${b.id}" onclick="navigateModule('${b.id}')">${b.label}</button>`
-  ).join('');
+  if (nav) {
+    nav.innerHTML = buttons.map(b =>
+      `<button class="top-nav-pill" data-nav="${b.id}" onclick="navigateModule('${b.id}')">${b.label}</button>`
+    ).join('');
+  }
+  if (sideNav) {
+    sideNav.innerHTML = buttons.map(b =>
+      `<button type="button" class="sidebar-nav-item" data-nav="${b.id}" onclick="navigateModule('${b.id}')">${icons[b.id] || ''}<span>${b.label}</span></button>`
+    ).join('');
+  }
+  if (mobileDock) {
+    mobileDock.innerHTML = buttons.map(b =>
+      `<button type="button" class="dock-item" data-nav="${b.id}" onclick="navigateModule('${b.id}')">${icons[b.id] || ''}<span class="dock-lbl">${b.short || b.label}</span></button>`
+    ).join('');
+  }
 }
 
 function navigateModule(pageId, subTab) {
@@ -501,7 +866,7 @@ function navigateModule(pageId, subTab) {
   const target = document.getElementById(pageId);
   if (target) target.classList.add('active');
 
-  document.querySelectorAll('.top-nav-pill').forEach(b => {
+  document.querySelectorAll('[data-nav]').forEach(b => {
     b.classList.toggle('active', b.getAttribute('data-nav') === pageId);
   });
 
@@ -610,6 +975,7 @@ function renderClassTable(list) {
   }
   list.forEach(s => {
     const tr = document.createElement('tr');
+    tr.setAttribute('data-swipeable', '1');
     const feeBadge = s.percentage >= 100 ? 'badge-good' : (s.percentage >= 50 ? 'badge-warn' : 'badge-bad');
     const uniBadge = s.uniform_status === 'PAID' ? 'badge-good' : (s.uniform_status === 'PARTIAL' ? 'badge-warn' : 'badge-bad');
     tr.innerHTML = `
@@ -627,11 +993,17 @@ function renderClassTable(list) {
       <td>
         <button class="btn-primary btn-sm" onclick="appointParentPrompt(${s.id}, '${escapeHtml(s.full_name)}', '${escapeHtml(s.parent_name || '')}', '${escapeHtml(s.parent_phone || '')}')">Parent</button>
         <button class="btn-dark btn-sm" onclick="editStudentById(${s.id})">Edit</button>
-        <button class="btn-danger btn-sm" onclick="deleteStudentById(${s.id}, '${escapeHtml(s.full_name)}')">Delete</button>
+        <button class="btn-danger btn-sm" onclick="deleteStudentById(${s.id}, '${escapeHtml(s.full_name)}', this.closest('tr'))">Delete</button>
       </td>
     `;
+    attachSwipe(tr, {
+      onSwipeLeft: () => deleteStudentById(s.id, s.full_name, tr),
+      onSwipeRight: () => editStudentById(s.id)
+    });
     tbody.appendChild(tr);
   });
+  const classSearchQ = document.getElementById('student-search')?.value || '';
+  renderAvatarFan('class-avatar-fan', currentClassStudents, classSearchQ, (st) => editStudentById(st.id));
 }
 
 async function appointParentPrompt(studentId, studentName, curName, curPhone) {
@@ -786,17 +1158,21 @@ async function deleteCurrentStudent() {
   }
 }
 
-async function deleteStudentById(dbId, name) {
+async function deleteStudentById(dbId, name, rowEl) {
   if (!confirm(`Permanently delete student "${name}" and all their records?`)) return false;
-  const res = await apiFetch(`/api/students/${dbId}`, { method: 'DELETE' });
-  const data = await res.json();
-  if (!res.ok) {
-    alert(data.error || 'Failed to delete student.');
-    return false;
-  }
-  if (document.getElementById('page-finance').classList.contains('active')) loadFinanceLedger();
-  if (document.getElementById('page-class-table').classList.contains('active') && currentClassObj) openClassTable(currentClassObj);
-  return true;
+  return collapseAndDelete(rowEl, async () => {
+    const res = await apiFetch(`/api/students/${dbId}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || 'Failed to delete student.');
+      return false;
+    }
+    cachedDirectoryStudents = cachedDirectoryStudents.filter(s => s.id !== dbId);
+    pushToastStack('Student Removed', `${name} removed from directory.`);
+    if (document.getElementById('page-finance').classList.contains('active')) loadFinanceLedger();
+    if (document.getElementById('page-class-table').classList.contains('active') && currentClassObj) openClassTable(currentClassObj);
+    return true;
+  });
 }
 
 // ============================================================================
@@ -829,11 +1205,13 @@ async function loadFinanceLedger() {
   if (!res.ok) return;
   const data = await res.json();
 
-  document.getElementById('fin-kpi-students').textContent = data.summary.total_students;
-  document.getElementById('fin-kpi-collected').textContent = fmtMoney(data.summary.total_collected);
-  document.getElementById('fin-kpi-balance').textContent = fmtMoney(data.summary.total_balance);
-  document.getElementById('fin-kpi-nouniform').textContent = data.summary.no_uniform_count;
-  document.getElementById('fin-kpi-under50').textContent = data.summary.under_50_count;
+  animateOdometer('fin-kpi-students', data.summary.total_students);
+  animateOdometer('fin-kpi-collected', fmtMoney(data.summary.total_collected));
+  animateOdometer('fin-kpi-balance', fmtMoney(data.summary.total_balance));
+  animateOdometer('fin-kpi-nouniform', data.summary.no_uniform_count);
+  animateOdometer('fin-kpi-under50', data.summary.under_50_count);
+
+  renderAvatarFan('fin-avatar-fan', data.students || [], search, (st) => lookupStudentPaymentReport(st.student_id));
 
   const tbody = document.getElementById('fin-ledger-tbody');
   tbody.innerHTML = '';
@@ -846,6 +1224,7 @@ async function loadFinanceLedger() {
     const pctBadge = s.percentage >= 100 ? 'badge-good' : (s.percentage >= 50 ? 'badge-warn' : 'badge-bad');
     const uniBadge = s.uniform_status === 'PAID' ? 'badge-good' : (s.uniform_status === 'PARTIAL' ? 'badge-warn' : 'badge-bad');
     const tr = document.createElement('tr');
+    tr.setAttribute('data-swipeable', '1');
     tr.innerHTML = `
       <td><strong>${escapeHtml(s.student_id)}</strong></td>
       <td style="text-align:left;">${escapeHtml(s.full_name)}</td>
@@ -857,9 +1236,13 @@ async function loadFinanceLedger() {
       <td>
         <button class="btn-primary btn-sm" onclick="lookupStudentPaymentReport('${escapeHtml(s.student_id)}')">Report</button>
         <button class="btn-dark btn-sm" onclick="openRecordPaymentModal('${escapeHtml(s.student_id)}', '${escapeHtml(s.full_name)}')">+ Pay</button>
-        <button class="btn-danger btn-sm" onclick="deleteStudentById(${s.id}, '${escapeHtml(s.full_name)}')">Del</button>
+        <button class="btn-danger btn-sm" onclick="deleteStudentById(${s.id}, '${escapeHtml(s.full_name)}', this.closest('tr'))">Del</button>
       </td>
     `;
+    attachSwipe(tr, {
+      onSwipeLeft: () => deleteStudentById(s.id, s.full_name, tr),
+      onSwipeRight: () => lookupStudentPaymentReport(s.student_id)
+    });
     tbody.appendChild(tr);
   });
 }
@@ -1285,15 +1668,18 @@ async function loadOnboardingPosters() {
   box.innerHTML = rows.map(p => `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px;">
       <div style="font-size:12px;"><strong>${escapeHtml(p.title)}</strong> <span style="color:#64748b;">${escapeHtml(p.subtitle || '')}</span></div>
-      <button class="btn-danger btn-sm" onclick="deleteSchoolPoster(${p.id})">Remove</button>
+      <button class="btn-danger btn-sm" onclick="deleteSchoolPoster(${p.id}, this.closest('div'))">Remove</button>
     </div>
   `).join('') || '<div style="font-size:12px; color:#64748b;">No posters published yet.</div>';
 }
 
-async function deleteSchoolPoster(id) {
-  await apiFetch(`/api/school/posters/${id}`, { method: 'DELETE' });
-  await loadSchoolProfile();
-  loadOnboardingPosters();
+async function deleteSchoolPoster(id, rowEl) {
+  await collapseAndDelete(rowEl, async () => {
+    await apiFetch(`/api/school/posters/${id}`, { method: 'DELETE' });
+    await loadSchoolProfile();
+    loadOnboardingPosters();
+    pushToastStack('Poster Removed', 'Banner poster collapsed and deleted.');
+  });
 }
 
 async function saveSchoolOnboarding() {
@@ -1371,7 +1757,7 @@ async function loadOnboardingBooks() {
             <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(shareUrl)}, this)">Copy Teacher Link</button>
             <button class="btn-emerald btn-sm" onclick="promptSmsShare(${JSON.stringify(shareUrl)}, ${JSON.stringify(b.title)})">SMS Link</button>
             <a class="btn-primary btn-sm" style="text-decoration:none;" href="${escapeHtml(shareUrl)}" target="_blank" rel="noopener">Open</a>
-            <button class="btn-danger btn-sm" onclick="deleteOnboardingBook(${b.id})">Delete</button>
+            <button class="btn-danger btn-sm" onclick="deleteOnboardingBook(${b.id}, this.closest('tr'))">Delete</button>
           </div>
         </td>
       </tr>
@@ -1379,10 +1765,15 @@ async function loadOnboardingBooks() {
   }).join('') || '<tr><td colspan="5">No books added yet. Add a book above to generate share links for teachers.</td></tr>';
 }
 
-async function deleteOnboardingBook(id) {
+async function deleteOnboardingBook(id, rowEl) {
   if (!confirm('Remove this book?')) return;
-  const res = await apiFetch(`/api/school/library/${id}`, { method: 'DELETE' });
-  if (res.ok) loadOnboardingBooks();
+  await collapseAndDelete(rowEl, async () => {
+    const res = await apiFetch(`/api/school/library/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      loadOnboardingBooks();
+      pushToastStack('Book Removed', 'Book deleted from school onboarding catalog.');
+    }
+  });
 }
 
 function toggleOsLevelsDrawer() {
@@ -1463,20 +1854,21 @@ async function loadOsRecentMessages() {
 }
 
 async function loadDosOverview() {
+  initBentoDragDrop();
   const res = await apiFetch('/api/school/dos/overview');
   if (res.ok) {
     const d = await res.json();
     const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
     const attRate = Math.max(0, Math.min(100, Number(d.attendance_rate || 0)));
 
-    setText('dos-kpi-students', d.total_students ?? 0);
-    setText('dos-kpi-teachers', d.total_teachers ?? 0);
-    setText('dos-kpi-att', `${attRate}%`);
-    setText('dos-kpi-perf', `${d.average_performance ?? 0}%`);
-    setText('dos-kpi-blocked', d.blocked_buddy_punches ?? 0);
+    animateOdometer('dos-kpi-students', d.total_students ?? 0);
+    animateOdometer('dos-kpi-teachers', d.total_teachers ?? 0);
+    animateOdometer('dos-kpi-att', `${attRate}%`);
+    animateOdometer('dos-kpi-perf', `${d.average_performance ?? 0}%`);
+    animateOdometer('dos-kpi-blocked', d.blocked_buddy_punches ?? 0);
     setText('os-mix-att-pct', `${attRate}%`);
     setText('os-mix-teachers', d.total_teachers ?? 0);
-    setText('os-kpi-collected', typeof fmtMoney === 'function' ? fmtMoney(d.total_fees_collected || 0) : (d.total_fees_collected || 0));
+    animateOdometer('dos-kpi-collected', typeof fmtMoney === 'function' ? fmtMoney(d.total_fees_collected || 0) : (d.total_fees_collected || 0));
 
     const mixArc = document.getElementById('os-mix-arc');
     if (mixArc) mixArc.style.strokeDashoffset = (238 - (238 * attRate / 100)).toFixed(1);
@@ -1485,6 +1877,7 @@ async function loadDosOverview() {
   }
   loadSchoolLevels();
   loadOsRecentMessages();
+  loadDirectoryForFan(document.getElementById('os-global-search')?.value || '');
   const dateEl = document.getElementById('dos-graph-date');
   const dateVal = dateEl ? dateEl.value : '';
   loadAttendanceGraph('dos-class-graph', dateVal);
@@ -1565,26 +1958,38 @@ async function loadAttendanceGraph(containerId, dateVal) {
   }
 
   if (isOsBars) {
-    container.innerHTML = classes.map(c => {
-      const pct = Math.max(4, Math.min(100, Number(c.attendance_pct || 0)));
-      const label = (c.class_name || '').length > 6 ? c.class_name.slice(0, 6) : c.class_name;
+    const maxPct = Math.max(...classes.map(c => Number(c.attendance_pct || 0)), 1);
+    container.innerHTML = classes.map((c, idx) => {
+      const pct = Math.max(8, Math.min(100, Number(c.attendance_pct || 0)));
+      const isPeak = Number(c.attendance_pct || 0) === maxPct;
+      const label = (c.class_name || '').length > 7 ? c.class_name.slice(0, 7) : c.class_name;
       return `
-        <div class="os-bar-col" title="${escapeHtml(c.class_name)}: ${c.present_count}/${c.total_students} (${c.attendance_pct}%) | QR: ${c.qr_scans}, FP: ${c.fingerprint_scans}">
-          <div style="font-size:0.62rem; color:#bae6fd; font-weight:700;">${c.attendance_pct}%</div>
+        <div class="os-bar-col ${isPeak ? 'is-tapped' : ''}" data-bar-idx="${idx}" title="${escapeHtml(c.class_name)}: ${c.present_count}/${c.total_students} (${c.attendance_pct}%) | QR: ${c.qr_scans}, FP: ${c.fingerprint_scans}">
+          <div style="font-size:10px; color:var(--text-main); font-weight:800;">${c.attendance_pct}%</div>
           <div class="os-bar-track">
             <div class="os-bar-fill" style="height:${pct}%;"></div>
           </div>
-          <div style="font-size:0.65rem; color:#94a3b8; font-weight:700; white-space:nowrap;">${escapeHtml(label)}</div>
+          <div style="font-size:10px; color:var(--text-muted); font-weight:800; white-space:nowrap;">${escapeHtml(label)}</div>
         </div>
       `;
     }).join('');
+    container.querySelectorAll('.os-bar-col').forEach(col => {
+      col.addEventListener('click', () => {
+        container.querySelectorAll('.os-bar-col').forEach(b => b.classList.remove('is-tapped'));
+        col.classList.add('is-tapped');
+        const idx = parseInt(col.getAttribute('data-bar-idx'), 10);
+        const c = classes[idx];
+        const tip = document.getElementById('dos-bar-tooltip');
+        if (tip && c) tip.textContent = `${c.class_name}: ${c.present_count}/${c.total_students} present (${c.attendance_pct}%) · QR ${c.qr_scans} · FP ${c.fingerprint_scans}`;
+      });
+    });
     return;
   }
 
-  container.innerHTML = classes.map(c => {
-    const h = Math.max(4, Math.round((c.attendance_pct / 100) * 165));
+  container.innerHTML = classes.map((c, idx) => {
+    const h = Math.max(12, Math.round((c.attendance_pct / 100) * 145));
     return `
-      <div class="bar-col" title="${escapeHtml(c.class_name)}: ${c.present_count}/${c.total_students} (${c.attendance_pct}%) | QR: ${c.qr_scans}, FP: ${c.fingerprint_scans}">
+      <div class="bar-col ${idx === 0 ? 'is-tapped' : ''}" onclick="this.parentElement.querySelectorAll('.bar-col').forEach(x=>x.classList.remove('is-tapped')); this.classList.add('is-tapped');" title="${escapeHtml(c.class_name)}: ${c.present_count}/${c.total_students} (${c.attendance_pct}%) | QR: ${c.qr_scans}, FP: ${c.fingerprint_scans}">
         <div class="bar-pct-label">${c.attendance_pct}%</div>
         <div class="bar-fill" style="height:${h}px;"></div>
         <div class="bar-class-label">${escapeHtml(c.class_name)}</div>
@@ -1642,7 +2047,7 @@ async function loadDosTeachersAndTimetable() {
       <td>${escapeHtml(r.subject_name)}</td>
       <td>${escapeHtml((r.teacher_first || '') + ' ' + (r.teacher_last || ''))}</td>
       <td>${escapeHtml(r.room || '-')}</td>
-      <td><button class="btn-danger btn-sm" onclick="dosDeleteTimetable(${r.id})">Delete</button></td>
+      <td><button class="btn-danger btn-sm" onclick="dosDeleteTimetable(${r.id}, this.closest('tr'))">Delete</button></td>
     </tr>
   `).join('') || '<tr><td colspan="7">No timetable slots configured yet.</td></tr>';
 }
@@ -1681,7 +2086,7 @@ async function loadDosTrips() {
   box.innerHTML = rows.map(t => `
     <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:8px 12px; font-size:12px; display:flex; align-items:center; gap:10px;">
       <span><strong>${escapeHtml(t.title)}</strong> (${escapeHtml(t.destination || 'Trip')}) · ${escapeHtml(t.trip_date || '')} · Fee: <strong>${fmtMoney(t.fee_amount)}</strong> · ${escapeHtml(t.class_name || 'ALL')}</span>
-      <button class="btn-danger btn-sm" onclick="apiFetch('/api/school/trips/${t.id}', {method:'DELETE'}).then(loadDosTrips)">Del</button>
+      <button class="btn-danger btn-sm" onclick="collapseAndDelete(this.closest('div'), () => apiFetch('/api/school/trips/${t.id}', {method:'DELETE'}).then(loadDosTrips))">Del</button>
     </div>
   `).join('') || '<div style="font-size:12px; color:#64748b;">No term trips posted yet.</div>';
 }
@@ -1729,9 +2134,12 @@ async function dosCreateTimetableSlot() {
   loadDosTeachersAndTimetable();
 }
 
-async function dosDeleteTimetable(id) {
-  await apiFetch(`/api/school/timetable/${id}`, { method: 'DELETE' });
-  loadDosTeachersAndTimetable();
+async function dosDeleteTimetable(id, rowEl) {
+  await collapseAndDelete(rowEl, async () => {
+    await apiFetch(`/api/school/timetable/${id}`, { method: 'DELETE' });
+    loadDosTeachersAndTimetable();
+    pushToastStack('Timetable Updated', 'Slot removed from master schedule.');
+  });
 }
 
 async function dosLoadPerformanceAndNotes() {
@@ -1802,7 +2210,7 @@ async function dosPostNotice() {
   if (!title || !body) return alert('Title and body required.');
   const res = await apiFetch('/api/school/notices', { method: 'POST', body: JSON.stringify({ title, body }) });
   if (res.ok) {
-    alert('Notice published! It will display on the login banner.');
+    pushToastStack(title, body);
     document.getElementById('dos-notice-title').value = '';
     document.getElementById('dos-notice-body').value = '';
   }
@@ -1976,7 +2384,7 @@ async function startTeacherClass(classId, subjectId, className, subjectName) {
     return;
   }
   tbody.innerHTML = students.map(s => `
-    <tr data-student-id="${s.id}" data-roll-status="PRESENT">
+    <tr data-student-id="${s.id}" data-roll-status="PRESENT" data-swipeable="1">
       <td><strong>${escapeHtml(s.student_id)}</strong></td>
       <td style="text-align:left;">${escapeHtml(s.first_name)} ${escapeHtml(s.last_name)}</td>
       <td>${escapeHtml(s.gender || '-')}</td>
@@ -2001,6 +2409,13 @@ async function startTeacherClass(classId, subjectId, className, subjectName) {
       </td>
     </tr>
   `).join('');
+  tbody.querySelectorAll('tr[data-student-id]').forEach(tr => {
+    const anyBtn = tr.querySelector('.rc-toggle-btn');
+    attachSwipe(tr, {
+      onSwipeRight: () => { if (anyBtn) setRowRollStatus(anyBtn, 'PRESENT'); pushToastStack('Roll Call', 'Swiped Present'); },
+      onSwipeLeft: () => { if (anyBtn) setRowRollStatus(anyBtn, 'ABSENT'); pushToastStack('Roll Call', 'Swiped Absent'); }
+    });
+  });
   updateRollCallSummary();
   panel.scrollIntoView({ behavior: 'smooth' });
 }
@@ -2045,7 +2460,7 @@ async function saveTeacherLessonNote() {
   document.getElementById('tn-url').value = '';
   if (fileEl) fileEl.value = '';
   loadActiveClassNotesAndBooks();
-  alert('Lesson notes saved! Anyone can now access them via the phone link or QR code.');
+  pushToastStack('Lesson Note Published', `${title} — ready for phone access & SMS.`);
 }
 
 async function loadActiveClassNotesAndBooks() {
@@ -2072,7 +2487,7 @@ async function loadActiveClassNotesAndBooks() {
           <div style="display:flex; gap:6px;">
             <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(link)}, this)">Copy Link</button>
             <a class="btn-primary btn-sm" style="text-decoration:none;" href="${escapeHtml(link)}" target="_blank" rel="noopener">Phone</a>
-            <button class="btn-danger btn-sm" onclick="deleteTeacherLessonNote(${n.id})">Del</button>
+            <button class="btn-danger btn-sm" onclick="deleteTeacherLessonNote(${n.id}, this.closest('div').parentElement)">Del</button>
           </div>
         </div>
       `;
@@ -2100,10 +2515,15 @@ async function loadActiveClassNotesAndBooks() {
   box.innerHTML = html;
 }
 
-async function deleteTeacherLessonNote(id) {
+async function deleteTeacherLessonNote(id, cardEl) {
   if (!confirm('Delete this lesson note?')) return;
-  const res = await apiFetch(`/api/school/lesson-notes/${id}`, { method: 'DELETE' });
-  if (res.ok) loadActiveClassNotesAndBooks();
+  await collapseAndDelete(cardEl, async () => {
+    const res = await apiFetch(`/api/school/lesson-notes/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      loadActiveClassNotesAndBooks();
+      pushToastStack('Note Deleted', 'Lesson note collapsed and removed.');
+    }
+  });
 }
 
 async function saveTeacherComment(studentId, btnEl) {
@@ -2122,7 +2542,8 @@ async function saveTeacherComment(studentId, btnEl) {
   if (!res.ok) return alert('Failed to save comment.');
   inputEl.value = '';
   btnEl.textContent = 'Sent!';
-  btnEl.style.background = '#16a34a';
+  btnEl.style.background = '#10b981';
+  pushToastStack('Note Sent to Parent', prefix + note_text);
 }
 
 function markAllSessionPresent() {
@@ -2812,7 +3233,7 @@ async function loadLibraryResources() {
             <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(shareUrl)}, this)">Share Link</button>
             <button class="btn-emerald btn-sm" onclick="promptSmsShare(${JSON.stringify(shareUrl)}, ${JSON.stringify(r.title)})">SMS Link</button>
             <button class="btn-primary btn-sm" onclick="downloadLibraryResource(${r.id})">Open / Download</button>
-            ${canDelete ? `<button class="btn-danger btn-sm" onclick="deleteLibraryResource(${r.id})">Delete</button>` : ''}
+            ${canDelete ? `<button class="btn-danger btn-sm" onclick="deleteLibraryResource(${r.id}, this.closest('.panel-card'))">Delete</button>` : ''}
           </div>
         </div>
       </div>
@@ -2839,10 +3260,15 @@ async function downloadLibraryResource(id) {
   loadLibraryResources();
 }
 
-async function deleteLibraryResource(id) {
+async function deleteLibraryResource(id, cardEl) {
   if (!confirm('Delete this library resource?')) return;
-  const res = await apiFetch(`/api/school/library/${id}`, { method: 'DELETE' });
-  if (res.ok) loadLibraryResources();
+  await collapseAndDelete(cardEl, async () => {
+    const res = await apiFetch(`/api/school/library/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      loadLibraryResources();
+      pushToastStack('Library Updated', 'Resource collapsed and removed.');
+    }
+  });
 }
 
 // ============================================================================
@@ -2873,6 +3299,13 @@ async function showLoginNewsBanner() {
   loginNewsIdx = 0;
   renderLoginNewsBannerItem();
   banner.style.display = 'block';
+  attachSwipe(banner, {
+    onSwipeLeft: () => cycleLoginNews(1),
+    onSwipeRight: () => dismissLoginNewsBanner()
+  });
+  loginNewsItems.slice(0, 3).forEach(item => {
+    pushToastStack(item.title || 'School Notice', item.body || '', { duration: 8500 });
+  });
 }
 
 function renderLoginNewsBannerItem() {

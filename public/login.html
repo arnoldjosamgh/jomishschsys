@@ -6,22 +6,55 @@
   <title>School Management Systems - Sign In</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('jomish_theme') || 'light';
+        if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+        if (/android/i.test(navigator.userAgent || '')) {
+          document.documentElement.classList.add('is-android-device');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <style>
     :root {
-      --bg-canvas: #f8fafc;
-      --app-bg: #ffffff;
-      --brand-primary: #0284c7;
-      --brand-primary-dark: #0369a1;
-      --brand-primary-glow: rgba(2, 132, 199, 0.35);
+      --bg-canvas: #efeff2;
+      --surface: #f4f4f6;
+      --surface-card: #f6f6f8;
+      --surface-inset: #ececef;
+      --text-main: #18181b;
+      --text-muted: #71717a;
       --accent-orange: #f97316;
-      --accent-cyan: #38bdf8;
-      --accent-red: #ff4757;
-      --dark-banner-top: #0f172a;
-      --dark-banner-bot: #1e293b;
-      --input-bg: #f1f5f9;
-      --input-border: #cbd5e1;
-      --input-text: #0f172a;
+      --accent-orange-soft: #ffedd5;
+      --accent-violet: #7c5dfa;
+      --accent-violet-glow: rgba(124, 93, 250, 0.25);
+      --accent-red: #ef4444;
+      --accent-emerald: #10b981;
+      --neu-shadow-out: 10px 10px 24px rgba(166, 166, 178, 0.42), -10px -10px 24px rgba(255, 255, 255, 0.92);
+      --neu-shadow-sm: 5px 5px 12px rgba(166, 166, 178, 0.36), -5px -5px 12px rgba(255, 255, 255, 0.95);
+      --neu-shadow-in: inset 4px 4px 9px rgba(166, 166, 178, 0.38), inset -4px -4px 9px rgba(255, 255, 255, 0.92);
+      --border-soft: rgba(255, 255, 255, 0.8);
+      --wipe-x: 50vw;
+      --wipe-y: 40px;
+    }
+
+    html[data-theme="dark"] {
+      --bg-canvas: #111115;
+      --surface: #17171c;
+      --surface-card: #1a1a20;
+      --surface-inset: #121216;
+      --text-main: #f4f4f5;
+      --text-muted: #a1a1aa;
+      --accent-orange: #fb923c;
+      --accent-orange-soft: rgba(249, 115, 22, 0.16);
+      --accent-violet: #8b72ff;
+      --accent-violet-glow: rgba(139, 114, 255, 0.28);
+      --neu-shadow-out: 12px 12px 26px rgba(0, 0, 0, 0.65), -8px -8px 20px rgba(255, 255, 255, 0.035);
+      --neu-shadow-sm: 5px 5px 12px rgba(0, 0, 0, 0.58), -4px -4px 10px rgba(255, 255, 255, 0.04);
+      --neu-shadow-in: inset 4px 4px 10px rgba(0, 0, 0, 0.68), inset -3px -3px 8px rgba(255, 255, 255, 0.03);
+      --border-soft: rgba(255, 255, 255, 0.07);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -29,436 +62,953 @@
     html {
       overflow-y: auto;
       overflow-x: hidden;
+      background: var(--bg-canvas);
     }
 
     body {
       font-family: 'Plus Jakarta Sans', sans-serif;
       background: var(--bg-canvas);
-      color: #0f172a;
-      display: flex;
-      justify-content: center;
+      color: var(--text-main);
       min-height: 100dvh;
       width: 100%;
+      transition: background 0.3s ease, color 0.3s ease;
     }
 
-    .app-viewport {
-      width: 100%;
-      min-height: 100dvh;
-      background: var(--app-bg);
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-start;
-      position: relative;
+    /* Circular dark-mode wipe using View Transitions */
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+      animation: none;
+      mix-blend-mode: normal;
+    }
+    ::view-transition-new(root) {
+      z-index: 9999;
+      animation: themeCircleWipe 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes themeCircleWipe {
+      from { clip-path: circle(0px at var(--wipe-x) var(--wipe-y)); }
+      to { clip-path: circle(155vmax at var(--wipe-x) var(--wipe-y)); }
     }
 
-    /* TOP BANNER (PHOTO 1) */
-    .top-hero-banner {
-      width: 100%;
-      background: linear-gradient(160deg, var(--dark-banner-top) 0%, var(--dark-banner-bot) 100%);
-      border-bottom-left-radius: 60px;
-      border-bottom-right-radius: 60px;
-      padding: 34px 20px 42px 20px;
-      text-align: center;
-      position: relative;
-      box-shadow: 0 12px 30px -5px rgba(15, 23, 42, 0.35);
-      border-bottom: 3px solid rgba(56, 189, 248, 0.25);
+    /* Fallback wipe overlay when View Transitions API is unavailable */
+    .theme-wipe-fallback {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9998;
+      clip-path: circle(0px at var(--wipe-x) var(--wipe-y));
+      animation: fallbackWipe 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes fallbackWipe {
+      0% { clip-path: circle(0px at var(--wipe-x) var(--wipe-y)); opacity: 0.95; }
+      75% { clip-path: circle(155vmax at var(--wipe-x) var(--wipe-y)); opacity: 0.9; }
+      100% { clip-path: circle(155vmax at var(--wipe-x) var(--wipe-y)); opacity: 0; }
     }
 
-    .title-school {
-      font-family: 'Permanent Marker', cursive;
-      font-size: clamp(38px, 4.8vw, 60px);
-      line-height: 1;
-      color: var(--accent-orange);
-      text-transform: uppercase;
-      letter-spacing: 3px;
-      transform: rotate(-3deg);
-      display: block;
-      text-shadow: 0 5px 18px rgba(249, 115, 22, 0.45);
-    }
-
-    .title-management {
-      font-family: 'Permanent Marker', cursive;
-      font-size: clamp(42px, 5.2vw, 68px);
-      line-height: 1.05;
-      color: var(--accent-orange);
-      text-transform: uppercase;
-      letter-spacing: 2px;
-      transform: rotate(-4deg);
-      display: block;
-      margin-top: -4px;
-      text-shadow: 0 5px 18px rgba(249, 115, 22, 0.45);
-    }
-
-    .title-systems {
-      font-family: 'Permanent Marker', cursive;
-      font-size: clamp(48px, 5.8vw, 76px);
-      line-height: 0.9;
-      color: var(--accent-cyan);
-      transform: rotate(-7deg);
-      display: inline-block;
-      margin-top: -18px;
-      margin-left: 110px;
-      text-shadow: 0 5px 22px rgba(56, 189, 248, 0.55);
-    }
-
-    /* LOGIN AREA */
-    .login-content {
-      padding: 32px 30px 20px 30px;
+    /* TOAST STACK FOR NOTES / SMS / LOGIN FEEDBACK */
+    .toast-stack-host {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5000;
+      width: min(92vw, 440px);
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 20px;
-      flex: 1;
-      justify-content: center;
+      pointer-events: none;
+    }
+    .toast-pill-item {
+      pointer-events: auto;
       width: 100%;
-      max-width: 660px;
-      margin: 0 auto;
-    }
-
-    .mode-switcher {
+      background: rgba(24, 24, 28, 0.92);
+      backdrop-filter: blur(16px);
+      color: #f4f4f5;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 26px;
+      padding: 10px 14px;
       display: flex;
+      align-items: center;
       gap: 10px;
-      background: #f1f5f9;
-      padding: 6px;
-      border-radius: 30px;
-      border: 1px solid #cbd5e1;
-      margin-bottom: 6px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.28);
+      margin-top: 6px;
+      cursor: pointer;
+      touch-action: pan-y;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      animation: toastPopIn 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .toast-pill-item:not(:first-child) {
+      transform: scale(0.95) translateY(-4px);
+      opacity: 0.88;
+    }
+    .toast-stack-host.expanded .toast-pill-item:not(:first-child) {
+      transform: scale(1) translateY(0);
+      opacity: 1;
+    }
+    @keyframes toastPopIn {
+      from { opacity: 0; transform: translateY(-16px) scale(0.92); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .toast-icon-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(249, 115, 22, 0.2);
+      border: 1px solid rgba(251, 146, 60, 0.55);
+      color: #fb923c;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .toast-body {
+      flex: 1;
+      min-width: 0;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+    .toast-body strong { color: #ffffff; font-weight: 800; }
+    .toast-text-line {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #d4d4d8;
+    }
+    .toast-stack-host.expanded .toast-text-line { white-space: normal; }
+    .toast-chevron-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.1);
+      color: #e4e4e7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
     }
 
-    .mode-pill {
-      padding: 9px 22px;
-      border-radius: 24px;
+    /* SPLIT SCREEN DESKTOP LAYOUT */
+    .split-shell {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      min-height: 100dvh;
+      width: 100%;
+    }
+
+    /* LEFT PHOTO PANE (PC ONLY) */
+    .login-photo-pane {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: clamp(24px, 3vw, 44px);
+      background: #141418;
+      color: #ffffff;
+    }
+    .login-photo-pane img.hero-book-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      transform: scale(1.02);
+    }
+    .login-photo-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(17, 17, 21, 0.56) 0%, rgba(17, 17, 21, 0.18) 45%, rgba(17, 17, 21, 0.82) 100%);
+    }
+    .photo-top-row, .photo-bottom-row {
+      position: relative;
+      z-index: 2;
+    }
+    .photo-brand-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(24, 24, 28, 0.68);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+    }
+    .photo-brand-chip img {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+    .photo-headline {
+      font-size: clamp(28px, 3.1vw, 42px);
+      font-weight: 900;
+      line-height: 1.08;
+      letter-spacing: -0.9px;
+      margin-bottom: 10px;
+      text-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+    .photo-headline span { color: #fb923c; }
+    .photo-sub {
+      font-size: 14px;
+      color: rgba(244, 244, 245, 0.86);
+      max-width: 440px;
+      line-height: 1.5;
+      font-weight: 500;
+    }
+    .login-poster-strip {
+      display: none;
+      margin-top: 16px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: rgba(20, 20, 25, 0.8);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      max-width: 420px;
+    }
+    .login-poster-strip img {
+      width: 100%;
+      max-height: 110px;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* RIGHT NEUMORPHIC AUTH PANE */
+    .login-auth-pane {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(18px, 3vw, 40px);
+      background: var(--bg-canvas);
+    }
+
+    .auth-header-bar {
+      width: 100%;
+      max-width: 430px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .soft-headline {
+      font-size: clamp(20px, 2.2vw, 25px);
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      line-height: 1.15;
+    }
+    .soft-headline span { color: var(--accent-violet); }
+
+    /* Sun / Moon Toggle Pill */
+    .theme-pill-toggle {
+      width: 64px;
+      height: 34px;
+      border-radius: 999px;
+      border: 1px solid var(--border-soft);
+      background: var(--surface-inset);
+      box-shadow: var(--neu-shadow-in);
+      padding: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .theme-pill-knob {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--surface-card);
+      box-shadow: var(--neu-shadow-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-orange);
+      transform: translateX(0);
+      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s;
+    }
+    html[data-theme="dark"] .theme-pill-knob {
+      transform: translateX(28px);
+      color: var(--accent-violet);
+    }
+
+    /* MAIN NEUMORPHIC CARD */
+    .neu-login-card {
+      width: 100%;
+      max-width: 430px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 34px;
+      padding: clamp(20px, 3vw, 30px);
+      box-shadow: var(--neu-shadow-out);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    /* SHIELD EMBLEM RING */
+    .shield-ring-wrap {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: var(--surface-card);
+      box-shadow: var(--neu-shadow-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      transition: box-shadow 0.25s, border-color 0.25s;
+      border: 2.5px solid transparent;
+    }
+    .shield-inner {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: var(--surface-card);
+      box-shadow: var(--neu-shadow-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      transition: color 0.25s;
+    }
+    .shield-ring-wrap.is-error {
+      border-color: var(--accent-red);
+      box-shadow: 0 0 22px rgba(239, 68, 68, 0.35), var(--neu-shadow-sm);
+      animation: shakeGentle 0.42s ease;
+    }
+    .shield-ring-wrap.is-error .shield-inner { color: var(--accent-red); }
+    .shield-ring-wrap.is-ok {
+      border-color: var(--accent-emerald);
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.28), var(--neu-shadow-sm);
+    }
+    .shield-ring-wrap.is-ok .shield-inner { color: var(--accent-emerald); }
+
+    @keyframes shakeGentle {
+      0%, 100% { transform: translateX(0); }
+      22% { transform: translateX(-7px); }
+      45% { transform: translateX(7px); }
+      68% { transform: translateX(-4px); }
+      85% { transform: translateX(4px); }
+    }
+
+    /* SEGMENTED MODE SWITCHER */
+    .neu-mode-tabs {
+      width: 100%;
+      background: var(--surface-inset);
+      box-shadow: var(--neu-shadow-in);
+      border-radius: 18px;
+      padding: 4px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+    .neu-tab-btn {
       border: none;
       background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
       font-weight: 800;
-      font-size: 13px;
-      color: #475569;
+      font-size: 12px;
+      padding: 10px 12px;
+      border-radius: 14px;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: all 0.22s ease;
     }
-
-    .mode-pill.active {
-      background: #0f172a;
-      color: var(--accent-cyan);
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+    .neu-tab-btn.active {
+      background: var(--surface-card);
+      color: var(--text-main);
+      box-shadow: var(--neu-shadow-sm);
     }
 
     .auth-panel {
       display: none;
+      width: 100%;
       flex-direction: column;
       align-items: center;
-      gap: 22px;
+      gap: 13px;
+    }
+    .auth-panel.active { display: flex; }
+
+    /* INSET INPUTS */
+    .neu-field-group {
       width: 100%;
-    }
-
-    .auth-panel.active {
       display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .neu-field-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      padding-left: 6px;
+    }
+    .neu-input {
+      width: 100%;
+      height: 48px;
+      border-radius: 16px;
+      border: 1.5px solid transparent;
+      background: var(--surface-inset);
+      box-shadow: var(--neu-shadow-in);
+      padding: 0 16px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-main);
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .neu-input:focus {
+      border-color: var(--accent-violet);
+      box-shadow: 0 0 0 3px var(--accent-violet-glow), var(--neu-shadow-in);
     }
 
-    .login-row {
+    /* 6-DIGIT SOFT NEUMORPHIC OTP SLOTS */
+    .otp-slots-wrap {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      width: 100%;
+      margin: 2px 0;
+    }
+    .otp-slot {
+      height: 54px;
+      border-radius: 14px;
+      background: var(--surface-inset);
+      box-shadow: var(--neu-shadow-in);
+      border: 2px solid transparent;
       display: flex;
       align-items: center;
-      width: 100%;
-      justify-content: space-between;
-      gap: 20px;
-    }
-
-    .login-row label {
-      font-weight: 800;
-      font-size: 16px;
-      letter-spacing: 0.8px;
-      color: #0f172a;
-      width: 170px;
-      flex-shrink: 0;
-    }
-
-    .login-input {
-      flex: 1;
-      background: var(--input-bg);
-      border: 2px solid var(--input-border);
-      outline: none;
-      height: 50px;
-      border-radius: 10px;
-      padding: 0 18px;
-      font-size: 16px;
-      font-weight: 600;
-      color: var(--input-text);
-      transition: all 0.2s ease;
-    }
-
-    .login-input:focus {
-      background: #ffffff;
-      border-color: var(--brand-primary);
-      box-shadow: 0 0 0 4px var(--brand-primary-glow);
-    }
-
-    .btn-login {
-      background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-primary-dark) 100%);
-      color: #ffffff;
-      font-weight: 800;
-      font-size: 16px;
-      letter-spacing: 0.8px;
-      padding: 13px 65px;
-      border-radius: 35px;
-      border: none;
-      cursor: pointer;
-      box-shadow: 0 10px 25px var(--brand-primary-glow);
-      transition: all 0.2s;
-    }
-
-    .btn-login:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 14px 28px rgba(2, 132, 199, 0.45);
-    }
-
-    .btn-secondary-pill {
-      background: #0f172a;
-      color: var(--accent-cyan);
-      font-weight: 800;
-      font-size: 13px;
-      padding: 10px 22px;
-      border-radius: 25px;
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-
-    .btn-secondary-pill:hover {
-      background: var(--brand-primary);
-      color: #fff;
-    }
-
-    .demo-bar {
-      display: flex;
-      flex-wrap: wrap;
       justify-content: center;
-      gap: 8px;
-      margin-top: 4px;
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--text-main);
+      cursor: pointer;
+      transition: border-color 0.18s, transform 0.18s, color 0.18s;
+      user-select: none;
     }
+    .otp-slot.active {
+      border-color: var(--accent-violet);
+      box-shadow: 0 0 0 3px var(--accent-violet-glow), var(--neu-shadow-in);
+    }
+    .otp-slot.error {
+      border-color: var(--accent-red);
+      color: var(--accent-red);
+    }
+    .otp-caret {
+      width: 2px;
+      height: 22px;
+      background: var(--accent-violet);
+      animation: blinkCaret 1s steps(2, start) infinite;
+    }
+    @keyframes blinkCaret { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 
-    .demo-chip {
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      color: #0f172a;
-      padding: 6px 14px;
-      border-radius: 18px;
+    /* SMS AUTOFILL PILL */
+    .sms-autofill-chip {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--surface-card);
+      box-shadow: var(--neu-shadow-sm);
+      border: 1px solid var(--border-soft);
       font-size: 12px;
       font-weight: 700;
+      color: var(--text-muted);
       cursor: pointer;
-      transition: all 0.15s;
+      transition: transform 0.15s;
     }
+    .sms-autofill-chip:hover { transform: translateY(-1px); }
+    .sms-autofill-chip strong { color: var(--text-main); letter-spacing: 1px; }
 
-    .demo-chip:hover {
-      background: #0f172a;
-      color: var(--accent-cyan);
-      border-color: #0f172a;
-    }
-
-    .msg-box {
-      display: none;
-      padding: 10px 18px;
-      border-radius: 10px;
-      font-size: 13px;
-      font-weight: 700;
+    /* EMBOSSED KEYPAD GRID */
+    .neu-keypad {
       width: 100%;
-      text-align: center;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 2px;
     }
-    .msg-error { color: #b91c1c; background: #fee2e2; border: 1px solid #f87171; }
-    .msg-info { color: #0369a1; background: #e0f2fe; border: 1px solid #38bdf8; }
-
-    @media (max-width: 600px) {
-      .top-hero-banner { border-bottom-left-radius: 30px; border-bottom-right-radius: 30px; padding: 20px 14px 26px 14px; }
-      .login-content { padding: 18px 16px 16px 16px; gap: 14px; }
-      .mode-switcher { flex-wrap: wrap; border-radius: 16px; justify-content: center; }
-      .mode-pill { font-size: 12px; padding: 8px 14px; }
-      .login-row { flex-direction: column; align-items: stretch; gap: 6px; }
-      .login-row label { width: auto; font-size: 13px; }
-      .btn-login { width: 100%; padding: 13px 20px; }
-      .title-systems { margin-left: 32px; }
-    }
-    .btn-biometric {
-      background: #059669;
-      color: #ffffff;
-      border: 1px solid rgba(255,255,255,0.2);
+    .neu-key {
+      height: 50px;
       border-radius: 14px;
-      padding: 12px 22px;
+      border: 1px solid var(--border-soft);
+      background: var(--surface-card);
+      box-shadow: var(--neu-shadow-sm);
+      color: var(--text-main);
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.05;
+      transition: transform 0.1s ease, box-shadow 0.15s ease;
+    }
+    .neu-key:active {
+      box-shadow: var(--neu-shadow-in);
+      transform: scale(0.97);
+    }
+    .neu-key-num { font-size: 17px; font-weight: 800; }
+    .neu-key-sub { font-size: 8px; font-weight: 800; letter-spacing: 0.9px; color: var(--text-muted); margin-top: 2px; }
+    .neu-key.is-violet { color: var(--accent-violet); }
+
+    /* ACTION BUTTONS */
+    .btn-primary-pill {
+      width: 100%;
+      height: 48px;
+      border-radius: 16px;
+      border: none;
+      background: linear-gradient(135deg, #f97316 0%, #fb923c 100%);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 14px;
       font-weight: 800;
-      font-size: 13px;
+      letter-spacing: 0.3px;
+      cursor: pointer;
+      box-shadow: 0 10px 22px rgba(249, 115, 22, 0.32);
+      transition: transform 0.16s, box-shadow 0.16s;
+    }
+    .btn-primary-pill:hover { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(249, 115, 22, 0.42); }
+    .btn-primary-pill:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    .btn-soft-pill {
+      background: var(--surface-card);
+      box-shadow: var(--neu-shadow-sm);
+      border: 1px solid var(--border-soft);
+      color: var(--text-main);
+      border-radius: 14px;
+      padding: 9px 14px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 9px;
-      box-shadow: 0 8px 20px rgba(5, 150, 105, 0.28);
-      transition: transform 0.15s, background 0.16s;
-      width: 100%;
-      max-width: 340px;
+      gap: 7px;
+      transition: transform 0.14s, color 0.16s;
     }
-    .btn-biometric:hover { background: #047857; transform: translateY(-1px); }
-    .login-poster-strip {
-      display: none;
-      width: 100%;
-      max-width: 640px;
-      border-radius: 16px;
-      overflow: hidden;
-      border: 1px solid #cbd5e1;
-      background: #0f172a;
-      color: #fff;
-      position: relative;
+    .btn-soft-pill:hover { transform: translateY(-1px); }
+    .btn-soft-pill.active {
+      background: var(--accent-orange-soft);
+      color: var(--accent-orange);
+      border-color: rgba(249, 115, 22, 0.45);
     }
-    .login-poster-strip img {
+
+    .demo-chips-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
       width: 100%;
-      max-height: 150px;
-      object-fit: cover;
-      display: block;
     }
-    .login-school-chip {
+    .demo-chip {
+      background: var(--surface-card);
+      box-shadow: var(--neu-shadow-sm);
+      border: 1px solid var(--border-soft);
+      color: var(--text-muted);
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: color 0.15s, transform 0.15s;
+    }
+    .demo-chip:hover { color: var(--accent-orange); transform: translateY(-1px); }
+
+    .status-line {
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      min-height: 16px;
+      color: var(--text-muted);
+    }
+    .status-line.error { color: var(--accent-red); }
+    .status-line.info { color: var(--accent-emerald); }
+
+    .mobile-school-badge {
       display: none;
       align-items: center;
-      justify-content: center;
-      gap: 10px;
-      margin-bottom: 8px;
-      color: #f8fafc;
+      gap: 8px;
+      font-size: 12px;
       font-weight: 800;
-      font-size: 15px;
+      color: var(--text-muted);
     }
-    .login-school-chip img {
-      width: 36px;
-      height: 36px;
-      border-radius: 9px;
+    .mobile-school-badge img {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
       object-fit: cover;
-      border: 1px solid rgba(255,255,255,0.3);
     }
+
+    /* ON ANDROID OR PHONES (< 900px): NO PHOTO, JUST SOFT NEUMORPHIC LOGIN */
+    @media (max-width: 900px) {
+      .split-shell { grid-template-columns: 1fr; }
+      .login-photo-pane { display: none !important; }
+      .mobile-school-badge.has-school { display: inline-flex; }
+    }
+    html.is-android-device .split-shell { grid-template-columns: 1fr; }
+    html.is-android-device .login-photo-pane { display: none !important; }
+    html.is-android-device .mobile-school-badge.has-school { display: inline-flex; }
   </style>
 </head>
 <body>
 
-  <div class="app-viewport">
-    <!-- TOP BANNER -->
-    <div class="top-hero-banner">
-      <div id="login-school-chip" class="login-school-chip">
-        <img id="login-school-badge" src="" alt="" style="display:none;">
-        <span id="login-school-name"></span>
+  <!-- STACKED TOAST HOST -->
+  <div id="toast-stack-host" class="toast-stack-host" onclick="this.classList.toggle('expanded')"></div>
+
+  <div class="split-shell">
+    <!-- LEFT: OPEN BOOKS PHOTO (DESKTOP / PC ONLY, HIDDEN ON ANDROID) -->
+    <div class="login-photo-pane">
+      <img src="/assets/login-books.jpg" alt="Open School Books" class="hero-book-bg">
+      <div class="login-photo-scrim"></div>
+
+      <div class="photo-top-row">
+        <div class="photo-brand-chip">
+          <img id="login-school-badge" src="" alt="" style="display:none;">
+          <span id="login-school-name">School Management Systems</span>
+        </div>
       </div>
-      <span class="title-school">SCHOOL</span>
-      <span class="title-management">MANAGEMENT</span>
-      <span class="title-systems">systems</span>
+
+      <div class="photo-bottom-row">
+        <h1 class="photo-headline">Every campus role,<br><span>unified &amp; live.</span></h1>
+        <p class="photo-sub">DOS Oversight, Finance &amp; SchoolPay, Teacher Roll Call &amp; Phone Notes, Parent Portal &amp; Visitor Passes, and Anti-Buddy-Punch Gate Security.</p>
+        <div id="login-poster-strip" class="login-poster-strip">
+          <img id="login-poster-img" src="" alt="School Poster">
+          <div id="login-poster-caption" style="padding:8px 12px; font-size:12px; font-weight:700; color:#f4f4f5;"></div>
+        </div>
+      </div>
     </div>
 
-    <!-- LOGIN AREA -->
-    <div class="login-content">
-      <div id="login-poster-strip" class="login-poster-strip">
-        <img id="login-poster-img" src="" alt="School Poster">
-        <div id="login-poster-caption" style="padding:8px 14px; font-size:12px; font-weight:700; color:#e2e8f0;"></div>
-      </div>
-
-      <div class="mode-switcher">
-        <button type="button" class="mode-pill active" id="tab-staff" onclick="switchAuthMode('staff')">Staff / DOS / Finance / Teacher / Security</button>
-        <button type="button" class="mode-pill" id="tab-parent" onclick="switchAuthMode('parent')">Parent (Phone &amp; OTP)</button>
-      </div>
-
-      <div id="error-msg" class="msg-box msg-error"></div>
-      <div id="info-msg" class="msg-box msg-info"></div>
-
-      <!-- BIOMETRIC PASSKEY UNLOCK (FINGERPRINT / FACE ID) -->
-      <button type="button" class="btn-biometric" id="btn-passkey-unlock" onclick="unlockWithPasskey()">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
-        <span>Sign In with Fingerprint / Face ID</span>
-      </button>
-
-      <!-- STAFF LOGIN -->
-      <form class="auth-panel active" id="staff-login-form">
-        <div class="login-row">
-          <label for="username">USER NAME</label>
-          <input type="text" id="username" class="login-input" placeholder="e.g. TSCH00001" required autofocus>
+    <!-- RIGHT: SOFT NEUMORPHIC LOGIN SCREEN -->
+    <div class="login-auth-pane">
+      <div class="auth-header-bar">
+        <div>
+          <div id="mobile-school-chip" class="mobile-school-badge">
+            <img id="mobile-school-img" src="" alt="" style="display:none;">
+            <span id="mobile-school-text">School Management</span>
+          </div>
+          <div class="soft-headline">Welcome back,<br><span>sign in smoothly</span></div>
         </div>
 
-        <div class="login-row">
-          <label for="password">PASSWORD</label>
-          <input type="password" id="password" class="login-input" placeholder="••••••••" required>
-        </div>
+        <button type="button" class="theme-pill-toggle" id="btn-theme-wipe" aria-label="Toggle dark mode" onclick="toggleThemeWithWipe(this)">
+          <span class="theme-pill-knob" id="theme-knob-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </span>
+        </button>
+      </div>
 
-        <button type="submit" class="btn-login" id="btn-login">Login</button>
-
-        <div style="text-align:center;">
-          <div style="font-size:11px; font-weight:800; color:#64748b; text-transform:uppercase; letter-spacing:1px; margin-bottom:8px;">Quick Role Demo Access</div>
-          <div class="demo-bar">
-            <button type="button" class="demo-chip" onclick="tryRoleDemo('DOS')">DOS Oversight</button>
-            <button type="button" class="demo-chip" onclick="tryRoleDemo('Finance')">Finance</button>
-            <button type="button" class="demo-chip" onclick="tryRoleDemo('Teacher')">Teacher</button>
-            <button type="button" class="demo-chip" onclick="tryRoleDemo('Security')">Security Gate</button>
-            <button type="button" class="demo-chip" onclick="tryRoleDemo('Tech')">System Tech</button>
+      <div class="neu-login-card">
+        <!-- SHIELD ICON -->
+        <div id="shield-ring" class="shield-ring-wrap">
+          <div class="shield-inner">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </div>
         </div>
-      </form>
 
-      <!-- PARENT PHONE LOGIN (OTP · PASSWORD · SMS PASSWORD RESET) -->
-      <form class="auth-panel" id="parent-login-form">
-        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
-          <button type="button" class="demo-chip" id="p-mode-otp" style="background:#0f172a; color:#38bdf8;" onclick="switchParentSubMode('otp')">Phone &amp; OTP</button>
-          <button type="button" class="demo-chip" id="p-mode-pass" onclick="switchParentSubMode('password')">Phone &amp; Password</button>
-          <button type="button" class="demo-chip" id="p-mode-reset" onclick="switchParentSubMode('reset')">Reset Password via SMS</button>
+        <!-- ROLE SWITCHER -->
+        <div class="neu-mode-tabs">
+          <button type="button" class="neu-tab-btn active" id="tab-staff" onclick="switchAuthMode('staff')">Staff Portal</button>
+          <button type="button" class="neu-tab-btn" id="tab-parent" onclick="switchAuthMode('parent')">Parent OTP / PIN</button>
         </div>
 
-        <div class="login-row">
-          <label for="parent-phone">PHONE NUMBER</label>
-          <input type="tel" id="parent-phone" class="login-input" placeholder="Phone submitted to school (e.g. 0772123456)" required>
-        </div>
+        <div id="status-line" class="status-line">Enter your credentials or unlock with biometrics</div>
+        <div id="error-msg" style="display:none;"></div>
+        <div id="info-msg" style="display:none;"></div>
 
-        <div class="login-row" id="p-pass-row" style="display:none;">
-          <label for="parent-password">PASSWORD</label>
-          <input type="password" id="parent-password" class="login-input" placeholder="Your Parent Portal password">
-        </div>
+        <!-- STAFF LOGIN FORM -->
+        <form class="auth-panel active" id="staff-login-form">
+          <div class="neu-field-group">
+            <label class="neu-field-label" for="username">User Name</label>
+            <input type="text" id="username" class="neu-input" placeholder="e.g. TSCH00001" required autofocus>
+          </div>
 
-        <div class="login-row" id="otp-input-row" style="display:none;">
-          <label for="parent-otp" id="parent-otp-label">OTP CODE</label>
-          <input type="text" id="parent-otp" class="login-input" placeholder="Enter 6-digit SMS Code" maxlength="6">
-        </div>
+          <div class="neu-field-group">
+            <label class="neu-field-label" for="password">Password</label>
+            <input type="password" id="password" class="neu-input" placeholder="Enter password" required>
+          </div>
 
-        <div class="login-row" id="p-newpass-row" style="display:none;">
-          <label for="parent-new-password">NEW PASSWORD</label>
-          <input type="password" id="parent-new-password" class="login-input" placeholder="Set new password (4+ characters)">
-        </div>
+          <button type="submit" class="btn-primary-pill" id="btn-login">Sign In</button>
 
-        <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;" id="p-otp-actions">
-          <button type="button" class="btn-secondary-pill" id="btn-send-otp" onclick="requestParentOTP()">Send OTP to School Phone</button>
-          <button type="submit" class="btn-login" id="btn-verify-otp" style="display:none; padding:12px 45px;">Verify OTP &amp; Login</button>
-        </div>
+          <button type="button" class="btn-soft-pill" id="btn-passkey-unlock" style="width:100%;" onclick="unlockWithPasskey()">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#7c5dfa" stroke-width="2.1" stroke-linecap="round"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
+            <span>Unlock with Fingerprint / Face ID</span>
+          </button>
 
-        <div style="display:none; gap:12px; flex-wrap:wrap; justify-content:center;" id="p-pass-actions">
-          <button type="button" class="btn-login" style="padding:12px 45px;" onclick="loginParentWithPassword()">Sign In with Password</button>
-          <button type="button" class="btn-secondary-pill" onclick="switchParentSubMode('reset')">Forgot Password? Reset via SMS</button>
-        </div>
+          <div class="demo-chips-row">
+            <button type="button" class="demo-chip" onclick="tryRoleDemo('DOS')">DOS</button>
+            <button type="button" class="demo-chip" onclick="tryRoleDemo('Finance')">Finance</button>
+            <button type="button" class="demo-chip" onclick="tryRoleDemo('Teacher')">Teacher</button>
+            <button type="button" class="demo-chip" onclick="tryRoleDemo('Security')">Security</button>
+            <button type="button" class="demo-chip" onclick="tryRoleDemo('Tech')">System Tech</button>
+          </div>
+        </form>
 
-        <div style="display:none; gap:12px; flex-wrap:wrap; justify-content:center;" id="p-reset-actions">
-          <button type="button" class="btn-secondary-pill" onclick="requestParentPasswordResetSms()">Send Reset Code via SMS</button>
-          <button type="button" class="btn-login" style="padding:12px 45px;" onclick="submitParentPasswordReset()">Confirm SMS Code &amp; Save Password</button>
-        </div>
-      </form>
+        <!-- PARENT PHONE LOGIN (SOFT NEUMORPHIC OTP / PASSWORD / SMS RESET) -->
+        <form class="auth-panel" id="parent-login-form">
+          <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; width:100%;">
+            <button type="button" class="btn-soft-pill active" id="p-mode-otp" onclick="switchParentSubMode('otp')">SMS OTP</button>
+            <button type="button" class="btn-soft-pill" id="p-mode-pass" onclick="switchParentSubMode('password')">Password</button>
+            <button type="button" class="btn-soft-pill" id="p-mode-reset" onclick="switchParentSubMode('reset')">Reset SMS</button>
+          </div>
+
+          <div class="neu-field-group">
+            <label class="neu-field-label" for="parent-phone">School Phone Number</label>
+            <input type="tel" id="parent-phone" class="neu-input" placeholder="e.g. 0772123456" required>
+          </div>
+
+          <div class="neu-field-group" id="p-pass-row" style="display:none;">
+            <label class="neu-field-label" for="parent-password">Parent Password</label>
+            <input type="password" id="parent-password" class="neu-input" placeholder="Your Parent Portal password">
+          </div>
+
+          <div class="neu-field-group" id="otp-input-row" style="display:none;">
+            <label class="neu-field-label" for="parent-otp" id="parent-otp-label">Enter the 6-digit code</label>
+            <input type="text" id="parent-otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="position:absolute; opacity:0; pointer-events:none; width:1px; height:1px;">
+            <div class="otp-slots-wrap" id="otp-slots-wrap" onclick="focusOtpSlots()">
+              <div class="otp-slot active" data-idx="0"><span class="otp-caret"></span></div>
+              <div class="otp-slot" data-idx="1"></div>
+              <div class="otp-slot" data-idx="2"></div>
+              <div class="otp-slot" data-idx="3"></div>
+              <div class="otp-slot" data-idx="4"></div>
+              <div class="otp-slot" data-idx="5"></div>
+            </div>
+          </div>
+
+          <button type="button" class="sms-autofill-chip" id="sms-autofill-chip" onclick="applyDetectedSmsOtp()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7c5dfa" stroke-width="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>From Messages</span>
+            <strong id="sms-autofill-code">000 000</strong>
+          </button>
+
+          <div class="neu-field-group" id="p-newpass-row" style="display:none;">
+            <label class="neu-field-label" for="parent-new-password">New Password (4+ chars)</label>
+            <input type="password" id="parent-new-password" class="neu-input" placeholder="Set new password">
+          </div>
+
+          <!-- TACTILE KEYPAD (Visible during OTP & Reset flows) -->
+          <div class="neu-keypad" id="neu-keypad" style="display:none;">
+            <button type="button" class="neu-key" onclick="keypadPress('1')"><span class="neu-key-num">1</span></button>
+            <button type="button" class="neu-key" onclick="keypadPress('2')"><span class="neu-key-num">2</span><span class="neu-key-sub">ABC</span></button>
+            <button type="button" class="neu-key" onclick="keypadPress('3')"><span class="neu-key-num">3</span><span class="neu-key-sub">DEF</span></button>
+            <button type="button" class="neu-key" onclick="keypadPress('4')"><span class="neu-key-num">4</span><span class="neu-key-sub">GHI</span></button>
+            <button type="button" class="neu-key" onclick="keypadPress('5')"><span class="neu-key-num">5</span><span class="neu-key-sub">JKL</span></button>
+            <button type="button" class="neu-key" onclick="keypadPress('6')"><span class="neu-key-num">6</span><span class="neu-key-sub">MNO</span></button>
+            <button type="button" class="neu-key" onclick="keypadPress('7')"><span class="neu-key-num">7</span><span class="neu-key-sub">PQRS</span></button>
+            <button type="button" class="neu-key" onclick="keypadPress('8')"><span class="neu-key-num">8</span><span class="neu-key-sub">TUV</span></button>
+            <button type="button" class="neu-key" onclick="keypadPress('9')"><span class="neu-key-num">9</span><span class="neu-key-sub">WXYZ</span></button>
+            <button type="button" class="neu-key is-violet" onclick="unlockWithPasskey()" title="Biometric Sign In">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
+            </button>
+            <button type="button" class="neu-key" onclick="keypadPress('0')"><span class="neu-key-num">0</span></button>
+            <button type="button" class="neu-key" onclick="keypadBackspace()" title="Backspace">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>
+            </button>
+          </div>
+
+          <div style="display:flex; gap:10px; flex-direction:column; width:100%;" id="p-otp-actions">
+            <button type="button" class="btn-soft-pill" id="btn-send-otp" style="width:100%; height:44px;" onclick="requestParentOTP()">Send OTP to School Phone</button>
+            <button type="submit" class="btn-primary-pill" id="btn-verify-otp" style="display:none;">Verify Code &amp; Sign In</button>
+          </div>
+
+          <div style="display:none; gap:10px; flex-direction:column; width:100%;" id="p-pass-actions">
+            <button type="button" class="btn-primary-pill" onclick="loginParentWithPassword()">Sign In with Password</button>
+            <button type="button" class="btn-soft-pill" style="width:100%;" onclick="switchParentSubMode('reset')">Forgot Password? Reset via SMS</button>
+          </div>
+
+          <div style="display:none; gap:10px; flex-direction:column; width:100%;" id="p-reset-actions">
+            <button type="button" class="btn-soft-pill" style="width:100%; height:44px;" onclick="requestParentPasswordResetSms()">Send Reset Code via SMS</button>
+            <button type="button" class="btn-primary-pill" onclick="submitParentPasswordReset()">Confirm Code &amp; Save Password</button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 
   <script>
     const BASE = window.location.protocol === 'file:' ? 'http://localhost:3005' : window.location.origin;
     let currentParentSubMode = 'otp';
+    let lastSmsOtpValue = '';
+
+    function syncThemeKnobIcon() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const knob = document.getElementById('theme-knob-icon');
+      if (!knob) return;
+      knob.innerHTML = isDark
+        ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+        : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+    }
+    syncThemeKnobIcon();
+
+    function toggleThemeWithWipe(btnEl) {
+      const rect = btnEl ? btnEl.getBoundingClientRect() : { left: window.innerWidth - 40, top: 30, width: 32, height: 32 };
+      const x = Math.round(rect.left + rect.width / 2);
+      const y = Math.round(rect.top + rect.height / 2);
+      document.documentElement.style.setProperty('--wipe-x', x + 'px');
+      document.documentElement.style.setProperty('--wipe-y', y + 'px');
+
+      const nextDark = document.documentElement.getAttribute('data-theme') !== 'dark';
+      const apply = () => {
+        if (nextDark) document.documentElement.setAttribute('data-theme', 'dark');
+        else document.documentElement.removeAttribute('data-theme');
+        localStorage.setItem('jomish_theme', nextDark ? 'dark' : 'light');
+        syncThemeKnobIcon();
+      };
+
+      if (document.startViewTransition) {
+        document.startViewTransition(apply);
+      } else {
+        const layer = document.createElement('div');
+        layer.className = 'theme-wipe-fallback';
+        layer.style.background = nextDark ? '#111115' : '#efeff2';
+        document.body.appendChild(layer);
+        setTimeout(apply, 220);
+        setTimeout(() => layer.remove(), 620);
+      }
+    }
+
+    function pushLoginToast(title, body, otpCode) {
+      const host = document.getElementById('toast-stack-host');
+      if (!host) return;
+      const item = document.createElement('div');
+      item.className = 'toast-pill-item';
+      item.innerHTML = `
+        <div class="toast-icon-dot">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </div>
+        <div class="toast-body">
+          <strong>${escapeHtml(title)}:</strong>
+          <div class="toast-text-line">${escapeHtml(body)}</div>
+        </div>
+        <button type="button" class="toast-chevron-btn" aria-label="Dismiss">&times;</button>
+      `;
+      const btn = item.querySelector('.toast-chevron-btn');
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        item.style.opacity = '0';
+        item.style.transform = 'translateY(-12px)';
+        setTimeout(() => item.remove(), 220);
+      });
+      if (otpCode) {
+        item.addEventListener('click', () => {
+          applyDetectedSmsOtp(otpCode);
+        });
+      }
+      host.prepend(item);
+      while (host.children.length > 3) host.lastElementChild.remove();
+      setTimeout(() => {
+        if (item.parentNode) {
+          item.style.opacity = '0';
+          setTimeout(() => item.remove(), 250);
+        }
+      }, 9000);
+    }
+
+    function setShieldState(mode, text) {
+      const ring = document.getElementById('shield-ring');
+      const status = document.getElementById('status-line');
+      if (ring) {
+        ring.classList.remove('is-error', 'is-ok');
+        if (mode === 'error') ring.classList.add('is-error');
+        if (mode === 'ok') ring.classList.add('is-ok');
+      }
+      if (status) {
+        status.textContent = text || '';
+        status.className = 'status-line' + (mode === 'error' ? ' error' : mode === 'ok' ? ' info' : '');
+      }
+      document.querySelectorAll('.otp-slot').forEach(s => s.classList.toggle('error', mode === 'error'));
+    }
+
+    function showErr(msg) {
+      setShieldState('error', msg);
+      pushLoginToast('Access Notice', msg);
+    }
+
+    function showInfo(msg) {
+      setShieldState('ok', msg);
+    }
+
+    function renderOtpSlots() {
+      const val = (document.getElementById('parent-otp')?.value || '').replace(/\D/g, '').slice(0, 6);
+      const inp = document.getElementById('parent-otp');
+      if (inp && inp.value !== val) inp.value = val;
+      const slots = document.querySelectorAll('#otp-slots-wrap .otp-slot');
+      slots.forEach((slot, idx) => {
+        const ch = val[idx] || '';
+        slot.classList.toggle('active', idx === Math.min(val.length, 5));
+        slot.innerHTML = ch ? escapeHtml(ch) : (idx === val.length ? '<span class="otp-caret"></span>' : '');
+      });
+    }
+
+    function focusOtpSlots() {
+      const inp = document.getElementById('parent-otp');
+      if (inp) inp.focus();
+    }
+
+    function keypadPress(digit) {
+      const inp = document.getElementById('parent-otp');
+      if (!inp) return;
+      const cur = (inp.value || '').replace(/\D/g, '');
+      if (cur.length >= 6) return;
+      inp.value = cur + String(digit);
+      setShieldState('idle', 'Enter the 6-digit verification code');
+      renderOtpSlots();
+    }
+
+    function keypadBackspace() {
+      const inp = document.getElementById('parent-otp');
+      if (!inp) return;
+      inp.value = (inp.value || '').slice(0, -1);
+      setShieldState('idle', 'Enter the 6-digit verification code');
+      renderOtpSlots();
+    }
+
+    function applyDetectedSmsOtp(explicitCode) {
+      const code = explicitCode || lastSmsOtpValue;
+      if (!code) return;
+      const inp = document.getElementById('parent-otp');
+      if (inp) inp.value = String(code).replace(/\D/g, '').slice(0, 6);
+      renderOtpSlots();
+      setShieldState('ok', 'Code filled from SMS Messages');
+    }
+
+    document.getElementById('parent-otp').addEventListener('input', () => {
+      setShieldState('idle', 'Enter the 6-digit verification code');
+      renderOtpSlots();
+    });
 
     function switchParentSubMode(sub) {
       currentParentSubMode = sub;
-      document.getElementById('error-msg').style.display = 'none';
-      document.getElementById('info-msg').style.display = 'none';
-      document.getElementById('p-mode-otp').style.background = sub === 'otp' ? '#0f172a' : '#f1f5f9';
-      document.getElementById('p-mode-otp').style.color = sub === 'otp' ? '#38bdf8' : '#0f172a';
-      document.getElementById('p-mode-pass').style.background = sub === 'password' ? '#0f172a' : '#f1f5f9';
-      document.getElementById('p-mode-pass').style.color = sub === 'password' ? '#38bdf8' : '#0f172a';
-      document.getElementById('p-mode-reset').style.background = sub === 'reset' ? '#0f172a' : '#f1f5f9';
-      document.getElementById('p-mode-reset').style.color = sub === 'reset' ? '#38bdf8' : '#0f172a';
+      setShieldState('idle', sub === 'password' ? 'Enter phone and password' : 'Enter your phone to receive SMS code');
+      ['otp', 'pass', 'reset'].forEach(k => {
+        const btn = document.getElementById('p-mode-' + k);
+        if (btn) btn.classList.toggle('active', (sub === 'otp' && k === 'otp') || (sub === 'password' && k === 'pass') || (sub === 'reset' && k === 'reset'));
+      });
 
+      const showSlots = sub === 'reset' || (sub === 'otp' && document.getElementById('btn-verify-otp').style.display !== 'none');
       document.getElementById('p-pass-row').style.display = sub === 'password' ? 'flex' : 'none';
-      document.getElementById('otp-input-row').style.display = sub === 'reset' ? 'flex' : 'none';
+      document.getElementById('otp-input-row').style.display = showSlots ? 'flex' : 'none';
+      document.getElementById('neu-keypad').style.display = showSlots ? 'grid' : 'none';
       document.getElementById('p-newpass-row').style.display = sub === 'reset' ? 'flex' : 'none';
       document.getElementById('p-otp-actions').style.display = sub === 'otp' ? 'flex' : 'none';
       document.getElementById('p-pass-actions').style.display = sub === 'password' ? 'flex' : 'none';
       document.getElementById('p-reset-actions').style.display = sub === 'reset' ? 'flex' : 'none';
+      renderOtpSlots();
     }
 
     async function requestParentPasswordResetSms() {
@@ -469,7 +1019,16 @@
       });
       const data = await res.json();
       if (!res.ok) return showErr(data.error || 'Could not send reset SMS.');
-      showInfo(`${data.message} (SMS Code: ${data.dev_otp})`);
+      lastSmsOtpValue = data.dev_otp || '';
+      if (lastSmsOtpValue) {
+        const chip = document.getElementById('sms-autofill-chip');
+        document.getElementById('sms-autofill-code').textContent = `${lastSmsOtpValue.slice(0,3)} ${lastSmsOtpValue.slice(3)}`;
+        chip.style.display = 'inline-flex';
+        pushLoginToast('From Messages', `Reset code ${lastSmsOtpValue} (tap to autofill)`, lastSmsOtpValue);
+      }
+      document.getElementById('otp-input-row').style.display = 'flex';
+      document.getElementById('neu-keypad').style.display = 'grid';
+      showInfo(`${data.message}`);
     }
 
     async function submitParentPasswordReset() {
@@ -480,7 +1039,7 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, otp, new_password })
       });
       const data = await res.json();
-      if (!res.ok) return showErr(data.error || 'Password reset failed.');
+      if (!res.ok) return showErr(data.error || 'That code did not work.');
       showInfo(data.message);
       switchParentSubMode('password');
     }
@@ -497,26 +1056,11 @@
     }
 
     function switchAuthMode(mode) {
-      document.getElementById('error-msg').style.display = 'none';
-      document.getElementById('info-msg').style.display = 'none';
+      setShieldState('idle', mode === 'staff' ? 'Enter your credentials or unlock with biometrics' : 'Parent verification via SMS OTP or Password');
       document.getElementById('tab-staff').classList.toggle('active', mode === 'staff');
       document.getElementById('tab-parent').classList.toggle('active', mode === 'parent');
       document.getElementById('staff-login-form').classList.toggle('active', mode === 'staff');
       document.getElementById('parent-login-form').classList.toggle('active', mode === 'parent');
-    }
-
-    function showErr(msg) {
-      const el = document.getElementById('error-msg');
-      el.textContent = msg;
-      el.style.display = 'block';
-      document.getElementById('info-msg').style.display = 'none';
-    }
-
-    function showInfo(msg) {
-      const el = document.getElementById('info-msg');
-      el.textContent = msg;
-      el.style.display = 'block';
-      document.getElementById('error-msg').style.display = 'none';
     }
 
     function escapeHtml(s) {
@@ -560,7 +1104,7 @@
         return showErr('Fingerprint / Face ID Passkeys require a modern mobile or desktop browser over HTTPS/localhost.');
       }
       const btn = document.getElementById('btn-passkey-unlock');
-      btn.disabled = true;
+      if (btn) btn.disabled = true;
       try {
         const prefix = localStorage.getItem('jomish_passkey_prefix') || localStorage.getItem('jomish_prefix') || 'tsch';
         const optRes = await fetch(`${BASE}/api/passkey/auth-options`, {
@@ -599,12 +1143,12 @@
           })
         });
         const data = await authRes.json();
-        if (!authRes.ok) throw new Error(data.error || 'Passkey not registered yet. Log in once and click "Enable Face ID / Fingerprint" in the top bar.');
+        if (!authRes.ok) throw new Error(data.error || 'Passkey not registered yet. Log in once and click "Enable Face ID / Fingerprint".');
         saveSessionAndRedirect(data);
       } catch (e) {
         showErr(e.message || 'Biometric passkey sign-in failed.');
       } finally {
-        btn.disabled = false;
+        if (btn) btn.disabled = false;
       }
     }
 
@@ -615,13 +1159,18 @@
         if (!res.ok) return;
         const p = await res.json();
         if (p.school_name && p.school_name !== 'School OS') {
-          const chip = document.getElementById('login-school-chip');
-          chip.style.display = 'flex';
           document.getElementById('login-school-name').textContent = p.school_name;
+          const mChip = document.getElementById('mobile-school-chip');
+          if (mChip) {
+            mChip.classList.add('has-school');
+            document.getElementById('mobile-school-text').textContent = p.school_name;
+          }
           if (p.school_badge) {
             const b = document.getElementById('login-school-badge');
             b.src = p.school_badge;
             b.style.display = 'inline-block';
+            const mb = document.getElementById('mobile-school-img');
+            if (mb) { mb.src = p.school_badge; mb.style.display = 'inline-block'; }
           }
         }
         if (Array.isArray(p.posters) && p.posters.length > 0) {
@@ -656,8 +1205,7 @@
       const username = document.getElementById('username').value.trim();
       const password = document.getElementById('password').value;
       const btn = document.getElementById('btn-login');
-      document.getElementById('error-msg').style.display = 'none';
-      btn.textContent = 'Logging in...';
+      btn.textContent = 'Signing in...';
       btn.disabled = true;
 
       try {
@@ -671,12 +1219,12 @@
           saveSessionAndRedirect(data);
         } else {
           showErr(data.error || 'Invalid credentials');
-          btn.textContent = 'Login';
+          btn.textContent = 'Sign In';
           btn.disabled = false;
         }
       } catch (err) {
         showErr('Unable to reach server. Check connection.');
-        btn.textContent = 'Login';
+        btn.textContent = 'Sign In';
         btn.disabled = false;
       }
     });
@@ -686,7 +1234,7 @@
       if (!phone) return showErr('Enter the phone number submitted to the school.');
       const btn = document.getElementById('btn-send-otp');
       btn.disabled = true;
-      btn.textContent = 'Sending OTP...';
+      btn.textContent = 'Sending code...';
 
       try {
         const res = await fetch(`${BASE}/api/parent/request-otp`, {
@@ -697,10 +1245,19 @@
         const data = await res.json();
         if (res.ok) {
           document.getElementById('otp-input-row').style.display = 'flex';
-          document.getElementById('btn-verify-otp').style.display = 'inline-block';
-          btn.textContent = 'Resend OTP';
-          showInfo(`${data.message} (SMS OTP: ${data.dev_otp})`);
-          document.getElementById('parent-otp').focus();
+          document.getElementById('neu-keypad').style.display = 'grid';
+          document.getElementById('btn-verify-otp').style.display = 'block';
+          btn.textContent = 'Resend code';
+          lastSmsOtpValue = data.dev_otp || '';
+          if (lastSmsOtpValue) {
+            const chip = document.getElementById('sms-autofill-chip');
+            document.getElementById('sms-autofill-code').textContent = `${lastSmsOtpValue.slice(0,3)} ${lastSmsOtpValue.slice(3)}`;
+            chip.style.display = 'inline-flex';
+            pushLoginToast('From Messages', `Verification code: ${lastSmsOtpValue} (tap to autofill)`, lastSmsOtpValue);
+          }
+          showInfo(`Code sent to ${phone}`);
+          renderOtpSlots();
+          focusOtpSlots();
         } else {
           showErr(data.error || 'Phone number not found.');
           btn.textContent = 'Send OTP to School Phone';
@@ -717,7 +1274,7 @@
       e.preventDefault();
       const phone = document.getElementById('parent-phone').value.trim();
       const otp = document.getElementById('parent-otp').value.trim();
-      if (!otp) return showErr('Enter the 6-digit OTP sent to your phone.');
+      if (!otp) return showErr('Enter the 6-digit code sent to your phone.');
 
       const btn = document.getElementById('btn-verify-otp');
       btn.disabled = true;
@@ -733,14 +1290,14 @@
         if (res.ok) {
           saveSessionAndRedirect(data);
         } else {
-          showErr(data.error || 'OTP verification failed.');
+          showErr(data.error || "That code didn't work");
           btn.disabled = false;
-          btn.textContent = 'Verify OTP & Login';
+          btn.textContent = 'Verify Code & Sign In';
         }
       } catch (err) {
-        showErr('Network error verifying OTP.');
+        showErr('Network error verifying code.');
         btn.disabled = false;
-        btn.textContent = 'Verify OTP & Login';
+        btn.textContent = 'Verify Code & Sign In';
       }
     });
   </script>
