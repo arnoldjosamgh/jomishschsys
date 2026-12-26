@@ -68,7 +68,7 @@ if (process.env.DATABASE_URL) {
 }
 
 let db;
-const CURRENT_VERSION = 214;
+const CURRENT_VERSION = 215;
 
 if (config.dbType === 'postgres') {
     const poolConfig = { ...config.postgres, max: 100, idleTimeoutMillis: 30000 };
@@ -370,9 +370,9 @@ const schema = [
         id SERIAL PRIMARY KEY,
         first_name TEXT, last_name TEXT, email TEXT UNIQUE, phone TEXT,
         grade TEXT, class_id INTEGER, gender TEXT, admission_number TEXT,
-        student_id TEXT UNIQUE, qr_hash TEXT, barcode TEXT, fingerprint_id TEXT,
+        student_id TEXT UNIQUE, lin TEXT, password_hash TEXT, qr_hash TEXT, barcode TEXT, fingerprint_id TEXT,
         uniform_expected REAL DEFAULT 0,
-        photo_base64 TEXT, photo_url TEXT, parent_name TEXT, parent_phone TEXT,
+        photo_base64 TEXT, photo_url TEXT, parent_name TEXT, parent_phone TEXT, parent_email TEXT,
         status TEXT DEFAULT 'PENDING',  -- 'PENDING', 'ACTIVE', 'GRADUATED'
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`,
@@ -616,10 +616,51 @@ const schema = [
     )`,
     `CREATE TABLE IF NOT EXISTS parent_accounts (
         id SERIAL PRIMARY KEY,
-        phone TEXT UNIQUE NOT NULL,
+        email TEXT,
+        phone TEXT,
         password_hash TEXT,
         parent_name TEXT,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id SERIAL PRIMARY KEY,
+        account_type TEXT,
+        email TEXT,
+        lin TEXT,
+        token TEXT UNIQUE,
+        code TEXT,
+        expires_at TEXT,
+        used INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS school_tests (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        subject TEXT,
+        class_id INTEGER,
+        class_name TEXT DEFAULT 'ALL',
+        category TEXT DEFAULT 'TEST',
+        instructions TEXT,
+        questions_json TEXT,
+        file_name TEXT,
+        file_mime TEXT,
+        file_data TEXT,
+        external_url TEXT,
+        due_date TEXT,
+        duration_minutes INTEGER DEFAULT 45,
+        created_by TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS test_submissions (
+        id SERIAL PRIMARY KEY,
+        test_id INTEGER NOT NULL,
+        student_id INTEGER NOT NULL,
+        answers_json TEXT,
+        score REAL,
+        max_score REAL,
+        status TEXT DEFAULT 'SUBMITTED',
+        teacher_feedback TEXT,
+        submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`
 ];
 
@@ -754,6 +795,22 @@ function runMigrations(fromVersion) {
         db.run(`CREATE TABLE IF NOT EXISTS sms_logs (id ${pkCol}, recipient_phone TEXT, message TEXT, category TEXT DEFAULT 'GENERAL', provider TEXT, status TEXT, provider_response TEXT, created_at ${tsCol})`, [], () => {});
         db.run(`CREATE TABLE IF NOT EXISTS parent_accounts (id ${pkCol}, phone TEXT UNIQUE NOT NULL, password_hash TEXT, parent_name TEXT, updated_at ${tsCol})`, [], () => {});
         db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "214"]);
+    }
+    if (fromVersion < 215) {
+        const isPg = config.dbType === 'postgres';
+        const pkCol = isPg ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        const tsCol = isPg ? 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : 'DATETIME DEFAULT CURRENT_TIMESTAMP';
+        db.run('ALTER TABLE students ADD COLUMN lin TEXT', [], () => {});
+        db.run('ALTER TABLE students ADD COLUMN password_hash TEXT', [], () => {});
+        db.run('ALTER TABLE students ADD COLUMN parent_email TEXT', [], () => {});
+        db.run('ALTER TABLE parent_accounts ADD COLUMN email TEXT', [], () => {});
+        if (isPg) {
+            db.run('ALTER TABLE parent_accounts ALTER COLUMN phone DROP NOT NULL', [], () => {});
+        }
+        db.run(`CREATE TABLE IF NOT EXISTS password_reset_tokens (id ${pkCol}, account_type TEXT, email TEXT, lin TEXT, token TEXT UNIQUE, code TEXT, expires_at TEXT, used INTEGER DEFAULT 0, created_at ${tsCol})`, [], () => {});
+        db.run(`CREATE TABLE IF NOT EXISTS school_tests (id ${pkCol}, title TEXT NOT NULL, subject TEXT, class_id INTEGER, class_name TEXT DEFAULT 'ALL', category TEXT DEFAULT 'TEST', instructions TEXT, questions_json TEXT, file_name TEXT, file_mime TEXT, file_data TEXT, external_url TEXT, due_date TEXT, duration_minutes INTEGER DEFAULT 45, created_by TEXT, created_at ${tsCol})`, [], () => {});
+        db.run(`CREATE TABLE IF NOT EXISTS test_submissions (id ${pkCol}, test_id INTEGER NOT NULL, student_id INTEGER NOT NULL, answers_json TEXT, score REAL, max_score REAL, status TEXT DEFAULT 'SUBMITTED', teacher_feedback TEXT, submitted_at ${tsCol})`, [], () => {});
+        db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "215"]);
     }
 }
 

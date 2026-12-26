@@ -74,7 +74,6 @@
       transition: background 0.3s ease, color 0.3s ease;
     }
 
-    /* Circular dark-mode wipe using View Transitions */
     ::view-transition-old(root),
     ::view-transition-new(root) {
       animation: none;
@@ -89,7 +88,6 @@
       to { clip-path: circle(155vmax at var(--wipe-x) var(--wipe-y)); }
     }
 
-    /* Fallback wipe overlay when View Transitions API is unavailable */
     .theme-wipe-fallback {
       position: fixed;
       inset: 0;
@@ -104,7 +102,7 @@
       100% { clip-path: circle(155vmax at var(--wipe-x) var(--wipe-y)); opacity: 0; }
     }
 
-    /* TOAST STACK FOR NOTES / SMS / LOGIN FEEDBACK */
+    /* STACKED TOAST HOST */
     .toast-stack-host {
       position: fixed;
       top: 14px;
@@ -132,61 +130,30 @@
       box-shadow: 0 14px 32px rgba(0, 0, 0, 0.28);
       margin-top: 6px;
       cursor: pointer;
-      touch-action: pan-y;
       transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
       animation: toastPopIn 0.34s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .toast-pill-item:not(:first-child) {
-      transform: scale(0.95) translateY(-4px);
-      opacity: 0.88;
-    }
-    .toast-stack-host.expanded .toast-pill-item:not(:first-child) {
-      transform: scale(1) translateY(0);
-      opacity: 1;
-    }
+    .toast-pill-item:not(:first-child) { transform: scale(0.95) translateY(-4px); opacity: 0.88; }
+    .toast-stack-host.expanded .toast-pill-item:not(:first-child) { transform: scale(1) translateY(0); opacity: 1; }
     @keyframes toastPopIn {
       from { opacity: 0; transform: translateY(-16px) scale(0.92); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
     .toast-icon-dot {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
+      width: 28px; height: 28px; border-radius: 50%;
       background: rgba(249, 115, 22, 0.2);
       border: 1px solid rgba(251, 146, 60, 0.55);
       color: #fb923c;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
-    .toast-body {
-      flex: 1;
-      min-width: 0;
-      font-size: 12px;
-      font-weight: 600;
-      line-height: 1.35;
-    }
+    .toast-body { flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.35; }
     .toast-body strong { color: #ffffff; font-weight: 800; }
-    .toast-text-line {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      color: #d4d4d8;
-    }
+    .toast-text-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #d4d4d8; }
     .toast-stack-host.expanded .toast-text-line { white-space: normal; }
     .toast-chevron-btn {
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      border: none;
-      background: rgba(255, 255, 255, 0.1);
-      color: #e4e4e7;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      flex-shrink: 0;
+      width: 26px; height: 26px; border-radius: 50%; border: none;
+      background: rgba(255, 255, 255, 0.1); color: #e4e4e7;
+      display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
     }
 
     /* SPLIT SCREEN DESKTOP LAYOUT */
@@ -222,61 +189,26 @@
       inset: 0;
       background: linear-gradient(180deg, rgba(17, 17, 21, 0.56) 0%, rgba(17, 17, 21, 0.18) 45%, rgba(17, 17, 21, 0.82) 100%);
     }
-    .photo-top-row, .photo-bottom-row {
-      position: relative;
-      z-index: 2;
-    }
+    .photo-top-row, .photo-bottom-row { position: relative; z-index: 2; }
     .photo-brand-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      padding: 8px 14px;
-      border-radius: 999px;
-      background: rgba(24, 24, 28, 0.68);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      font-size: 13px;
-      font-weight: 800;
-      letter-spacing: 0.2px;
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 8px 14px; border-radius: 999px;
+      background: rgba(24, 24, 28, 0.68); backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.18); font-size: 13px; font-weight: 800;
     }
-    .photo-brand-chip img {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      object-fit: cover;
-    }
+    .photo-brand-chip img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
     .photo-headline {
-      font-size: clamp(28px, 3.1vw, 42px);
-      font-weight: 900;
-      line-height: 1.08;
-      letter-spacing: -0.9px;
-      margin-bottom: 10px;
-      text-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      font-size: clamp(28px, 3.1vw, 42px); font-weight: 900; line-height: 1.08;
+      letter-spacing: -0.9px; margin-bottom: 10px; text-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
     }
     .photo-headline span { color: #fb923c; }
-    .photo-sub {
-      font-size: 14px;
-      color: rgba(244, 244, 245, 0.86);
-      max-width: 440px;
-      line-height: 1.5;
-      font-weight: 500;
-    }
+    .photo-sub { font-size: 14px; color: rgba(244, 244, 245, 0.86); max-width: 440px; line-height: 1.5; font-weight: 500; }
     .login-poster-strip {
-      display: none;
-      margin-top: 16px;
-      border-radius: 16px;
-      overflow: hidden;
-      background: rgba(20, 20, 25, 0.8);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      max-width: 420px;
+      display: none; margin-top: 16px; border-radius: 16px; overflow: hidden;
+      background: rgba(20, 20, 25, 0.8); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.18); max-width: 420px;
     }
-    .login-poster-strip img {
-      width: 100%;
-      max-height: 110px;
-      object-fit: cover;
-      display: block;
-    }
+    .login-poster-strip img { width: 100%; max-height: 110px; object-fit: cover; display: block; }
 
     /* RIGHT NEUMORPHIC AUTH PANE */
     .login-auth-pane {
@@ -290,373 +222,117 @@
     }
 
     .auth-header-bar {
-      width: 100%;
-      max-width: 430px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 16px;
+      width: 100%; max-width: 440px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px;
     }
-    .soft-headline {
-      font-size: clamp(20px, 2.2vw, 25px);
-      font-weight: 900;
-      letter-spacing: -0.5px;
-      line-height: 1.15;
-    }
+    .soft-headline { font-size: clamp(20px, 2.2vw, 25px); font-weight: 900; letter-spacing: -0.5px; line-height: 1.15; }
     .soft-headline span { color: var(--accent-violet); }
 
-    /* Sun / Moon Toggle Pill */
     .theme-pill-toggle {
-      width: 64px;
-      height: 34px;
-      border-radius: 999px;
-      border: 1px solid var(--border-soft);
-      background: var(--surface-inset);
-      box-shadow: var(--neu-shadow-in);
-      padding: 3px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      position: relative;
-      cursor: pointer;
-      flex-shrink: 0;
+      width: 64px; height: 34px; border-radius: 999px; border: 1px solid var(--border-soft);
+      background: var(--surface-inset); box-shadow: var(--neu-shadow-in); padding: 3px;
+      display: flex; align-items: center; justify-content: space-between; position: relative; cursor: pointer; flex-shrink: 0;
     }
     .theme-pill-knob {
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      background: var(--surface-card);
-      box-shadow: var(--neu-shadow-sm);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--accent-orange);
-      transform: translateX(0);
-      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s;
+      width: 26px; height: 26px; border-radius: 50%; background: var(--surface-card); box-shadow: var(--neu-shadow-sm);
+      display: flex; align-items: center; justify-content: center; color: var(--accent-orange);
+      transform: translateX(0); transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s;
     }
-    html[data-theme="dark"] .theme-pill-knob {
-      transform: translateX(28px);
-      color: var(--accent-violet);
-    }
+    html[data-theme="dark"] .theme-pill-knob { transform: translateX(28px); color: var(--accent-violet); }
 
-    /* MAIN NEUMORPHIC CARD */
     .neu-login-card {
-      width: 100%;
-      max-width: 430px;
-      background: var(--surface-card);
-      border: 1px solid var(--border-soft);
-      border-radius: 34px;
-      padding: clamp(20px, 3vw, 30px);
-      box-shadow: var(--neu-shadow-out);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 16px;
+      width: 100%; max-width: 440px; background: var(--surface-card); border: 1px solid var(--border-soft);
+      border-radius: 34px; padding: clamp(20px, 3vw, 28px); box-shadow: var(--neu-shadow-out);
+      display: flex; flex-direction: column; align-items: center; gap: 15px;
       transition: background 0.3s ease, box-shadow 0.3s ease;
     }
 
-    /* SHIELD EMBLEM RING */
     .shield-ring-wrap {
-      width: 72px;
-      height: 72px;
-      border-radius: 50%;
-      background: var(--surface-card);
-      box-shadow: var(--neu-shadow-sm);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-      transition: box-shadow 0.25s, border-color 0.25s;
-      border: 2.5px solid transparent;
+      width: 68px; height: 68px; border-radius: 50%; background: var(--surface-card); box-shadow: var(--neu-shadow-sm);
+      display: flex; align-items: center; justify-content: center; border: 2.5px solid transparent; transition: all 0.25s;
     }
     .shield-inner {
-      width: 52px;
-      height: 52px;
-      border-radius: 50%;
-      background: var(--surface-card);
-      box-shadow: var(--neu-shadow-sm);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--text-muted);
-      transition: color 0.25s;
+      width: 48px; height: 48px; border-radius: 50%; background: var(--surface-card); box-shadow: var(--neu-shadow-sm);
+      display: flex; align-items: center; justify-content: center; color: var(--text-muted);
     }
-    .shield-ring-wrap.is-error {
-      border-color: var(--accent-red);
-      box-shadow: 0 0 22px rgba(239, 68, 68, 0.35), var(--neu-shadow-sm);
-      animation: shakeGentle 0.42s ease;
-    }
+    .shield-ring-wrap.is-error { border-color: var(--accent-red); box-shadow: 0 0 22px rgba(239,68,68,0.35), var(--neu-shadow-sm); animation: shakeGentle 0.42s ease; }
     .shield-ring-wrap.is-error .shield-inner { color: var(--accent-red); }
-    .shield-ring-wrap.is-ok {
-      border-color: var(--accent-emerald);
-      box-shadow: 0 0 20px rgba(16, 185, 129, 0.28), var(--neu-shadow-sm);
-    }
+    .shield-ring-wrap.is-ok { border-color: var(--accent-emerald); box-shadow: 0 0 20px rgba(16,185,129,0.28), var(--neu-shadow-sm); }
     .shield-ring-wrap.is-ok .shield-inner { color: var(--accent-emerald); }
-
     @keyframes shakeGentle {
-      0%, 100% { transform: translateX(0); }
-      22% { transform: translateX(-7px); }
-      45% { transform: translateX(7px); }
-      68% { transform: translateX(-4px); }
-      85% { transform: translateX(4px); }
+      0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-4px); }
     }
 
-    /* SEGMENTED MODE SWITCHER */
+    /* 3-WAY ROLE PORTAL TABS: STAFF | PARENT | STUDENT (LIN) */
     .neu-mode-tabs {
-      width: 100%;
-      background: var(--surface-inset);
-      box-shadow: var(--neu-shadow-in);
-      border-radius: 18px;
-      padding: 4px;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 4px;
+      width: 100%; background: var(--surface-inset); box-shadow: var(--neu-shadow-in);
+      border-radius: 18px; padding: 4px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
     }
     .neu-tab-btn {
-      border: none;
-      background: transparent;
-      color: var(--text-muted);
-      font-family: inherit;
-      font-weight: 800;
-      font-size: 12px;
-      padding: 10px 12px;
-      border-radius: 14px;
-      cursor: pointer;
-      transition: all 0.22s ease;
+      border: none; background: transparent; color: var(--text-muted); font-family: inherit;
+      font-weight: 800; font-size: 12px; padding: 10px 8px; border-radius: 14px; cursor: pointer; transition: all 0.22s ease;
     }
-    .neu-tab-btn.active {
-      background: var(--surface-card);
-      color: var(--text-main);
-      box-shadow: var(--neu-shadow-sm);
-    }
+    .neu-tab-btn.active { background: var(--surface-card); color: var(--text-main); box-shadow: var(--neu-shadow-sm); }
 
-    .auth-panel {
-      display: none;
-      width: 100%;
-      flex-direction: column;
-      align-items: center;
-      gap: 13px;
-    }
+    .auth-panel { display: none; width: 100%; flex-direction: column; align-items: center; gap: 12px; }
     .auth-panel.active { display: flex; }
 
-    /* INSET INPUTS */
-    .neu-field-group {
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .neu-field-label {
-      font-size: 11px;
-      font-weight: 800;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.7px;
-      padding-left: 6px;
-    }
+    .neu-field-group { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+    .neu-field-label { font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.7px; padding-left: 6px; }
     .neu-input {
-      width: 100%;
-      height: 48px;
-      border-radius: 16px;
-      border: 1.5px solid transparent;
-      background: var(--surface-inset);
-      box-shadow: var(--neu-shadow-in);
-      padding: 0 16px;
-      font-family: inherit;
-      font-size: 14px;
-      font-weight: 700;
-      color: var(--text-main);
-      outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s;
+      width: 100%; height: 48px; border-radius: 16px; border: 1.5px solid transparent;
+      background: var(--surface-inset); box-shadow: var(--neu-shadow-in); padding: 0 16px;
+      font-family: inherit; font-size: 14px; font-weight: 700; color: var(--text-main); outline: none; transition: border-color 0.2s, box-shadow 0.2s;
     }
-    .neu-input:focus {
-      border-color: var(--accent-violet);
-      box-shadow: 0 0 0 3px var(--accent-violet-glow), var(--neu-shadow-in);
-    }
+    .neu-input:focus { border-color: var(--accent-violet); box-shadow: 0 0 0 3px var(--accent-violet-glow), var(--neu-shadow-in); }
 
-    /* 6-DIGIT SOFT NEUMORPHIC OTP SLOTS */
-    .otp-slots-wrap {
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 8px;
-      width: 100%;
-      margin: 2px 0;
-    }
+    /* RESEND 6-DIGIT CODE SLOTS */
+    .otp-slots-wrap { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; width: 100%; margin: 2px 0; }
     .otp-slot {
-      height: 54px;
-      border-radius: 14px;
-      background: var(--surface-inset);
-      box-shadow: var(--neu-shadow-in);
-      border: 2px solid transparent;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 20px;
-      font-weight: 900;
-      color: var(--text-main);
-      cursor: pointer;
-      transition: border-color 0.18s, transform 0.18s, color 0.18s;
-      user-select: none;
+      height: 50px; border-radius: 14px; background: var(--surface-inset); box-shadow: var(--neu-shadow-in);
+      border: 2px solid transparent; display: flex; align-items: center; justify-content: center;
+      font-size: 19px; font-weight: 900; color: var(--text-main); cursor: pointer; user-select: none;
     }
-    .otp-slot.active {
-      border-color: var(--accent-violet);
-      box-shadow: 0 0 0 3px var(--accent-violet-glow), var(--neu-shadow-in);
-    }
-    .otp-slot.error {
-      border-color: var(--accent-red);
-      color: var(--accent-red);
-    }
-    .otp-caret {
-      width: 2px;
-      height: 22px;
-      background: var(--accent-violet);
-      animation: blinkCaret 1s steps(2, start) infinite;
-    }
-    @keyframes blinkCaret { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    .otp-slot.active { border-color: var(--accent-violet); box-shadow: 0 0 0 3px var(--accent-violet-glow), var(--neu-shadow-in); }
 
-    /* SMS AUTOFILL PILL */
-    .sms-autofill-chip {
-      display: none;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 14px;
-      border-radius: 999px;
-      background: var(--surface-card);
-      box-shadow: var(--neu-shadow-sm);
-      border: 1px solid var(--border-soft);
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--text-muted);
-      cursor: pointer;
-      transition: transform 0.15s;
-    }
-    .sms-autofill-chip:hover { transform: translateY(-1px); }
-    .sms-autofill-chip strong { color: var(--text-main); letter-spacing: 1px; }
-
-    /* EMBOSSED KEYPAD GRID */
-    .neu-keypad {
-      width: 100%;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-top: 2px;
-    }
-    .neu-key {
-      height: 50px;
-      border-radius: 14px;
-      border: 1px solid var(--border-soft);
-      background: var(--surface-card);
-      box-shadow: var(--neu-shadow-sm);
-      color: var(--text-main);
-      font-family: inherit;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      line-height: 1.05;
-      transition: transform 0.1s ease, box-shadow 0.15s ease;
-    }
-    .neu-key:active {
-      box-shadow: var(--neu-shadow-in);
-      transform: scale(0.97);
-    }
-    .neu-key-num { font-size: 17px; font-weight: 800; }
-    .neu-key-sub { font-size: 8px; font-weight: 800; letter-spacing: 0.9px; color: var(--text-muted); margin-top: 2px; }
-    .neu-key.is-violet { color: var(--accent-violet); }
-
-    /* ACTION BUTTONS */
     .btn-primary-pill {
-      width: 100%;
-      height: 48px;
-      border-radius: 16px;
-      border: none;
-      background: linear-gradient(135deg, #f97316 0%, #fb923c 100%);
-      color: #ffffff;
-      font-family: inherit;
-      font-size: 14px;
-      font-weight: 800;
-      letter-spacing: 0.3px;
-      cursor: pointer;
-      box-shadow: 0 10px 22px rgba(249, 115, 22, 0.32);
-      transition: transform 0.16s, box-shadow 0.16s;
+      width: 100%; height: 48px; border-radius: 16px; border: none;
+      background: linear-gradient(135deg, #f97316 0%, #fb923c 100%); color: #ffffff;
+      font-family: inherit; font-size: 14px; font-weight: 800; letter-spacing: 0.3px;
+      cursor: pointer; box-shadow: 0 10px 22px rgba(249, 115, 22, 0.32); transition: transform 0.16s, box-shadow 0.16s;
     }
     .btn-primary-pill:hover { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(249, 115, 22, 0.42); }
     .btn-primary-pill:disabled { opacity: 0.65; cursor: not-allowed; }
 
     .btn-soft-pill {
-      background: var(--surface-card);
-      box-shadow: var(--neu-shadow-sm);
-      border: 1px solid var(--border-soft);
-      color: var(--text-main);
-      border-radius: 14px;
-      padding: 9px 14px;
-      font-family: inherit;
-      font-size: 12px;
-      font-weight: 800;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      transition: transform 0.14s, color 0.16s;
+      background: var(--surface-card); box-shadow: var(--neu-shadow-sm); border: 1px solid var(--border-soft);
+      color: var(--text-main); border-radius: 14px; padding: 10px 14px; font-family: inherit;
+      font-size: 12px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      transition: transform 0.14s;
     }
     .btn-soft-pill:hover { transform: translateY(-1px); }
-    .btn-soft-pill.active {
-      background: var(--accent-orange-soft);
-      color: var(--accent-orange);
-      border-color: rgba(249, 115, 22, 0.45);
+
+    .text-link-btn {
+      background: none; border: none; color: var(--accent-violet); font-family: inherit;
+      font-size: 12px; font-weight: 800; cursor: pointer; text-decoration: underline; padding: 2px 4px;
     }
 
-    .demo-chips-row {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 6px;
-      width: 100%;
-    }
+    .demo-chips-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%; }
     .demo-chip {
-      background: var(--surface-card);
-      box-shadow: var(--neu-shadow-sm);
-      border: 1px solid var(--border-soft);
-      color: var(--text-muted);
-      padding: 6px 11px;
-      border-radius: 999px;
-      font-family: inherit;
-      font-size: 11px;
-      font-weight: 800;
-      cursor: pointer;
-      transition: color 0.15s, transform 0.15s;
+      background: var(--surface-card); box-shadow: var(--neu-shadow-sm); border: 1px solid var(--border-soft);
+      color: var(--text-muted); padding: 6px 11px; border-radius: 999px; font-family: inherit;
+      font-size: 11px; font-weight: 800; cursor: pointer; transition: color 0.15s, transform 0.15s;
     }
     .demo-chip:hover { color: var(--accent-orange); transform: translateY(-1px); }
 
-    .status-line {
-      font-size: 12px;
-      font-weight: 700;
-      text-align: center;
-      min-height: 16px;
-      color: var(--text-muted);
-    }
+    .status-line { font-size: 12px; font-weight: 700; text-align: center; min-height: 16px; color: var(--text-muted); }
     .status-line.error { color: var(--accent-red); }
     .status-line.info { color: var(--accent-emerald); }
 
-    .mobile-school-badge {
-      display: none;
-      align-items: center;
-      gap: 8px;
-      font-size: 12px;
-      font-weight: 800;
-      color: var(--text-muted);
-    }
-    .mobile-school-badge img {
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
-      object-fit: cover;
-    }
+    .mobile-school-badge { display: none; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; color: var(--text-muted); }
+    .mobile-school-badge img { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; }
 
-    /* ON ANDROID OR PHONES (< 900px): NO PHOTO, JUST SOFT NEUMORPHIC LOGIN */
+    /* ON ANDROID OR PHONES (< 900px): NO PHOTO, JUST LOGIN */
     @media (max-width: 900px) {
       .split-shell { grid-template-columns: 1fr; }
       .login-photo-pane { display: none !important; }
@@ -669,11 +345,10 @@
 </head>
 <body>
 
-  <!-- STACKED TOAST HOST -->
   <div id="toast-stack-host" class="toast-stack-host" onclick="this.classList.toggle('expanded')"></div>
 
   <div class="split-shell">
-    <!-- LEFT: OPEN BOOKS PHOTO (DESKTOP / PC ONLY, HIDDEN ON ANDROID) -->
+    <!-- LEFT: OPEN BOOKS PHOTO (PC ONLY, HIDDEN ON ANDROID) -->
     <div class="login-photo-pane">
       <img src="/assets/login-books.jpg" alt="Open School Books" class="hero-book-bg">
       <div class="login-photo-scrim"></div>
@@ -687,7 +362,7 @@
 
       <div class="photo-bottom-row">
         <h1 class="photo-headline">Every campus role,<br><span>unified &amp; live.</span></h1>
-        <p class="photo-sub">DOS Oversight, Finance &amp; SchoolPay, Teacher Roll Call &amp; Phone Notes, Parent Portal &amp; Visitor Passes, and Anti-Buddy-Punch Gate Security.</p>
+        <p class="photo-sub">Email &amp; Password sign-in, Student LIN Library &amp; Tests portal, Fingerprint/Face ID Passkeys, and Resend email password recovery.</p>
         <div id="login-poster-strip" class="login-poster-strip">
           <img id="login-poster-img" src="" alt="School Poster">
           <div id="login-poster-caption" style="padding:8px 12px; font-size:12px; font-weight:700; color:#f4f4f5;"></div>
@@ -695,7 +370,7 @@
       </div>
     </div>
 
-    <!-- RIGHT: SOFT NEUMORPHIC LOGIN SCREEN -->
+    <!-- RIGHT: SOFT NEUMORPHIC AUTH PANEL -->
     <div class="login-auth-pane">
       <div class="auth-header-bar">
         <div>
@@ -707,24 +382,22 @@
         </div>
 
         <button type="button" class="theme-pill-toggle" id="btn-theme-wipe" aria-label="Toggle dark mode" onclick="toggleThemeWithWipe(this)">
-          <span class="theme-pill-knob" id="theme-knob-icon">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-          </span>
+          <span class="theme-pill-knob" id="theme-knob-icon"></span>
         </button>
       </div>
 
       <div class="neu-login-card">
-        <!-- SHIELD ICON -->
         <div id="shield-ring" class="shield-ring-wrap">
           <div class="shield-inner">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </div>
         </div>
 
-        <!-- ROLE SWITCHER -->
+        <!-- NO OTP LOGIN: STAFF (EMAIL/ID + PASSWORD) | PARENT (EMAIL + PASSWORD) | STUDENT (LIN + PASSWORD) -->
         <div class="neu-mode-tabs">
-          <button type="button" class="neu-tab-btn active" id="tab-staff" onclick="switchAuthMode('staff')">Staff Portal</button>
-          <button type="button" class="neu-tab-btn" id="tab-parent" onclick="switchAuthMode('parent')">Parent OTP / PIN</button>
+          <button type="button" class="neu-tab-btn active" id="tab-staff" onclick="switchAuthMode('staff')">Staff</button>
+          <button type="button" class="neu-tab-btn" id="tab-parent" onclick="switchAuthMode('parent')">Parent</button>
+          <button type="button" class="neu-tab-btn" id="tab-student" onclick="switchAuthMode('student')">Student (LIN)</button>
         </div>
 
         <div class="neu-field-group" id="login-school-row" style="display:none;">
@@ -732,15 +405,13 @@
           <select id="login-school-select" class="neu-input" onchange="onSelectLoginSchool(this.value)"></select>
         </div>
 
-        <div id="status-line" class="status-line">Enter your credentials or unlock with biometrics</div>
-        <div id="error-msg" style="display:none;"></div>
-        <div id="info-msg" style="display:none;"></div>
+        <div id="status-line" class="status-line">Sign in with Email &amp; Password, Student LIN, or Passkey</div>
 
-        <!-- STAFF LOGIN FORM -->
+        <!-- 1. STAFF LOGIN (EMAIL OR STAFF ID + PASSWORD) -->
         <form class="auth-panel active" id="staff-login-form">
           <div class="neu-field-group">
-            <label class="neu-field-label" for="username">User Name</label>
-            <input type="text" id="username" class="neu-input" placeholder="e.g. TSCH00001" required autofocus>
+            <label class="neu-field-label" for="username">Staff Email or Username</label>
+            <input type="text" id="username" class="neu-input" placeholder="e.g. dos@schoola.edu or SCHA002" required autofocus>
           </div>
 
           <div class="neu-field-group">
@@ -748,11 +419,15 @@
             <input type="password" id="password" class="neu-input" placeholder="Enter password" required>
           </div>
 
-          <button type="submit" class="btn-primary-pill" id="btn-login">Sign In</button>
+          <button type="submit" class="btn-primary-pill" id="btn-login">Sign In with Email &amp; Password</button>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; width:100%; flex-wrap:wrap; gap:8px;">
+            <button type="button" class="text-link-btn" onclick="openResendResetMode('STAFF')">Forgot Password? Reset via Resend</button>
+          </div>
 
           <button type="button" class="btn-soft-pill" id="btn-passkey-unlock" style="width:100%;" onclick="unlockWithPasskey()">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#7c5dfa" stroke-width="2.1" stroke-linecap="round"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
-            <span>Unlock with Fingerprint / Face ID</span>
+            <span>Sign In with Passkey (Fingerprint / Face ID)</span>
           </button>
 
           <div class="demo-chips-row">
@@ -764,82 +439,78 @@
           </div>
         </form>
 
-        <!-- PARENT PHONE LOGIN (SOFT NEUMORPHIC OTP / PASSWORD / SMS RESET) -->
+        <!-- 2. PARENT LOGIN (EMAIL + PASSWORD — NO OTP) -->
         <form class="auth-panel" id="parent-login-form">
-          <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; width:100%;">
-            <button type="button" class="btn-soft-pill active" id="p-mode-otp" onclick="switchParentSubMode('otp')">SMS OTP</button>
-            <button type="button" class="btn-soft-pill" id="p-mode-pass" onclick="switchParentSubMode('password')">Password</button>
-            <button type="button" class="btn-soft-pill" id="p-mode-reset" onclick="switchParentSubMode('reset')">Reset SMS</button>
+          <div class="neu-field-group">
+            <label class="neu-field-label" for="parent-email">Parent Email Address</label>
+            <input type="email" id="parent-email" class="neu-input" placeholder="e.g. parent@schoola.edu" required>
           </div>
 
           <div class="neu-field-group">
-            <label class="neu-field-label" for="parent-phone">School Phone Number</label>
-            <input type="tel" id="parent-phone" class="neu-input" placeholder="e.g. 0772123456" required>
+            <label class="neu-field-label" for="parent-password">Password</label>
+            <input type="password" id="parent-password" class="neu-input" placeholder="Your Parent Portal password" required>
           </div>
 
-          <div class="neu-field-group" id="p-pass-row" style="display:none;">
-            <label class="neu-field-label" for="parent-password">Parent Password</label>
-            <input type="password" id="parent-password" class="neu-input" placeholder="Your Parent Portal password">
-          </div>
+          <button type="submit" class="btn-primary-pill" id="btn-parent-login">Sign In to Parent Portal</button>
 
-          <div class="neu-field-group" id="otp-input-row" style="display:none;">
-            <label class="neu-field-label" for="parent-otp" id="parent-otp-label">Enter the 6-digit code</label>
-            <input type="text" id="parent-otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="position:absolute; opacity:0; pointer-events:none; width:1px; height:1px;">
-            <div class="otp-slots-wrap" id="otp-slots-wrap" onclick="focusOtpSlots()">
-              <div class="otp-slot active" data-idx="0"><span class="otp-caret"></span></div>
-              <div class="otp-slot" data-idx="1"></div>
-              <div class="otp-slot" data-idx="2"></div>
-              <div class="otp-slot" data-idx="3"></div>
-              <div class="otp-slot" data-idx="4"></div>
-              <div class="otp-slot" data-idx="5"></div>
-            </div>
-          </div>
+          <button type="button" class="text-link-btn" onclick="openResendResetMode('PARENT')">Forgot Password? Reset via Resend Email</button>
 
-          <button type="button" class="sms-autofill-chip" id="sms-autofill-chip" onclick="applyDetectedSmsOtp()">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7c5dfa" stroke-width="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <span>From Messages</span>
-            <strong id="sms-autofill-code">000 000</strong>
+          <button type="button" class="btn-soft-pill" style="width:100%;" onclick="unlockWithPasskey()">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#7c5dfa" stroke-width="2.1" stroke-linecap="round"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
+            <span>Sign In with Passkey (Fingerprint / Face ID)</span>
           </button>
+        </form>
 
-          <div class="neu-field-group" id="p-newpass-row" style="display:none;">
-            <label class="neu-field-label" for="parent-new-password">New Password (4+ chars)</label>
-            <input type="password" id="parent-new-password" class="neu-input" placeholder="Set new password">
+        <!-- 3. STUDENT PORTAL LOGIN (LIN + PASSWORD -> LIBRARY, TESTS & HOLIDAY WORK) -->
+        <form class="auth-panel" id="student-login-form">
+          <div class="neu-field-group">
+            <label class="neu-field-label" for="student-lin">Learner Identification Number (LIN)</label>
+            <input type="text" id="student-lin" class="neu-input" placeholder="e.g. LIN-SCHA-001" required>
           </div>
 
-          <!-- TACTILE KEYPAD (Visible during OTP & Reset flows) -->
-          <div class="neu-keypad" id="neu-keypad" style="display:none;">
-            <button type="button" class="neu-key" onclick="keypadPress('1')"><span class="neu-key-num">1</span></button>
-            <button type="button" class="neu-key" onclick="keypadPress('2')"><span class="neu-key-num">2</span><span class="neu-key-sub">ABC</span></button>
-            <button type="button" class="neu-key" onclick="keypadPress('3')"><span class="neu-key-num">3</span><span class="neu-key-sub">DEF</span></button>
-            <button type="button" class="neu-key" onclick="keypadPress('4')"><span class="neu-key-num">4</span><span class="neu-key-sub">GHI</span></button>
-            <button type="button" class="neu-key" onclick="keypadPress('5')"><span class="neu-key-num">5</span><span class="neu-key-sub">JKL</span></button>
-            <button type="button" class="neu-key" onclick="keypadPress('6')"><span class="neu-key-num">6</span><span class="neu-key-sub">MNO</span></button>
-            <button type="button" class="neu-key" onclick="keypadPress('7')"><span class="neu-key-num">7</span><span class="neu-key-sub">PQRS</span></button>
-            <button type="button" class="neu-key" onclick="keypadPress('8')"><span class="neu-key-num">8</span><span class="neu-key-sub">TUV</span></button>
-            <button type="button" class="neu-key" onclick="keypadPress('9')"><span class="neu-key-num">9</span><span class="neu-key-sub">WXYZ</span></button>
-            <button type="button" class="neu-key is-violet" onclick="unlockWithPasskey()" title="Biometric Sign In">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
-            </button>
-            <button type="button" class="neu-key" onclick="keypadPress('0')"><span class="neu-key-num">0</span></button>
-            <button type="button" class="neu-key" onclick="keypadBackspace()" title="Backspace">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>
-            </button>
+          <div class="neu-field-group">
+            <label class="neu-field-label" for="student-password">Password</label>
+            <input type="password" id="student-password" class="neu-input" placeholder="Student portal password" required>
           </div>
 
-          <div style="display:flex; gap:10px; flex-direction:column; width:100%;" id="p-otp-actions">
-            <button type="button" class="btn-soft-pill" id="btn-send-otp" style="width:100%; height:44px;" onclick="requestParentOTP()">Send OTP to School Phone</button>
-            <button type="submit" class="btn-primary-pill" id="btn-verify-otp" style="display:none;">Verify Code &amp; Sign In</button>
+          <button type="submit" class="btn-primary-pill" id="btn-student-login">Access Library, Tests &amp; Holiday Work</button>
+
+          <button type="button" class="text-link-btn" onclick="openResendResetMode('STUDENT')">Forgot Password? Reset via Resend</button>
+
+          <button type="button" class="btn-soft-pill" style="width:100%;" onclick="unlockWithPasskey()">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#7c5dfa" stroke-width="2.1" stroke-linecap="round"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
+            <span>Sign In with Student Passkey</span>
+          </button>
+        </form>
+
+        <!-- 4. RESEND PASSWORD RESET PANEL -->
+        <form class="auth-panel" id="resend-reset-form">
+          <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+            <span style="font-size:13px; font-weight:900;">Reset Password via Resend Email</span>
+            <button type="button" class="text-link-btn" onclick="switchAuthMode('staff')">Back to Login</button>
           </div>
 
-          <div style="display:none; gap:10px; flex-direction:column; width:100%;" id="p-pass-actions">
-            <button type="button" class="btn-primary-pill" onclick="loginParentWithPassword()">Sign In with Password</button>
-            <button type="button" class="btn-soft-pill" style="width:100%;" onclick="switchParentSubMode('reset')">Forgot Password? Reset via SMS</button>
+          <input type="hidden" id="reset-token-url" value="">
+          <input type="hidden" id="reset-account-type" value="AUTO">
+
+          <div class="neu-field-group" id="reset-email-group">
+            <label class="neu-field-label" for="reset-email">Account Email (or Student LIN)</label>
+            <input type="text" id="reset-email" class="neu-input" placeholder="e.g. parent@schoola.edu or LIN-SCHA-001">
           </div>
 
-          <div style="display:none; gap:10px; flex-direction:column; width:100%;" id="p-reset-actions">
-            <button type="button" class="btn-soft-pill" style="width:100%; height:44px;" onclick="requestParentPasswordResetSms()">Send Reset Code via SMS</button>
-            <button type="button" class="btn-primary-pill" onclick="submitParentPasswordReset()">Confirm Code &amp; Save Password</button>
+          <button type="button" class="btn-soft-pill" id="btn-send-resend" style="width:100%; height:44px;" onclick="sendResendResetEmail()">Send Reset Link &amp; Code via Resend</button>
+
+          <div class="neu-field-group" id="reset-code-group">
+            <label class="neu-field-label" for="reset-code">6-Digit Code from Resend Email</label>
+            <input type="text" id="reset-code" class="neu-input" placeholder="Enter 6-digit code from email" maxlength="6">
           </div>
+
+          <div class="neu-field-group">
+            <label class="neu-field-label" for="reset-new-password">New Password (4+ characters)</label>
+            <input type="password" id="reset-new-password" class="neu-input" placeholder="Enter new password">
+          </div>
+
+          <button type="button" class="btn-primary-pill" onclick="submitResendPasswordReset()">Save New Password</button>
         </form>
       </div>
     </div>
@@ -847,8 +518,6 @@
 
   <script>
     const BASE = window.location.protocol === 'file:' ? 'http://localhost:3005' : window.location.origin;
-    let currentParentSubMode = 'otp';
-    let lastSmsOtpValue = '';
 
     function syncThemeKnobIcon() {
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
@@ -887,7 +556,11 @@
       }
     }
 
-    function pushLoginToast(title, body, otpCode) {
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function pushLoginToast(title, body) {
       const host = document.getElementById('toast-stack-host');
       if (!host) return;
       const item = document.createElement('div');
@@ -902,26 +575,13 @@
         </div>
         <button type="button" class="toast-chevron-btn" aria-label="Dismiss">&times;</button>
       `;
-      const btn = item.querySelector('.toast-chevron-btn');
-      btn.addEventListener('click', (e) => {
+      item.querySelector('.toast-chevron-btn').addEventListener('click', (e) => {
         e.stopPropagation();
-        item.style.opacity = '0';
-        item.style.transform = 'translateY(-12px)';
-        setTimeout(() => item.remove(), 220);
+        item.remove();
       });
-      if (otpCode) {
-        item.addEventListener('click', () => {
-          applyDetectedSmsOtp(otpCode);
-        });
-      }
       host.prepend(item);
       while (host.children.length > 3) host.lastElementChild.remove();
-      setTimeout(() => {
-        if (item.parentNode) {
-          item.style.opacity = '0';
-          setTimeout(() => item.remove(), 250);
-        }
-      }, 9000);
+      setTimeout(() => { if (item.parentNode) item.remove(); }, 9000);
     }
 
     function setShieldState(mode, text) {
@@ -936,7 +596,6 @@
         status.textContent = text || '';
         status.className = 'status-line' + (mode === 'error' ? ' error' : mode === 'ok' ? ' info' : '');
       }
-      document.querySelectorAll('.otp-slot').forEach(s => s.classList.toggle('error', mode === 'error'));
     }
 
     function showErr(msg) {
@@ -946,74 +605,6 @@
 
     function showInfo(msg) {
       setShieldState('ok', msg);
-    }
-
-    function renderOtpSlots() {
-      const val = (document.getElementById('parent-otp')?.value || '').replace(/\D/g, '').slice(0, 6);
-      const inp = document.getElementById('parent-otp');
-      if (inp && inp.value !== val) inp.value = val;
-      const slots = document.querySelectorAll('#otp-slots-wrap .otp-slot');
-      slots.forEach((slot, idx) => {
-        const ch = val[idx] || '';
-        slot.classList.toggle('active', idx === Math.min(val.length, 5));
-        slot.innerHTML = ch ? escapeHtml(ch) : (idx === val.length ? '<span class="otp-caret"></span>' : '');
-      });
-    }
-
-    function focusOtpSlots() {
-      const inp = document.getElementById('parent-otp');
-      if (inp) inp.focus();
-    }
-
-    function keypadPress(digit) {
-      const inp = document.getElementById('parent-otp');
-      if (!inp) return;
-      const cur = (inp.value || '').replace(/\D/g, '');
-      if (cur.length >= 6) return;
-      inp.value = cur + String(digit);
-      setShieldState('idle', 'Enter the 6-digit verification code');
-      renderOtpSlots();
-    }
-
-    function keypadBackspace() {
-      const inp = document.getElementById('parent-otp');
-      if (!inp) return;
-      inp.value = (inp.value || '').slice(0, -1);
-      setShieldState('idle', 'Enter the 6-digit verification code');
-      renderOtpSlots();
-    }
-
-    function applyDetectedSmsOtp(explicitCode) {
-      const code = explicitCode || lastSmsOtpValue;
-      if (!code) return;
-      const inp = document.getElementById('parent-otp');
-      if (inp) inp.value = String(code).replace(/\D/g, '').slice(0, 6);
-      renderOtpSlots();
-      setShieldState('ok', 'Code filled from SMS Messages');
-    }
-
-    document.getElementById('parent-otp').addEventListener('input', () => {
-      setShieldState('idle', 'Enter the 6-digit verification code');
-      renderOtpSlots();
-    });
-
-    function switchParentSubMode(sub) {
-      currentParentSubMode = sub;
-      setShieldState('idle', sub === 'password' ? 'Enter phone and password' : 'Enter your phone to receive SMS code');
-      ['otp', 'pass', 'reset'].forEach(k => {
-        const btn = document.getElementById('p-mode-' + k);
-        if (btn) btn.classList.toggle('active', (sub === 'otp' && k === 'otp') || (sub === 'password' && k === 'pass') || (sub === 'reset' && k === 'reset'));
-      });
-
-      const showSlots = sub === 'reset' || (sub === 'otp' && document.getElementById('btn-verify-otp').style.display !== 'none');
-      document.getElementById('p-pass-row').style.display = sub === 'password' ? 'flex' : 'none';
-      document.getElementById('otp-input-row').style.display = showSlots ? 'flex' : 'none';
-      document.getElementById('neu-keypad').style.display = showSlots ? 'grid' : 'none';
-      document.getElementById('p-newpass-row').style.display = sub === 'reset' ? 'flex' : 'none';
-      document.getElementById('p-otp-actions').style.display = sub === 'otp' ? 'flex' : 'none';
-      document.getElementById('p-pass-actions').style.display = sub === 'password' ? 'flex' : 'none';
-      document.getElementById('p-reset-actions').style.display = sub === 'reset' ? 'flex' : 'none';
-      renderOtpSlots();
     }
 
     function getSelectedSchoolPrefix() {
@@ -1029,60 +620,96 @@
       loadSchoolBrandingOnLogin(prefix);
     }
 
-    async function requestParentPasswordResetSms() {
-      const phone = document.getElementById('parent-phone').value.trim();
-      if (!phone) return showErr('Enter your school-registered phone number first.');
-      const res = await fetch(`${BASE}/api/parent/forgot-password`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, prefix: getSelectedSchoolPrefix() })
-      });
-      const data = await res.json();
-      if (!res.ok) return showErr(data.error || 'Could not send reset SMS.');
-      lastSmsOtpValue = data.dev_otp || '';
-      if (lastSmsOtpValue) {
-        const chip = document.getElementById('sms-autofill-chip');
-        document.getElementById('sms-autofill-code').textContent = `${lastSmsOtpValue.slice(0,3)} ${lastSmsOtpValue.slice(3)}`;
-        chip.style.display = 'inline-flex';
-        pushLoginToast('From Messages', `Reset code ${lastSmsOtpValue} (tap to autofill)`, lastSmsOtpValue);
-      }
-      document.getElementById('otp-input-row').style.display = 'flex';
-      document.getElementById('neu-keypad').style.display = 'grid';
-      showInfo(`${data.message}`);
-    }
-
-    async function submitParentPasswordReset() {
-      const phone = document.getElementById('parent-phone').value.trim();
-      const otp = document.getElementById('parent-otp').value.trim();
-      const new_password = document.getElementById('parent-new-password').value;
-      const res = await fetch(`${BASE}/api/parent/reset-password`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, otp, new_password, prefix: getSelectedSchoolPrefix() })
-      });
-      const data = await res.json();
-      if (!res.ok) return showErr(data.error || 'That code did not work.');
-      showInfo(data.message);
-      switchParentSubMode('password');
-    }
-
-    async function loginParentWithPassword() {
-      const phone = document.getElementById('parent-phone').value.trim();
-      const password = document.getElementById('parent-password').value;
-      const res = await fetch(`${BASE}/api/parent/login-password`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password, prefix: getSelectedSchoolPrefix() })
-      });
-      const data = await res.json();
-      if (!res.ok) return showErr(data.error || 'Invalid phone or password.');
-      saveSessionAndRedirect(data);
-    }
-
     function switchAuthMode(mode) {
-      setShieldState('idle', mode === 'staff' ? 'Enter your credentials or unlock with biometrics' : 'Parent verification via SMS OTP or Password');
+      const map = {
+        staff: 'staff-login-form',
+        parent: 'parent-login-form',
+        student: 'student-login-form',
+        reset: 'resend-reset-form'
+      };
+      document.querySelectorAll('.auth-panel').forEach(p => p.classList.remove('active'));
+      const panel = document.getElementById(map[mode] || 'staff-login-form');
+      if (panel) panel.classList.add('active');
+
       document.getElementById('tab-staff').classList.toggle('active', mode === 'staff');
       document.getElementById('tab-parent').classList.toggle('active', mode === 'parent');
-      document.getElementById('staff-login-form').classList.toggle('active', mode === 'staff');
-      document.getElementById('parent-login-form').classList.toggle('active', mode === 'parent');
+      document.getElementById('tab-student').classList.toggle('active', mode === 'student');
+
+      const hints = {
+        staff: 'Staff sign-in via Email (or Username) & Password or Passkey',
+        parent: 'Parent sign-in via Email & Password or Passkey (No OTP)',
+        student: 'Students enter LIN & Password to access Library, Tests & Holiday Work',
+        reset: 'Reset your password using Resend Email'
+      };
+      setShieldState('idle', hints[mode] || '');
     }
 
-    function escapeHtml(s) {
-      return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    function openResendResetMode(accountType) {
+      document.getElementById('reset-account-type').value = accountType || 'AUTO';
+      document.getElementById('reset-token-url').value = '';
+      document.getElementById('reset-email-group').style.display = 'flex';
+      document.getElementById('reset-code-group').style.display = 'flex';
+      document.getElementById('btn-send-resend').style.display = 'inline-flex';
+
+      const prefill = accountType === 'PARENT'
+        ? document.getElementById('parent-email')?.value.trim()
+        : accountType === 'STUDENT'
+          ? document.getElementById('student-lin')?.value.trim()
+          : document.getElementById('username')?.value.trim();
+      if (prefill) document.getElementById('reset-email').value = prefill;
+      switchAuthMode('reset');
+    }
+
+    async function sendResendResetEmail() {
+      const val = document.getElementById('reset-email').value.trim();
+      const accountType = document.getElementById('reset-account-type').value || 'AUTO';
+      if (!val) return showErr('Enter your account email or student LIN first.');
+
+      const payload = { account_type: accountType, prefix: getSelectedSchoolPrefix() };
+      if (accountType === 'STUDENT' && !val.includes('@')) payload.lin = val;
+      else payload.email = val;
+
+      const btn = document.getElementById('btn-send-resend');
+      btn.disabled = true;
+      btn.textContent = 'Sending via Resend...';
+      try {
+        const res = await fetch(`${BASE}/api/auth/forgot-password`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) return showErr(data.error || 'Could not send reset email via Resend.');
+        if (data.email) document.getElementById('reset-email').value = data.email;
+        if (data.dev_code) {
+          document.getElementById('reset-code').value = data.dev_code;
+          pushLoginToast('Resend Reset Code', `Code ${data.dev_code} ready for ${data.email}`);
+        } else {
+          pushLoginToast('Resend Email Sent', data.message);
+        }
+        showInfo(data.message);
+      } catch (e) {
+        showErr('Network error contacting server.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send Reset Link & Code via Resend';
+      }
+    }
+
+    async function submitResendPasswordReset() {
+      const token = document.getElementById('reset-token-url').value.trim();
+      const email = document.getElementById('reset-email').value.trim();
+      const code = document.getElementById('reset-code').value.trim();
+      const new_password = document.getElementById('reset-new-password').value;
+      const res = await fetch(`${BASE}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, email, code, new_password, prefix: getSelectedSchoolPrefix() })
+      });
+      const data = await res.json();
+      if (!res.ok) return showErr(data.error || 'Password reset failed.');
+      pushLoginToast('Password Saved', data.message);
+      showInfo(data.message);
+      const nextTab = data.account_type === 'PARENT' ? 'parent' : (data.account_type === 'STUDENT' ? 'student' : 'staff');
+      setTimeout(() => switchAuthMode(nextTab), 900);
     }
 
     function saveSessionAndRedirect(data) {
@@ -1090,7 +717,9 @@
       localStorage.setItem('jomish_role', data.role);
       localStorage.setItem('jomish_name', data.name || data.role);
       localStorage.setItem('jomish_user_id', data.user_id || '');
+      if (data.email) localStorage.setItem('jomish_email', data.email);
       if (data.phone) localStorage.setItem('jomish_phone', data.phone);
+      if (data.lin) localStorage.setItem('jomish_lin', data.lin);
       if (data.prefix) {
         localStorage.setItem('jomish_prefix', data.prefix);
         localStorage.setItem('jomish_passkey_prefix', data.prefix);
@@ -1119,12 +748,12 @@
 
     async function unlockWithPasskey() {
       if (!window.PublicKeyCredential || !navigator.credentials) {
-        return showErr('Fingerprint / Face ID Passkeys require a modern mobile or desktop browser over HTTPS/localhost.');
+        return showErr('Fingerprint / Face ID Passkeys require a modern mobile or desktop browser over HTTPS or localhost.');
       }
       const btn = document.getElementById('btn-passkey-unlock');
       if (btn) btn.disabled = true;
       try {
-        const prefix = localStorage.getItem('jomish_passkey_prefix') || localStorage.getItem('jomish_prefix') || 'tsch';
+        const prefix = getSelectedSchoolPrefix();
         const optRes = await fetch(`${BASE}/api/passkey/auth-options`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1161,7 +790,7 @@
           })
         });
         const data = await authRes.json();
-        if (!authRes.ok) throw new Error(data.error || 'Passkey not registered yet. Log in once and click "Enable Face ID / Fingerprint".');
+        if (!authRes.ok) throw new Error(data.error || 'Passkey not registered yet. Sign in once and click Face ID / Fingerprint in top bar.');
         saveSessionAndRedirect(data);
       } catch (e) {
         showErr(e.message || 'Biometric passkey sign-in failed.');
@@ -1204,6 +833,10 @@
     }
 
     (async function initSchoolsSelector() {
+      const qs = new URLSearchParams(window.location.search);
+      const resetToken = qs.get('reset_token');
+      const tenantParam = qs.get('tenant');
+
       try {
         const r = await fetch(`${BASE}/api/system/companies`);
         if (r.ok) {
@@ -1214,17 +847,26 @@
             const sel = document.getElementById('login-school-select');
             if (row && sel) {
               sel.innerHTML = list.map(c => `<option value="${escapeHtml(c.prefix)}">${escapeHtml(c.name || c.prefix)} (${escapeHtml(c.prefix)})</option>`).join('');
-              const savedPref = (localStorage.getItem('jomish_prefix') || '').toUpperCase();
+              const targetPref = (tenantParam || localStorage.getItem('jomish_prefix') || '').toUpperCase();
               const hasScha = list.find(c => String(c.prefix).toUpperCase() === 'SCHA');
-              sel.value = (savedPref && list.some(c => c.prefix.toUpperCase() === savedPref)) ? savedPref : (hasScha ? 'SCHA' : list[0].prefix);
+              sel.value = (targetPref && list.some(c => c.prefix.toUpperCase() === targetPref)) ? targetPref : (hasScha ? 'SCHA' : list[0].prefix);
               row.style.display = 'flex';
               loadSchoolBrandingOnLogin(sel.value);
-              return;
             }
           }
         }
-      } catch (e) {}
-      loadSchoolBrandingOnLogin();
+      } catch (e) {
+        loadSchoolBrandingOnLogin();
+      }
+
+      if (resetToken) {
+        switchAuthMode('reset');
+        document.getElementById('reset-token-url').value = resetToken;
+        document.getElementById('reset-email-group').style.display = 'none';
+        document.getElementById('reset-code-group').style.display = 'none';
+        document.getElementById('btn-send-resend').style.display = 'none';
+        showInfo('Enter your new password below to finish Resend reset.');
+      }
     })();
 
     async function tryRoleDemo(role) {
@@ -1244,7 +886,7 @@
 
     document.getElementById('staff-login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const username = document.getElementById('username').value.trim();
+      const loginId = document.getElementById('username').value.trim();
       const password = document.getElementById('password').value;
       const btn = document.getElementById('btn-login');
       btn.textContent = 'Signing in...';
@@ -1254,92 +896,76 @@
         const res = await fetch(`${BASE}/api/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
+          body: JSON.stringify({ email: loginId, username: loginId, password, prefix: getSelectedSchoolPrefix() })
         });
         const data = await res.json();
         if (res.ok) {
           saveSessionAndRedirect(data);
         } else {
-          showErr(data.error || 'Invalid credentials');
-          btn.textContent = 'Sign In';
+          showErr(data.error || 'Invalid email/username or password');
+          btn.textContent = 'Sign In with Email & Password';
           btn.disabled = false;
         }
       } catch (err) {
         showErr('Unable to reach server. Check connection.');
-        btn.textContent = 'Sign In';
+        btn.textContent = 'Sign In with Email & Password';
         btn.disabled = false;
       }
     });
 
-    async function requestParentOTP() {
-      const phone = document.getElementById('parent-phone').value.trim();
-      if (!phone) return showErr('Enter the phone number submitted to the school.');
-      const btn = document.getElementById('btn-send-otp');
-      btn.disabled = true;
-      btn.textContent = 'Sending code...';
-
-      try {
-        const res = await fetch(`${BASE}/api/parent/request-otp`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone, prefix: getSelectedSchoolPrefix() })
-        });
-        const data = await res.json();
-        if (res.ok) {
-          document.getElementById('otp-input-row').style.display = 'flex';
-          document.getElementById('neu-keypad').style.display = 'grid';
-          document.getElementById('btn-verify-otp').style.display = 'block';
-          btn.textContent = 'Resend code';
-          lastSmsOtpValue = data.dev_otp || '';
-          if (lastSmsOtpValue) {
-            const chip = document.getElementById('sms-autofill-chip');
-            document.getElementById('sms-autofill-code').textContent = `${lastSmsOtpValue.slice(0,3)} ${lastSmsOtpValue.slice(3)}`;
-            chip.style.display = 'inline-flex';
-            pushLoginToast('From Messages', `Verification code: ${lastSmsOtpValue} (tap to autofill)`, lastSmsOtpValue);
-          }
-          showInfo(`Code sent to ${phone}`);
-          renderOtpSlots();
-          focusOtpSlots();
-        } else {
-          showErr(data.error || 'Phone number not found.');
-          btn.textContent = 'Send OTP to School Phone';
-        }
-      } catch (e) {
-        showErr('Unable to reach server.');
-        btn.textContent = 'Send OTP to School Phone';
-      } finally {
-        btn.disabled = false;
-      }
-    }
-
     document.getElementById('parent-login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const phone = document.getElementById('parent-phone').value.trim();
-      const otp = document.getElementById('parent-otp').value.trim();
-      if (!otp) return showErr('Enter the 6-digit code sent to your phone.');
-
-      const btn = document.getElementById('btn-verify-otp');
+      const email = document.getElementById('parent-email').value.trim();
+      const password = document.getElementById('parent-password').value;
+      const btn = document.getElementById('btn-parent-login');
+      btn.textContent = 'Signing in...';
       btn.disabled = true;
-      btn.textContent = 'Verifying...';
-
       try {
-        const res = await fetch(`${BASE}/api/parent/verify-otp`, {
+        const res = await fetch(`${BASE}/api/parent/login-email`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone, otp, prefix: getSelectedSchoolPrefix() })
+          body: JSON.stringify({ email, password, prefix: getSelectedSchoolPrefix() })
         });
         const data = await res.json();
         if (res.ok) {
           saveSessionAndRedirect(data);
         } else {
-          showErr(data.error || "That code didn't work");
+          showErr(data.error || 'Invalid parent email or password');
+          btn.textContent = 'Sign In to Parent Portal';
           btn.disabled = false;
-          btn.textContent = 'Verify Code & Sign In';
         }
       } catch (err) {
-        showErr('Network error verifying code.');
+        showErr('Unable to reach server.');
+        btn.textContent = 'Sign In to Parent Portal';
         btn.disabled = false;
-        btn.textContent = 'Verify Code & Sign In';
+      }
+    });
+
+    document.getElementById('student-login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const lin = document.getElementById('student-lin').value.trim();
+      const password = document.getElementById('student-password').value;
+      const btn = document.getElementById('btn-student-login');
+      btn.textContent = 'Signing in...';
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${BASE}/api/student/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lin, password, prefix: getSelectedSchoolPrefix() })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          saveSessionAndRedirect(data);
+        } else {
+          showErr(data.error || 'Invalid student LIN or password');
+          btn.textContent = 'Access Library, Tests & Holiday Work';
+          btn.disabled = false;
+        }
+      } catch (err) {
+        showErr('Unable to reach server.');
+        btn.textContent = 'Access Library, Tests & Holiday Work';
+        btn.disabled = false;
       }
     });
   </script>

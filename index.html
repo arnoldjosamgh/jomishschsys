@@ -1962,10 +1962,11 @@
                 <thead>
                   <tr>
                     <th>ID NUMBER</th>
+                    <th>LIN</th>
                     <th>NAME</th>
                     <th>GENDER</th>
                     <th>BARCODE</th>
-                    <th>PARENT PHONE</th>
+                    <th>PARENT CONTACT</th>
                     <th>ATTENDANCE</th>
                     <th>FEES %</th>
                     <th>UNIFORM</th>
@@ -2013,6 +2014,10 @@
           </div>
           <div class="form-row"><label>ID NUMBER AUTO FILL</label><input type="text" id="form-id" class="field-input"
               readonly placeholder="Auto-generated on save"></div>
+          <div class="form-row"><label>LIN (STUDENT LOGIN)</label><input type="text" id="form-lin" class="field-input"
+              placeholder="e.g. LIN-SCHA-001 (auto if empty)"></div>
+          <div class="form-row"><label>STUDENT PORTAL PASS</label><input type="password" id="form-student-pass"
+              class="field-input" placeholder="Leave blank on edit, or set new password (default Student@2026)"></div>
           <div class="form-row">
             <label>GENDER</label>
             <select id="form-gender" class="field-input" style="max-width:140px;">
@@ -2022,7 +2027,9 @@
           </div>
           <div class="form-row"><label>PARENT NAME</label><input type="text" id="form-parent-name" class="field-input"
               placeholder="Guardian full name"></div>
-          <div class="form-row"><label>PARENT PHONE (FOR OTP)</label><input type="tel" id="form-parent-phone"
+          <div class="form-row"><label>PARENT EMAIL (LOGIN)</label><input type="email" id="form-parent-email"
+              class="field-input" placeholder="e.g. parent@schoola.edu"></div>
+          <div class="form-row"><label>PARENT PHONE</label><input type="tel" id="form-parent-phone"
               class="field-input" placeholder="e.g. 0772123456"></div>
           <div class="form-row"><label>BARCODE / QR</label><input type="text" id="form-barcode" class="field-input"
               placeholder="Auto-generated if empty"></div>
@@ -2033,6 +2040,8 @@
 
           <div style="display:flex; justify-content:center; gap:14px; margin-top:10px; flex-wrap:wrap;">
             <button class="btn-primary" onclick="saveStudent()">SAVE STUDENT</button>
+            <button class="btn-amber" id="btn-admin-reset-student-pass" style="display:none;"
+              onclick="adminChangeStudentFormPassword()">CHANGE STUDENT PASS</button>
             <button class="btn-danger" id="btn-delete-student" style="display:none; padding:10px 24px;"
               onclick="deleteCurrentStudent()">DELETE STUDENT</button>
             <button class="btn-dark" onclick="backFromStudentForm()">CANCEL</button>
@@ -2392,7 +2401,7 @@
             </div>
 
             <div class="panel-card" style="margin-top:16px;">
-              <h3 style="margin-bottom:12px; font-weight:900;">System Teachers &amp; Staff (Security Role Toggle)</h3>
+              <h3 style="margin-bottom:12px; font-weight:900;">System Teachers &amp; Staff (Security &amp; Password Control)</h3>
               <div class="table-container">
                 <table class="student-table">
                   <thead>
@@ -2403,10 +2412,26 @@
                       <th>EMAIL</th>
                       <th>ASSIGNMENTS</th>
                       <th>HEAD OF SECURITY</th>
+                      <th>PASSWORD</th>
                     </tr>
                   </thead>
                   <tbody id="dos-teachers-tbody"></tbody>
                 </table>
+              </div>
+            </div>
+
+            <div class="panel-card" style="margin-top:16px;">
+              <h3 style="margin-bottom:6px; font-weight:900;">Direct Admin Password Manager (Staff, Parent &amp; Student)</h3>
+              <p style="font-size:12px; color:var(--text-muted); margin-bottom:12px;">Change any Staff, Parent, or Student password immediately without email reset.</p>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap:10px;">
+                <select id="admin-pwd-target-type" class="field-input">
+                  <option value="user">Staff (Email or Username)</option>
+                  <option value="parent">Parent (Email)</option>
+                  <option value="student">Student (LIN or Student ID)</option>
+                </select>
+                <input type="text" id="admin-pwd-identifier" class="field-input" placeholder="Email, Username, or Student LIN">
+                <input type="password" id="admin-pwd-new" class="field-input" placeholder="New Password (min 4 chars)">
+                <button class="btn-primary" onclick="adminChangeAnyPassword()">Update Password Directly</button>
               </div>
             </div>
 
@@ -2687,6 +2712,20 @@
               <button class="btn-emerald" style="margin-top:12px;" onclick="saveOnboardingSmsConfig()">Save SMS Gateway
                 Settings</button>
             </div>
+
+            <div class="panel-card" style="margin-top:16px;">
+              <h3 style="margin-bottom:6px; font-weight:900;">Resend Email Configuration (Password Resets)</h3>
+              <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Configures transactional password-reset emails for Staff, Parents, and Students via Resend API.</p>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap:10px;">
+                <input type="password" id="ob-resend-api-key" class="field-input" placeholder="Resend API Key (leave blank to keep existing)">
+                <input type="email" id="ob-resend-from-email" class="field-input" placeholder="From Email (e.g. onboarding@resend.dev)">
+                <input type="text" id="ob-resend-from-name" class="field-input" placeholder="Sender Name (e.g. School A)">
+              </div>
+              <div style="display:flex; align-items:center; gap:12px; margin-top:12px; flex-wrap:wrap;">
+                <button class="btn-primary" onclick="saveOnboardingResendConfig()">Save Resend Email Settings</button>
+                <span id="ob-resend-status" style="font-size:12px; font-weight:800; color:var(--text-muted);"></span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -2808,6 +2847,35 @@
                 <div id="tn-notes-books-list" style="display:flex; flex-direction:column; gap:8px;"></div>
               </div>
             </div>
+
+            <div class="panel-card" style="margin-top:18px; background:var(--surface-inset);">
+              <h3 style="font-weight:900; margin-bottom:6px;">Publish Tests, Quizzes &amp; Holiday Work (Student LIN Portal)</h3>
+              <p style="font-size:12px; color:var(--text-muted); margin-bottom:12px;">Add multiple-choice questions (1 per line: <code>Question | Option A | Option B | Option C | Option D | A</code>) or upload a PDF/document.</p>
+              <div class="two-col-grid">
+                <div style="display:flex; flex-direction:column; gap:10px;">
+                  <input type="text" id="tt-test-title" class="field-input" placeholder="Test or Holiday Work Title">
+                  <div style="display:flex; gap:10px;">
+                    <select id="tt-test-cat" class="field-input">
+                      <option value="TEST">Class Test</option>
+                      <option value="QUIZ">Quick Quiz</option>
+                      <option value="HOLIDAY_WORK">Holiday Work</option>
+                      <option value="ASSIGNMENT">Assignment</option>
+                    </select>
+                    <input type="date" id="tt-test-due" class="field-input" title="Due Date">
+                    <input type="number" id="tt-test-mins" class="field-input" style="max-width:110px;" value="30" placeholder="Mins">
+                  </div>
+                  <input type="text" id="tt-test-instructions" class="field-input" placeholder="Instructions (optional)">
+                  <textarea id="tt-test-questions-raw" class="field-input" style="height:106px; padding:10px; font-family:monospace; font-size:12px;"
+                    placeholder="What is 5 + 7? | 10 | 11 | 12 | 13 | C"></textarea>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:10px;">
+                  <input type="file" id="tt-test-file" class="field-input" style="padding:7px;" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg">
+                  <input type="url" id="tt-test-url" class="field-input" placeholder="Or External Worksheet URL">
+                  <button class="btn-emerald" onclick="saveSchoolTest()">Publish to Student Portal</button>
+                  <div id="tt-published-tests-list" style="display:flex; flex-direction:column; gap:8px; max-height:170px; overflow-y:auto;"></div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -2891,18 +2959,13 @@
 
           <div class="two-col-grid">
             <div class="panel-card">
-              <h3 style="margin-bottom:12px; font-weight:900;">Generate Security Visitor Card (OTP Verified)</h3>
+              <h3 style="margin-bottom:12px; font-weight:900;">Generate Security Visitor Card (Email Account Verified)</h3>
               <div style="display:flex; flex-direction:column; gap:10px;">
                 <select id="vis-student-id" class="field-input"></select>
                 <input type="text" id="vis-name" class="field-input" placeholder="Visitor Full Name">
                 <input type="tel" id="vis-phone" class="field-input" placeholder="Visitor Phone Number">
                 <input type="text" id="vis-purpose" class="field-input" placeholder="Visit Purpose">
                 <input type="date" id="vis-date" class="field-input">
-                <div style="display:flex; gap:10px;">
-                  <button class="btn-dark" onclick="requestVisitorCardOTP()">Send Visitor OTP</button>
-                  <input type="text" id="vis-otp" class="field-input" placeholder="Enter 6-digit OTP" maxlength="6">
-                </div>
-                <div id="vis-otp-info" style="font-size:12px; font-weight:700; color:var(--accent-orange);"></div>
                 <button class="btn-primary" onclick="generateVisitorCard()">Generate Barcode Visitor Card</button>
               </div>
             </div>
@@ -3029,6 +3092,77 @@
         </div>
       </div>
 
+      <!-- ==================== STUDENT LIN PORTAL ==================== -->
+      <div id="page-student" class="page-view">
+        <div class="p3-top-container">
+          <div class="nav-btn-row-1">
+            <span style="font-weight:900; font-size:17px;" id="stu-portal-heading">Student Academic Hub</span>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <span class="badge-pill badge-info" id="stu-lin-badge">LIN: --</span>
+              <span class="badge-pill badge-good" id="stu-class-badge">Class: --</span>
+            </div>
+          </div>
+          <div class="nav-btn-grid">
+            <button class="pill-btn active-tab" onclick="switchStudentSection('all', this)">ALL HUB</button>
+            <button class="pill-btn" onclick="switchStudentSection('tests', this)">TESTS &amp; QUIZZES</button>
+            <button class="pill-btn" onclick="switchStudentSection('holiday', this)">HOLIDAY WORK</button>
+            <button class="pill-btn" onclick="switchStudentSection('notes', this)">CLASS NOTES</button>
+            <button class="pill-btn" onclick="switchStudentSection('library', this)">LIBRARY</button>
+            <button class="pill-btn" onclick="switchStudentSection('marks', this)">MARKS &amp; ATTENDANCE</button>
+          </div>
+        </div>
+
+        <div class="section-shell">
+          <div class="kpi-row">
+            <div class="kpi-card">
+              <div class="kpi-lbl">Active Tests &amp; Quizzes</div>
+              <div class="kpi-val" id="stu-kpi-tests">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">Holiday Work Tasks</div>
+              <div class="kpi-val" style="color:var(--accent-orange);" id="stu-kpi-holiday">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">Completed Submissions</div>
+              <div class="kpi-val" style="color:#059669;" id="stu-kpi-done">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">Class Library Items</div>
+              <div class="kpi-val" style="color:#2563eb;" id="stu-kpi-lib">0</div>
+            </div>
+          </div>
+
+          <div id="stu-section-tests" class="panel-card">
+            <h3 style="margin-bottom:10px; font-weight:900;">Tests, Quizzes &amp; Holiday Work</h3>
+            <div id="stu-tests-list" class="two-col-grid"></div>
+          </div>
+
+          <div id="stu-section-notes" class="panel-card">
+            <h3 style="margin-bottom:10px; font-weight:900;">Teacher Lesson Notes</h3>
+            <div id="stu-notes-list" class="two-col-grid"></div>
+          </div>
+
+          <div id="stu-section-library" class="panel-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+              <h3 style="font-weight:900;">Ebooks, Past Papers &amp; Revision Library</h3>
+              <button class="btn-dark btn-sm" onclick="navigateModule('page-library')">Open Full Library</button>
+            </div>
+            <div id="stu-library-list" class="two-col-grid"></div>
+          </div>
+
+          <div id="stu-section-marks" class="two-col-grid">
+            <div class="panel-card">
+              <h3 style="margin-bottom:10px; font-weight:900;">Academic Marks &amp; Teacher Remarks</h3>
+              <div id="stu-marks-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+            <div class="panel-card">
+              <h3 style="margin-bottom:10px; font-weight:900;">Recent Attendance Log</h3>
+              <div id="stu-att-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- ==================== LIBRARY ==================== -->
       <div id="page-library" class="page-view">
         <div class="p3-top-container">
@@ -3101,13 +3235,19 @@
     <div class="modal-drawer" id="remote-access-modal-body" style="max-width:660px;"></div>
   </div>
 
+  <!-- MODAL (STUDENT TEST / HOLIDAY WORK) -->
+  <div id="student-test-modal" class="modal-overlay"
+    onclick="if(event.target.id==='student-test-modal') closeStudentTestModal()">
+    <div class="modal-drawer" id="student-test-modal-body" style="max-width:700px;"></div>
+  </div>
+
   <!-- MODAL (FINANCE) -->
   <div id="finance-sub-modal" class="modal-overlay"
     onclick="if(event.target.id==='finance-sub-modal') closeFinanceSubModal()">
     <div class="modal-drawer" id="finance-sub-modal-body"></div>
   </div>
 
-  <script src="/app_architecture.js?v=12"></script>
+  <script src="/app_architecture.js?v=13"></script>
 </body>
 
 </html>

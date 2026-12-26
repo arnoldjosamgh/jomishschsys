@@ -780,6 +780,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const r = USER_ROLE;
   if (r === 'Parent') {
     navigateModule('page-parent');
+  } else if (r === 'Student') {
+    navigateModule('page-student');
   } else if (r === 'Teacher') {
     navigateModule('page-teacher');
   } else if (r === 'Finance' || r === 'Accounts' || r === 'Bursar') {
@@ -805,7 +807,8 @@ function buildTopModuleNav() {
     'page-attendance': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM17 17h4v4h-4z"/></svg>',
     'page-security': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
     'page-teacher': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
-    'page-parent': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
+    'page-parent': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    'page-student': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>'
   };
 
   let buttons = [];
@@ -835,6 +838,11 @@ function buildTopModuleNav() {
     buttons = [
       { id: 'page-parent', label: 'Parent & Cards', short: 'Home' },
       { id: 'page-library', label: 'Student Library', short: 'Library' }
+    ];
+  } else if (r === 'Student') {
+    buttons = [
+      { id: 'page-student', label: 'Student Hub', short: 'Hub' },
+      { id: 'page-library', label: 'Digital Library', short: 'Library' }
     ];
   } else if (r === 'Security') {
     buttons = [
@@ -882,6 +890,8 @@ function navigateModule(pageId, subTab) {
     loadRecentGateScans();
   } else if (pageId === 'page-parent') {
     loadParentDashboard();
+  } else if (pageId === 'page-student') {
+    loadStudentDashboard();
   } else if (pageId === 'page-security') {
     loadSecurityDashboard();
   } else if (pageId === 'page-library') {
@@ -970,7 +980,7 @@ function renderClassTable(list) {
   const tbody = document.getElementById('student-tbody');
   tbody.innerHTML = '';
   if (!list || list.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="9" style="padding:20px; color:#64748b;">No students enrolled in this class yet. Click "+ STUDENT" to add one.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" style="padding:20px; color:#64748b;">No students enrolled in this class yet. Click "+ STUDENT" to add one.</td></tr>';
     return;
   }
   list.forEach(s => {
@@ -980,18 +990,19 @@ function renderClassTable(list) {
     const uniBadge = s.uniform_status === 'PAID' ? 'badge-good' : (s.uniform_status === 'PARTIAL' ? 'badge-warn' : 'badge-bad');
     tr.innerHTML = `
       <td><strong>${escapeHtml(s.student_id)}</strong></td>
+      <td><code>${escapeHtml(s.lin || '-')}</code></td>
       <td style="text-align:left;">${escapeHtml(s.full_name)}</td>
       <td>${escapeHtml(s.gender)}</td>
       <td><code>${escapeHtml(s.barcode || '-')}</code></td>
       <td>
         <div style="font-size:12px;"><strong>${escapeHtml(s.parent_name || '-')}</strong></div>
-        <div style="font-size:11px; color:#64748b;">${escapeHtml(s.parent_phone || 'Not appointed')}</div>
+        <div style="font-size:11px; color:#64748b;">${escapeHtml(s.parent_email || s.parent_phone || 'Not appointed')}</div>
       </td>
       <td><span class="badge-pill badge-info">Active</span></td>
       <td><span class="badge-pill ${feeBadge}">${s.percentage}%</span></td>
       <td><span class="badge-pill ${uniBadge}">${s.uniform_status}</span></td>
       <td>
-        <button class="btn-primary btn-sm" onclick="appointParentPrompt(${s.id}, '${escapeHtml(s.full_name)}', '${escapeHtml(s.parent_name || '')}', '${escapeHtml(s.parent_phone || '')}')">Parent</button>
+        <button class="btn-primary btn-sm" onclick="appointParentPrompt(${s.id}, '${escapeHtml(s.full_name)}', '${escapeHtml(s.parent_name || '')}', '${escapeHtml(s.parent_email || '')}', '${escapeHtml(s.parent_phone || '')}')">Parent</button>
         <button class="btn-dark btn-sm" onclick="editStudentById(${s.id})">Edit</button>
         <button class="btn-danger btn-sm" onclick="deleteStudentById(${s.id}, '${escapeHtml(s.full_name)}', this.closest('tr'))">Delete</button>
       </td>
@@ -1006,17 +1017,19 @@ function renderClassTable(list) {
   renderAvatarFan('class-avatar-fan', currentClassStudents, classSearchQ, (st) => editStudentById(st.id));
 }
 
-async function appointParentPrompt(studentId, studentName, curName, curPhone) {
+async function appointParentPrompt(studentId, studentName, curName, curEmail, curPhone) {
   const parent_name = prompt(`Appoint Parent Name for ${studentName}:`, curName === '-' ? '' : curName);
   if (parent_name === null) return;
-  const parent_phone = prompt(`Enter Parent Phone Number (used for OTP Login) for ${studentName}:`, curPhone === '-' ? '' : curPhone);
+  const parent_email = prompt(`Enter Parent Email (used for Email + Password Login & Resend Reset) for ${studentName}:`, curEmail === '-' ? '' : (curEmail || ''));
+  if (parent_email === null) return;
+  const parent_phone = prompt(`Enter Parent Phone Number for ${studentName}:`, curPhone === '-' ? '' : (curPhone || ''));
   if (parent_phone === null) return;
   const res = await apiFetch(`/api/school/students/${studentId}`, {
     method: 'PUT',
-    body: JSON.stringify({ parent_name: parent_name.trim(), parent_phone: parent_phone.trim() })
+    body: JSON.stringify({ parent_name: parent_name.trim(), parent_email: parent_email.trim(), parent_phone: parent_phone.trim() })
   });
   if (!res.ok) return alert('Failed to appoint parent.');
-  alert(`Parent appointed for ${studentName}! They can now log in via Phone + OTP.`);
+  alert(`Parent appointed for ${studentName}! They can now log in via Email + Password or Passkey.`);
   if (currentClassObj) openClassTable(currentClassObj);
 }
 
@@ -1065,8 +1078,11 @@ function openAddStudent() {
   document.getElementById('form-first-name').value = '';
   document.getElementById('form-last-name').value = '';
   document.getElementById('form-id').value = 'AUTO-GENERATED';
+  if (document.getElementById('form-lin')) document.getElementById('form-lin').value = '';
+  if (document.getElementById('form-student-pass')) document.getElementById('form-student-pass').value = '';
   document.getElementById('form-gender').value = 'M';
   document.getElementById('form-parent-name').value = '';
+  if (document.getElementById('form-parent-email')) document.getElementById('form-parent-email').value = '';
   document.getElementById('form-parent-phone').value = '';
   document.getElementById('form-barcode').value = '';
   document.getElementById('form-fingerprint').value = '';
@@ -1075,6 +1091,7 @@ function openAddStudent() {
   if (document.getElementById('form-photo-preview')) document.getElementById('form-photo-preview').style.display = 'none';
   if (document.getElementById('form-photo-file')) document.getElementById('form-photo-file').value = '';
   document.getElementById('btn-delete-student').style.display = 'none';
+  if (document.getElementById('btn-admin-reset-student-pass')) document.getElementById('btn-admin-reset-student-pass').style.display = 'none';
   if (currentClassObj) {
     document.getElementById('form-class-id').value = currentClassObj.id;
   }
@@ -1094,8 +1111,11 @@ async function editStudentById(dbId) {
   document.getElementById('form-last-name').value = st.last_name || '';
   if (st.class_id) document.getElementById('form-class-id').value = st.class_id;
   document.getElementById('form-id').value = st.student_id || '';
+  if (document.getElementById('form-lin')) document.getElementById('form-lin').value = st.lin || '';
+  if (document.getElementById('form-student-pass')) document.getElementById('form-student-pass').value = '';
   document.getElementById('form-gender').value = st.gender || 'M';
   document.getElementById('form-parent-name').value = st.parent_name || '';
+  if (document.getElementById('form-parent-email')) document.getElementById('form-parent-email').value = st.parent_email || '';
   document.getElementById('form-parent-phone').value = st.parent_phone || '';
   document.getElementById('form-barcode').value = st.barcode || '';
   document.getElementById('form-fingerprint').value = st.fingerprint_id || '';
@@ -1108,6 +1128,9 @@ async function editStudentById(dbId) {
     pPrev.style.display = pUrl ? 'block' : 'none';
   }
   document.getElementById('btn-delete-student').style.display = 'inline-block';
+  if (document.getElementById('btn-admin-reset-student-pass')) {
+    document.getElementById('btn-admin-reset-student-pass').style.display = 'inline-block';
+  }
   navigateModule('page-student-form');
 }
 
@@ -1126,8 +1149,11 @@ async function saveStudent() {
   const classSel = document.getElementById('form-class-id');
   const class_id = classSel.value;
   const grade = classSel.options[classSel.selectedIndex]?.getAttribute('data-name') || '';
+  const lin = (document.getElementById('form-lin')?.value || '').trim();
+  const portal_password = (document.getElementById('form-student-pass')?.value || '').trim();
   const gender = document.getElementById('form-gender').value;
   const parent_name = document.getElementById('form-parent-name').value.trim();
+  const parent_email = (document.getElementById('form-parent-email')?.value || '').trim();
   const parent_phone = document.getElementById('form-parent-phone').value.trim();
   const barcode = document.getElementById('form-barcode').value.trim();
   const fingerprint_id = document.getElementById('form-fingerprint').value.trim();
@@ -1137,17 +1163,32 @@ async function saveStudent() {
   if (!first_name || !last_name) return alert('First name and last name are required.');
 
   const payload = {
-    first_name, last_name, class_id, grade, gender,
-    parent_name, parent_phone, barcode, fingerprint_id, uniform_expected, photo_url
+    first_name, last_name, class_id, grade, lin, gender,
+    parent_name, parent_email, parent_phone, barcode, fingerprint_id, uniform_expected, photo_url
   };
+  if (portal_password) payload.portal_password = portal_password;
 
   const url = dbId ? `/api/school/students/${dbId}` : '/api/students';
   const method = dbId ? 'PUT' : 'POST';
   const res = await apiFetch(url, { method, body: JSON.stringify(payload) });
   const data = await res.json();
   if (!res.ok) return alert(data.error || 'Failed to save student.');
-  alert(dbId ? 'Student updated!' : `Student created! ID: ${data.student_id} | Barcode: ${data.barcode}`);
+  alert(dbId ? 'Student updated!' : `Student created! ID: ${data.student_id} | LIN: ${data.lin || '-'} | Barcode: ${data.barcode}`);
   backFromStudentForm();
+}
+
+async function adminChangeStudentFormPassword() {
+  const dbId = document.getElementById('form-db-id').value;
+  if (!dbId) return;
+  const new_password = prompt('Enter new Student Portal Password (min 4 characters):');
+  if (!new_password || new_password.length < 4) return;
+  const res = await apiFetch('/api/school/admin/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ target_type: 'student', target_id: Number(dbId), new_password })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Password update failed.');
+  alert(data.message || 'Student password updated directly!');
 }
 
 async function deleteCurrentStudent() {
@@ -1596,8 +1637,34 @@ async function loadSchoolOnboardingTab() {
       if (document.getElementById('ob-sms-url')) document.getElementById('ob-sms-url').value = sc.gateway_url || '';
     }
   } catch (e) {}
+  try {
+    const resRes = await apiFetch('/api/school/resend-config');
+    if (resRes.ok) {
+      const rc = await resRes.json();
+      if (document.getElementById('ob-resend-from-email')) document.getElementById('ob-resend-from-email').value = rc.from_email || '';
+      if (document.getElementById('ob-resend-from-name')) document.getElementById('ob-resend-from-name').value = rc.from_name || '';
+      if (document.getElementById('ob-resend-status')) {
+        document.getElementById('ob-resend-status').textContent = rc.api_key_set ? 'Resend API Key configured' : 'Using server environment RESEND_API_KEY (or log mode)';
+      }
+    }
+  } catch (e) {}
   loadOnboardingBooks();
   loadOnboardingPosters();
+}
+
+async function saveOnboardingResendConfig() {
+  const api_key = document.getElementById('ob-resend-api-key')?.value.trim() || '';
+  const from_email = document.getElementById('ob-resend-from-email')?.value.trim() || '';
+  const from_name = document.getElementById('ob-resend-from-name')?.value.trim() || '';
+  const res = await apiFetch('/api/school/resend-config', {
+    method: 'POST',
+    body: JSON.stringify({ api_key, from_email, from_name })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to save Resend configuration.');
+  if (document.getElementById('ob-resend-api-key')) document.getElementById('ob-resend-api-key').value = '';
+  if (document.getElementById('ob-resend-status')) document.getElementById('ob-resend-status').textContent = data.api_key_set ? 'Resend Active' : 'Saved';
+  alert('Resend Email Settings saved!');
 }
 
 async function saveOnboardingSmsConfig() {
@@ -2032,9 +2099,12 @@ async function loadDosTeachersAndTimetable() {
             : `<span class="badge-pill ${isHSec ? 'badge-good' : 'badge-info'}">${isHSec ? 'Security Enabled' : '-'}</span>`
           }
         </td>
+        <td>
+          <button class="btn-dark btn-sm" onclick="adminPromptStaffPassword(${u.id}, '${escapeHtml(u.username)}')">Set Password</button>
+        </td>
       </tr>
     `;
-  }).join('') || '<tr><td colspan="6">No teachers/staff added yet.</td></tr>';
+  }).join('') || '<tr><td colspan="7">No teachers/staff added yet.</td></tr>';
 
   loadDosTrips();
 
@@ -2368,6 +2438,7 @@ async function startTeacherClass(classId, subjectId, className, subjectName) {
     new QRious({ element: qrCanvas, value: phoneUrl, size: 88 });
   }
   loadActiveClassNotesAndBooks();
+  loadPublishedTests(classId);
 
   const res = await apiFetch(`/api/school/teacher/class-students?class_id=${encodeURIComponent(classId)}`);
   const tbody = document.getElementById('teacher-rollcall-tbody');
@@ -2901,33 +2972,24 @@ function downloadVisitorCardPng(card) {
   a.remove();
 }
 
-async function requestVisitorCardOTP() {
-  const res = await apiFetch('/api/parent/visitor-cards/request-otp', { method: 'POST', body: JSON.stringify({}) });
-  const data = await res.json();
-  if (!res.ok) return alert(data.error || 'Failed to send OTP');
-  document.getElementById('vis-otp-info').textContent = `${data.message} (SMS OTP: ${data.dev_otp})`;
-}
-
 async function generateVisitorCard() {
   const student_id = document.getElementById('vis-student-id').value;
   const visitor_name = document.getElementById('vis-name').value.trim();
   const visitor_phone = document.getElementById('vis-phone').value.trim();
   const purpose = document.getElementById('vis-purpose').value.trim();
   const valid_date = document.getElementById('vis-date').value;
-  const otp = document.getElementById('vis-otp').value.trim();
 
-  if (!student_id || !visitor_name || !otp) return alert('Select student, enter visitor name, and verify OTP.');
+  if (!student_id || !visitor_name) return alert('Select a student and enter visitor name.');
 
   const res = await apiFetch('/api/parent/visitor-cards', {
     method: 'POST',
-    body: JSON.stringify({ student_id, visitor_name, visitor_phone, purpose, valid_date, otp })
+    body: JSON.stringify({ student_id, visitor_name, visitor_phone, purpose, valid_date })
   });
   const data = await res.json();
   if (!res.ok) return alert(data.error || 'Failed to create visitor card');
 
   renderVisitorCardVisual(data.card);
-  document.getElementById('vis-otp').value = '';
-  document.getElementById('vis-otp-info').textContent = 'Visitor Card Generated!';
+  pushToastStack('Visitor Card Ready', `Generated pass for ${visitor_name}`);
   loadParentDashboard();
 }
 
@@ -3326,5 +3388,339 @@ function dismissLoginNewsBanner() {
   const banner = document.getElementById('login-news-banner');
   if (banner) banner.style.display = 'none';
   sessionStorage.removeItem('jomish_show_login_news');
+}
+
+// ============================================================================
+// ADMIN DIRECT PASSWORD CHANGE & TEACHER TEST / HOLIDAY WORK PUBLISHING
+// ============================================================================
+async function adminPromptStaffPassword(userId, username) {
+  const new_password = prompt(`Enter new password for ${username} (min 4 characters):`);
+  if (!new_password) return;
+  if (new_password.length < 4) return alert('Password must be at least 4 characters.');
+  const res = await apiFetch('/api/school/admin/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ target_type: 'user', target_id: userId, new_password })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to change password.');
+  alert(data.message || `Password updated for ${username}!`);
+}
+
+async function adminChangeAnyPassword() {
+  const target_type = document.getElementById('admin-pwd-target-type')?.value || 'user';
+  const identifier = (document.getElementById('admin-pwd-identifier')?.value || '').trim();
+  const new_password = (document.getElementById('admin-pwd-new')?.value || '').trim();
+  if (!identifier || new_password.length < 4) return alert('Enter the account Email / Username / LIN and a password of at least 4 characters.');
+  const res = await apiFetch('/api/school/admin/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ target_type, email: identifier, new_password })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to change password.');
+  document.getElementById('admin-pwd-new').value = '';
+  alert(data.message || 'Password updated directly!');
+}
+
+function parseTestQuestionsText(raw) {
+  const lines = String(raw || '').split('\n').map(l => l.trim()).filter(Boolean);
+  const questions = [];
+  const letterMap = { A: 0, B: 1, C: 2, D: 3, '1': 0, '2': 1, '3': 2, '4': 3 };
+  for (const line of lines) {
+    const parts = line.split('|').map(s => s.trim());
+    if (parts.length < 3) continue;
+    const promptText = parts[0];
+    const lastPart = parts[parts.length - 1].toUpperCase();
+    let options = parts.slice(1, parts.length - 1);
+    let correct_index = 0;
+    if (letterMap[lastPart] !== undefined) {
+      correct_index = letterMap[lastPart];
+    } else if (/^\d+$/.test(lastPart)) {
+      correct_index = Math.max(0, Number(lastPart));
+    } else {
+      options = parts.slice(1);
+    }
+    if (options.length >= 2) {
+      questions.push({ prompt: promptText, options, correct_index });
+    }
+  }
+  return questions;
+}
+
+async function saveSchoolTest() {
+  if (!activeTeacherSession) return alert('Start a class session first.');
+  const title = (document.getElementById('tt-test-title')?.value || '').trim();
+  const category = document.getElementById('tt-test-cat')?.value || 'TEST';
+  const due_date = document.getElementById('tt-test-due')?.value || '';
+  const duration_minutes = Number(document.getElementById('tt-test-mins')?.value || 30);
+  const instructions = (document.getElementById('tt-test-instructions')?.value || '').trim();
+  const rawQ = document.getElementById('tt-test-questions-raw')?.value || '';
+  const external_url = (document.getElementById('tt-test-url')?.value || '').trim();
+  const fileEl = document.getElementById('tt-test-file');
+  const file = fileEl && fileEl.files && fileEl.files[0];
+
+  if (!title) return alert('Enter a Title for the test or holiday work.');
+  const questions = parseTestQuestionsText(rawQ);
+
+  let file_name = null, file_mime = null, file_data = null;
+  if (file) {
+    if (file.size > 15 * 1024 * 1024) return alert('Max worksheet file size is 15MB.');
+    file_name = file.name;
+    file_mime = file.type || 'application/octet-stream';
+    file_data = await readFileAsDataUrl(file);
+  }
+
+  const res = await apiFetch('/api/school/tests', {
+    method: 'POST',
+    body: JSON.stringify({
+      title,
+      subject: activeTeacherSession.subject_name,
+      class_id: activeTeacherSession.class_id,
+      class_name: activeTeacherSession.class_name,
+      category,
+      instructions,
+      questions,
+      file_name,
+      file_mime,
+      file_data,
+      external_url,
+      due_date,
+      duration_minutes
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to publish test.');
+  document.getElementById('tt-test-title').value = '';
+  document.getElementById('tt-test-questions-raw').value = '';
+  if (fileEl) fileEl.value = '';
+  alert(`Published "${title}" (${questions.length} auto-graded questions) to ${activeTeacherSession.class_name} Student Portal!`);
+  loadPublishedTests(activeTeacherSession.class_id);
+}
+
+async function loadPublishedTests(classId) {
+  const box = document.getElementById('tt-published-tests-list');
+  if (!box) return;
+  const res = await apiFetch('/api/school/tests');
+  if (!res.ok) return;
+  const rows = await res.json();
+  const filtered = classId ? rows.filter(r => !r.class_id || Number(r.class_id) === Number(classId)) : rows;
+  box.innerHTML = filtered.slice(0, 6).map(t => `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; background:var(--card-bg); border:1px solid var(--border-soft); border-radius:10px; font-size:12px;">
+      <div>
+        <strong>${escapeHtml(t.title)}</strong>
+        <span class="badge-pill badge-info">${escapeHtml(t.category)}</span>
+      </div>
+      <button class="btn-danger btn-sm" onclick="deleteSchoolTest(${t.id})">Delete</button>
+    </div>
+  `).join('') || '<div style="font-size:12px; color:var(--text-muted);">No tests or holiday work published for this class yet.</div>';
+}
+
+async function deleteSchoolTest(id) {
+  if (!confirm('Delete this published test / holiday work?')) return;
+  const res = await apiFetch(`/api/school/tests/${id}`, { method: 'DELETE' });
+  if (res.ok && activeTeacherSession) loadPublishedTests(activeTeacherSession.class_id);
+}
+
+// ============================================================================
+// STUDENT LIN PORTAL (LIBRARY, ONLINE TESTS, HOLIDAY WORK, NOTES & MARKS)
+// ============================================================================
+let studentDashboardCache = null;
+
+async function loadStudentDashboard() {
+  const res = await apiFetch('/api/student/dashboard');
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    return alert(err.error || 'Could not load student portal.');
+  }
+  const d = await res.json();
+  studentDashboardCache = d;
+  const st = d.student || {};
+
+  if (document.getElementById('stu-portal-heading')) {
+    document.getElementById('stu-portal-heading').textContent = `${st.first_name || ''} ${st.last_name || ''} · Student Portal`;
+  }
+  if (document.getElementById('stu-lin-badge')) document.getElementById('stu-lin-badge').textContent = `LIN: ${st.lin || st.student_id || '--'}`;
+  if (document.getElementById('stu-class-badge')) document.getElementById('stu-class-badge').textContent = `Class: ${st.class_name || st.grade || '--'}`;
+
+  const tests = d.tests || [];
+  const subs = d.submissions || [];
+  const holidayTests = tests.filter(t => t.category === 'HOLIDAY_WORK' || t.category === 'ASSIGNMENT');
+  const activeTests = tests.filter(t => t.category !== 'HOLIDAY_WORK');
+  const libItems = d.library || [];
+
+  animateOdometer(document.getElementById('stu-kpi-tests'), activeTests.length);
+  animateOdometer(document.getElementById('stu-kpi-holiday'), holidayTests.length);
+  animateOdometer(document.getElementById('stu-kpi-done'), subs.length);
+  animateOdometer(document.getElementById('stu-kpi-lib'), libItems.length);
+
+  renderStudentTests(tests, subs);
+
+  const notesEl = document.getElementById('stu-notes-list');
+  if (notesEl) {
+    notesEl.innerHTML = (d.notes || []).map(n => `
+      <div class="panel-card" style="background:var(--surface-inset);">
+        <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;">
+          <strong>${escapeHtml(n.title)}</strong>
+          <span class="badge-pill badge-info">${escapeHtml(n.subject_name || 'Class Note')}</span>
+        </div>
+        <div style="font-size:13px; color:var(--text-muted); white-space:pre-wrap; margin-bottom:8px;">${escapeHtml(n.content || '')}</div>
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text-muted);">
+          <span>By ${escapeHtml(n.teacher_name || 'Teacher')}</span>
+          ${n.external_url ? `<a href="${escapeHtml(n.external_url)}" target="_blank" rel="noopener" class="btn-primary btn-sm" style="text-decoration:none;">Open Link</a>` : ''}
+          ${n.attachment_data ? `<a href="${n.attachment_data}" download="${escapeHtml(n.attachment_name || 'note.pdf')}" class="btn-emerald btn-sm" style="text-decoration:none;">Download Note</a>` : ''}
+        </div>
+      </div>
+    `).join('') || '<div style="color:var(--text-muted); font-size:13px;">No lesson notes uploaded for your class yet.</div>';
+  }
+
+  const libEl = document.getElementById('stu-library-list');
+  if (libEl) {
+    libEl.innerHTML = libItems.map(r => `
+      <div class="panel-card" style="background:var(--surface-inset);">
+        <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;">
+          <strong>${escapeHtml(r.title)}</strong>
+          <span class="badge-pill badge-good">${escapeHtml(r.category || 'RESOURCE')}</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">${escapeHtml(r.subject || 'General')} · ${escapeHtml(r.class_name || 'ALL')}</div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-primary btn-sm" onclick="downloadLibraryResource(${r.id})">Open / Download</button>
+        </div>
+      </div>
+    `).join('') || '<div style="color:var(--text-muted); font-size:13px;">No ebooks or past papers available yet.</div>';
+  }
+
+  const marksEl = document.getElementById('stu-marks-list');
+  if (marksEl) {
+    marksEl.innerHTML = (d.marks || []).map(m => `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; background:var(--surface-inset); border-radius:10px; font-size:13px;">
+        <div>
+          <strong>${escapeHtml(m.subject)}</strong>
+          ${m.teacher_comment ? `<div style="font-size:11px; color:var(--text-muted);">${escapeHtml(m.teacher_comment)}</div>` : ''}
+        </div>
+        <span class="badge-pill badge-good">${escapeHtml(String(m.score ?? '-'))}%</span>
+      </div>
+    `).join('') || '<div style="color:var(--text-muted); font-size:13px;">No marks recorded yet.</div>';
+  }
+
+  const attEl = document.getElementById('stu-att-list');
+  if (attEl) {
+    attEl.innerHTML = (d.attendance || []).map(a => `
+      <div style="display:flex; justify-content:space-between; padding:8px 10px; background:var(--surface-inset); border-radius:10px; font-size:12px;">
+        <span><strong>${escapeHtml(a.date)}</strong> · ${escapeHtml(a.source || 'GATE')}</span>
+        <span class="badge-pill ${a.status === 'PRESENT' ? 'badge-good' : 'badge-warn'}">${escapeHtml(a.status)}</span>
+      </div>
+    `).join('') || '<div style="color:var(--text-muted); font-size:13px;">No gate/class attendance logs yet.</div>';
+  }
+}
+
+function switchStudentSection(section, btnEl) {
+  document.querySelectorAll('#page-student .pill-btn').forEach(b => b.classList.remove('active-tab'));
+  if (btnEl) btnEl.classList.add('active-tab');
+  const tEl = document.getElementById('stu-section-tests');
+  const nEl = document.getElementById('stu-section-notes');
+  const lEl = document.getElementById('stu-section-library');
+  const mEl = document.getElementById('stu-section-marks');
+  if (tEl) tEl.style.display = ['all', 'tests', 'holiday'].includes(section) ? 'block' : 'none';
+  if (nEl) nEl.style.display = ['all', 'notes'].includes(section) ? 'block' : 'none';
+  if (lEl) lEl.style.display = ['all', 'library'].includes(section) ? 'block' : 'none';
+  if (mEl) mEl.style.display = ['all', 'marks'].includes(section) ? 'grid' : 'none';
+
+  if (studentDashboardCache && (section === 'tests' || section === 'holiday' || section === 'all')) {
+    let list = studentDashboardCache.tests || [];
+    if (section === 'tests') list = list.filter(t => t.category === 'TEST' || t.category === 'QUIZ');
+    if (section === 'holiday') list = list.filter(t => t.category === 'HOLIDAY_WORK' || t.category === 'ASSIGNMENT');
+    renderStudentTests(list, studentDashboardCache.submissions || []);
+  }
+}
+
+function renderStudentTests(tests, subs) {
+  const el = document.getElementById('stu-tests-list');
+  if (!el) return;
+  const subMap = new Map((subs || []).map(s => [Number(s.test_id), s]));
+  el.innerHTML = (tests || []).map(t => {
+    const sub = subMap.get(Number(t.id));
+    let qCount = 0;
+    try { qCount = JSON.parse(t.questions_json || '[]').length; } catch (e) {}
+    return `
+      <div class="panel-card" style="background:var(--surface-inset);">
+        <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;">
+          <strong>${escapeHtml(t.title)}</strong>
+          <span class="badge-pill ${t.category === 'HOLIDAY_WORK' ? 'badge-warn' : 'badge-info'}">${escapeHtml(t.category)}</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">
+          ${escapeHtml(t.subject || 'Subject')} · ${qCount} questions · ${t.duration_minutes || 30} mins ${t.due_date ? '· Due ' + escapeHtml(t.due_date) : ''}
+        </div>
+        ${sub ? `<div class="badge-pill badge-good" style="margin-bottom:8px;">Submitted · Score: ${sub.score}/${sub.max_score} (${sub.status})</div>` : ''}
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn-primary btn-sm" onclick="openStudentTestModal(${t.id})">${sub ? 'Review / Retake' : 'Start Now'}</button>
+          ${t.file_data ? `<a href="${t.file_data}" download="${escapeHtml(t.file_name || 'worksheet.pdf')}" class="btn-dark btn-sm" style="text-decoration:none;">Download File</a>` : ''}
+          ${t.external_url ? `<a href="${escapeHtml(t.external_url)}" target="_blank" rel="noopener" class="btn-emerald btn-sm" style="text-decoration:none;">Open Link</a>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('') || '<div style="color:var(--text-muted); font-size:13px;">No tests or holiday work assigned yet.</div>';
+}
+
+function openStudentTestModal(testId) {
+  if (!studentDashboardCache) return;
+  const test = (studentDashboardCache.tests || []).find(t => Number(t.id) === Number(testId));
+  if (!test) return;
+  let questions = [];
+  try { questions = JSON.parse(test.questions_json || '[]'); } catch (e) {}
+
+  const body = document.getElementById('student-test-modal-body');
+  body.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+      <div>
+        <span class="badge-pill badge-info">${escapeHtml(test.category)}</span>
+        <h2 style="font-weight:900; margin-top:4px;">${escapeHtml(test.title)}</h2>
+      </div>
+      <button class="btn-dark btn-sm" onclick="closeStudentTestModal()">Close</button>
+    </div>
+    ${test.instructions ? `<p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">${escapeHtml(test.instructions)}</p>` : ''}
+    <div style="display:flex; flex-direction:column; gap:14px;">
+      ${questions.map((q, qi) => `
+        <div class="panel-card" style="background:var(--surface-inset); padding:14px;">
+          <div style="font-weight:800; margin-bottom:8px;">Q${qi + 1}. ${escapeHtml(q.prompt)}</div>
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            ${(q.options || []).map((opt, oi) => `
+              <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+                <input type="radio" name="stu-q-${qi}" value="${oi}">
+                <span>${escapeHtml(opt)}</span>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+      `).join('')}
+      <div>
+        <label style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--text-muted);">Written Answer / Holiday Work Notes</label>
+        <textarea id="stu-written-response" class="field-input" style="height:96px; padding:10px; margin-top:6px;" placeholder="Type your written response or notes here..."></textarea>
+      </div>
+      <button class="btn-emerald" onclick="submitStudentTest(${test.id}, ${questions.length})">Submit Answers</button>
+    </div>
+  `;
+  document.getElementById('student-test-modal').style.display = 'flex';
+}
+
+function closeStudentTestModal() {
+  const m = document.getElementById('student-test-modal');
+  if (m) m.style.display = 'none';
+}
+
+async function submitStudentTest(testId, qCount) {
+  const answers = [];
+  for (let i = 0; i < qCount; i++) {
+    const checked = document.querySelector(`input[name="stu-q-${i}"]:checked`);
+    answers.push(checked ? Number(checked.value) : -1);
+  }
+  const written_response = (document.getElementById('stu-written-response')?.value || '').trim();
+  const res = await apiFetch(`/api/student/tests/${testId}/submit`, {
+    method: 'POST',
+    body: JSON.stringify({ answers, written_response })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Submission failed.');
+  closeStudentTestModal();
+  alert(`Submitted! Score: ${data.score} / ${data.max_score} (${data.status})`);
+  loadStudentDashboard();
 }
 

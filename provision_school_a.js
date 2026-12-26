@@ -101,6 +101,13 @@ async function main() {
         await runAsync(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_head_of_security INTEGER DEFAULT 0`);
         await runAsync(`ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_url TEXT`);
         await runAsync(`ALTER TABLE students ADD COLUMN IF NOT EXISTS photo_url TEXT`);
+        await runAsync(`ALTER TABLE students ADD COLUMN IF NOT EXISTS lin TEXT`);
+        await runAsync(`ALTER TABLE students ADD COLUMN IF NOT EXISTS password_hash TEXT`);
+        await runAsync(`ALTER TABLE students ADD COLUMN IF NOT EXISTS parent_email TEXT`);
+        await runAsync(`ALTER TABLE parent_accounts ADD COLUMN IF NOT EXISTS email TEXT`);
+        try { await runAsync(`ALTER TABLE parent_accounts ALTER COLUMN phone DROP NOT NULL`); } catch (e) {}
+
+        const passStudent = await bcrypt.hash("Student@2026", 10);
 
         // Configure School A Identity & Levels
         await runAsync(
@@ -156,14 +163,19 @@ async function main() {
           await runAsync("INSERT INTO teacher_assignments (teacher_id, class_id, subject_id) VALUES (?, ?, ?)", [teacher2Id, s2.id, phys.id]);
         }
 
-        // Sample Students + Parent Phone (0770112233)
+        // Sample Students with LIN + Passwords + Parent Email (parent@schoola.edu)
         if (s1) {
           const st1 = await getAsync("SELECT id FROM students WHERE student_id = 'SCHA-001'");
           if (!st1) {
             await runAsync(
-              `INSERT INTO students (first_name, last_name, grade, class_id, gender, student_id, barcode, fingerprint_id, parent_name, parent_phone, uniform_expected, status)
-               VALUES ('Emmanuel', 'Kato', ?, ?, 'M', 'SCHA-001', 'BC-SCHA-001', 'FP-SCHA-001', 'Mary Kato', '0770112233', 80000, 'ACTIVE')`,
-              [s1.name, s1.id]
+              `INSERT INTO students (first_name, last_name, grade, class_id, gender, student_id, lin, password_hash, barcode, fingerprint_id, parent_name, parent_email, parent_phone, uniform_expected, status)
+               VALUES ('Emmanuel', 'Kato', ?, ?, 'M', 'SCHA-001', 'LIN-SCHA-001', ?, 'BC-SCHA-001', 'FP-SCHA-001', 'Mary Kato', 'parent@schoola.edu', '0770112233', 80000, 'ACTIVE')`,
+              [s1.name, s1.id, passStudent]
+            );
+          } else {
+            await runAsync(
+              `UPDATE students SET lin = COALESCE(lin, 'LIN-SCHA-001'), password_hash = COALESCE(password_hash, ?), parent_email = COALESCE(parent_email, 'parent@schoola.edu') WHERE id = ?`,
+              [passStudent, st1.id]
             );
           }
         }
@@ -171,17 +183,22 @@ async function main() {
           const st2 = await getAsync("SELECT id FROM students WHERE student_id = 'SCHA-002'");
           if (!st2) {
             await runAsync(
-              `INSERT INTO students (first_name, last_name, grade, class_id, gender, student_id, barcode, fingerprint_id, parent_name, parent_phone, uniform_expected, status)
-               VALUES ('Grace', 'Namono', ?, ?, 'F', 'SCHA-002', 'BC-SCHA-002', 'FP-SCHA-002', 'Mary Kato', '0770112233', 80000, 'ACTIVE')`,
-              [s2.name, s2.id]
+              `INSERT INTO students (first_name, last_name, grade, class_id, gender, student_id, lin, password_hash, barcode, fingerprint_id, parent_name, parent_email, parent_phone, uniform_expected, status)
+               VALUES ('Grace', 'Namono', ?, ?, 'F', 'SCHA-002', 'LIN-SCHA-002', ?, 'BC-SCHA-002', 'FP-SCHA-002', 'Mary Kato', 'parent@schoola.edu', '0770112233', 80000, 'ACTIVE')`,
+              [s2.name, s2.id, passStudent]
+            );
+          } else {
+            await runAsync(
+              `UPDATE students SET lin = COALESCE(lin, 'LIN-SCHA-002'), password_hash = COALESCE(password_hash, ?), parent_email = COALESCE(parent_email, 'parent@schoola.edu') WHERE id = ?`,
+              [passStudent, st2.id]
             );
           }
         }
 
-        // Parent Portal Password Account (0770112233 -> normalized last 9 digits 770112233 / Parent@2026)
-        await runAsync(`DELETE FROM parent_accounts WHERE phone IN ('0770112233', '770112233')`);
+        // Parent Portal Email + Password Account (parent@schoola.edu / Parent@2026)
+        await runAsync(`DELETE FROM parent_accounts WHERE phone IN ('0770112233', '770112233') OR LOWER(email) = 'parent@schoola.edu'`);
         await runAsync(
-          `INSERT INTO parent_accounts (phone, password_hash, parent_name) VALUES ('770112233', ?, 'Mary Kato')`,
+          `INSERT INTO parent_accounts (email, phone, password_hash, parent_name) VALUES ('parent@schoola.edu', '770112233', ?, 'Mary Kato')`,
           [passParent]
         );
 

@@ -1,9 +1,19 @@
 module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT_SECRET) {
     const jwt = require("jsonwebtoken");
     const bcrypt = require("bcryptjs");
+    const crypto = require("crypto");
     const { uploadMedia } = require("./s3_storage.js");
     const { sendSms } = require("./sms_service.js");
+    const { sendPasswordResetEmail } = require("./resend_service.js");
     const onlineTunnel = require("./online_tunnel.js");
+
+    function getResendConfig(cb) {
+        getAppSetting("resend_config", (raw) => {
+            let parsed = {};
+            try { if (raw) parsed = JSON.parse(raw); } catch (e) {}
+            cb(parsed);
+        });
+    }
 
     function getSmsConfig(cb) {
         getAppSetting("sms_config", (raw) => {
@@ -174,8 +184,8 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     });
 
     app.put("/api/school/students/:id", auth, (req, res) => {
-        const { first_name, last_name, grade, class_id, gender, parent_name, parent_phone, phone, email, barcode, fingerprint_id, uniform_expected, status, photo_url } = req.body;
-        db.get(`SELECT * FROM students WHERE id = ?`, [req.params.id], (err, existing) => {
+        const { first_name, last_name, grade, class_id, gender, parent_name, parent_phone, parent_email, phone, email, lin, portal_password, password, barcode, fingerprint_id, uniform_expected, status, photo_url } = req.body;
+        db.get(`SELECT * FROM students WHERE id = ?`, [req.params.id], async (err, existing) => {
             if (err) return res.status(500).json({ error: err.message });
             if (!existing) return res.status(404).json({ error: "Student not found" });
 
@@ -186,8 +196,12 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             const nextGender = gender !== undefined ? gender : existing.gender;
             const nextParentName = parent_name !== undefined ? parent_name : existing.parent_name;
             const nextParentPhone = parent_phone !== undefined ? parent_phone : existing.parent_phone;
+            const nextParentEmail = parent_email !== undefined ? parent_email : (existing.parent_email || null);
             const nextPhone = phone !== undefined ? phone : existing.phone;
             const nextEmail = email !== undefined ? email : existing.email;
+            const nextLin = lin !== undefined && String(lin).trim() ? String(lin).trim() : (existing.lin || existing.student_id);
+            const nextPassRaw = String(portal_password || password || "").trim();
+            const nextPassHash = nextPassRaw ? await bcrypt.hash(nextPassRaw, 10) : (existing.password_hash || null);
             const nextBarcode = barcode !== undefined ? barcode : existing.barcode;
             const nextFp = fingerprint_id !== undefined ? fingerprint_id : existing.fingerprint_id;
             const nextUniformExp = uniform_expected !== undefined ? parseFloat(uniform_expected) || 0 : (existing.uniform_expected || 0);
@@ -195,8 +209,8 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             const nextPhotoUrl = photo_url !== undefined ? photo_url : (existing.photo_url || null);
 
             db.run(
-                `UPDATE students SET first_name=?, last_name=?, grade=?, class_id=?, gender=?, parent_name=?, parent_phone=?, phone=?, email=?, barcode=?, fingerprint_id=?, uniform_expected=?, status=?, photo_url=? WHERE id=?`,
-                [nextFirst, nextLast, nextGrade, nextClassId, nextGender, nextParentName, nextParentPhone, nextPhone, nextEmail, nextBarcode, nextFp, nextUniformExp, nextStatus, nextPhotoUrl, req.params.id],
+                `UPDATE students SET first_name=?, last_name=?, grade=?, class_id=?, gender=?, parent_name=?, parent_phone=?, parent_email=?, phone=?, email=?, lin=?, password_hash=?, barcode=?, fingerprint_id=?, uniform_expected=?, status=?, photo_url=? WHERE id=?`,
+                [nextFirst, nextLast, nextGrade, nextClassId, nextGender, nextParentName, nextParentPhone, nextParentEmail, nextPhone, nextEmail, nextLin, nextPassHash, nextBarcode, nextFp, nextUniformExp, nextStatus, nextPhotoUrl, req.params.id],
                 function(err2) {
                     if (err2) return res.status(500).json({ error: err2.message });
                     res.json({ success: true });
@@ -1587,126 +1601,40 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     });
 
     // =====================================================
-    // PARENT PHONE + OTP LOGIN & VISITOR CARD GENERATION
+    // PARENT EMAIL + PASSWORD LOGIN (NO OTP) & VISITOR CARDS
     // =====================================================
-
-    app.post("/api/parent/request-otp", (req, res) => {
-        const { phone } = req.body;
-        const norm = normalizePhoneDigits(phone);
-        if (!norm || norm.length < 7) return res.status(400).json({ error: "Enter a valid phone number submitted to the school." });
-
-        db.all(`SELECT id, first_name, last_name, parent_name, parent_phone, grade, student_id FROM students WHERE status != 'REJECTED'`, [], (err, rows) => {
-            if (err) return res.status(500).json({ error: err.message });
-            const matchingChildren = (rows || []).filter(r => normalizePhoneDigits(r.parent_phone) === norm);
-            if (matchingChildren.length === 0) {
-                return res.status(404).json({ error: "This phone number is not linked to any student in school records. Use the exact parent phone submitted at admission." });
-            }
-
-            const otp = String(Math.floor(100000 + Math.random() * 900000));
-            const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-
-            db.run(
-                `INSERT INTO parent_otps (phone, otp_code, expires_at, verified) VALUES (?, ?, ?, 0)`,
-                [norm, otp, expiresAt],
-                async function(err2) {
-                    if (err2) return res.status(500).json({ error: err2.message });
-                    console.log(`[PARENT OTP] Phone: ${phone} (norm: ${norm}) -> OTP: ${otp}`);
-                    const sms = await dispatchSchoolSms(phone, `Your School Parent Portal OTP is ${otp}. Valid for 10 minutes.`, "PARENT_OTP");
-                    res.json({
-                        success: true,
-                        message: `OTP sent via SMS to ${phone}. Valid for 10 minutes.`,
-                        sms_status: sms.status,
-                        children_count: matchingChildren.length,
-                        parent_name: matchingChildren[0].parent_name || "Parent",
-                        dev_otp: otp
-                    });
-                }
-            );
-        });
-    });
-
-    // Parent Password Reset via SMS (Request Code)
-    app.post("/api/parent/forgot-password", (req, res) => {
-        const { phone } = req.body;
-        const norm = normalizePhoneDigits(phone);
-        if (!norm || norm.length < 7) return res.status(400).json({ error: "Enter your school-registered parent phone number." });
-
-        db.all(`SELECT id, first_name, parent_name, parent_phone FROM students WHERE status != 'REJECTED'`, [], (err, rows) => {
-            if (err) return res.status(500).json({ error: err.message });
-            const matchingChildren = (rows || []).filter(r => normalizePhoneDigits(r.parent_phone) === norm);
-            if (matchingChildren.length === 0) {
-                return res.status(404).json({ error: "Phone number not found in school student records." });
-            }
-
-            const otp = String(Math.floor(100000 + Math.random() * 900000));
-            const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-            db.run(
-                `INSERT INTO parent_otps (phone, otp_code, expires_at, verified) VALUES (?, ?, ?, 0)`,
-                [norm, otp, expiresAt],
-                async function(err2) {
-                    if (err2) return res.status(500).json({ error: err2.message });
-                    const sms = await dispatchSchoolSms(phone, `School Password Reset Code: ${otp}. Enter this code to set your new Parent Portal password.`, "PARENT_PASSWORD_RESET");
-                    res.json({
-                        success: true,
-                        message: `Password reset SMS sent to ${phone}.`,
-                        sms_status: sms.status,
-                        dev_otp: otp
-                    });
-                }
-            );
-        });
-    });
-
-    // Parent Password Reset via SMS (Verify OTP & Save Password)
-    app.post("/api/parent/reset-password", async (req, res) => {
-        const { phone, otp, new_password } = req.body;
-        const norm = normalizePhoneDigits(phone);
-        if (!norm || !otp || !new_password || String(new_password).length < 4) {
-            return res.status(400).json({ error: "Phone number, 6-digit SMS code, and new password (4+ chars) are required." });
+    function handleParentEmailOrPhoneLogin(req, res) {
+        const emailRaw = String((req.body && req.body.email) || "").trim().toLowerCase();
+        const phoneRaw = String((req.body && req.body.phone) || "").trim();
+        const password = String((req.body && req.body.password) || "");
+        if (!password || (!emailRaw && !phoneRaw)) {
+            return res.status(400).json({ error: "Parent email and password are required." });
         }
 
-        db.get(
-            `SELECT * FROM parent_otps WHERE phone = ? AND otp_code = ? AND verified = 0 ORDER BY id DESC LIMIT 1`,
-            [norm, String(otp).trim()],
-            async (err, otpRow) => {
-                if (err) return res.status(500).json({ error: err.message });
-                if (!otpRow) return res.status(401).json({ error: "Invalid SMS reset code." });
-                if (new Date(otpRow.expires_at) < new Date()) return res.status(401).json({ error: "SMS reset code expired." });
+        const normPhone = normalizePhoneDigits(phoneRaw);
+        const query = emailRaw
+            ? `SELECT * FROM parent_accounts WHERE LOWER(email) = LOWER(?) LIMIT 1`
+            : `SELECT * FROM parent_accounts WHERE phone = ? LIMIT 1`;
+        const param = emailRaw || normPhone;
 
-                db.run(`UPDATE parent_otps SET verified = 1 WHERE id = ?`, [otpRow.id], () => {});
-                const hash = await bcrypt.hash(String(new_password), 10);
-
-                db.run(
-                    `INSERT INTO parent_accounts (phone, password_hash, parent_name, updated_at) VALUES (?, ?, 'Parent', CURRENT_TIMESTAMP)
-                     ON CONFLICT(phone) DO UPDATE SET password_hash = excluded.password_hash, updated_at = CURRENT_TIMESTAMP`,
-                    [norm, hash],
-                    function(err2) {
-                        if (err2) return res.status(500).json({ error: err2.message });
-                        res.json({ success: true, message: "Parent password updated! You can now sign in with Phone + Password." });
-                    }
-                );
-            }
-        );
-    });
-
-    // Parent Login using Phone + Password
-    app.post("/api/parent/login-password", (req, res) => {
-        const { phone, password } = req.body;
-        const norm = normalizePhoneDigits(phone);
-        if (!norm || !password) return res.status(400).json({ error: "Phone number and password required." });
-
-        db.get(`SELECT * FROM parent_accounts WHERE phone = ?`, [norm], async (err, acc) => {
+        db.get(query, [param], async (err, acc) => {
             if (err) return res.status(500).json({ error: err.message });
             if (!acc || !acc.password_hash) {
-                return res.status(401).json({ error: "No password set for this phone yet. Use 'Reset Password via SMS' or Phone + OTP." });
+                return res.status(401).json({ error: "Parent password not set yet. Use 'Reset Password via Resend' or ask School Admin to set your password." });
             }
-            const ok = await bcrypt.compare(String(password), acc.password_hash);
-            if (!ok) return res.status(401).json({ error: "Incorrect password. Use 'Reset Password via SMS' if forgotten." });
+            const ok = await bcrypt.compare(password, acc.password_hash);
+            if (!ok) return res.status(401).json({ error: "Incorrect email or password." });
 
-            db.all(`SELECT id, first_name, last_name, parent_name, parent_phone, student_id, grade FROM students WHERE status != 'REJECTED'`, [], (err2, rows) => {
+            const effEmail = (acc.email || emailRaw || "").toLowerCase();
+            const effPhone = acc.phone || normPhone || "";
+
+            db.all(`SELECT id, first_name, last_name, parent_name, parent_phone, parent_email, student_id, lin, grade FROM students WHERE status != 'REJECTED'`, [], (err2, rows) => {
                 if (err2) return res.status(500).json({ error: err2.message });
-                const children = (rows || []).filter(r => normalizePhoneDigits(r.parent_phone) === norm);
-                if (children.length === 0) return res.status(404).json({ error: "No linked students found for this phone." });
+                const children = (rows || []).filter(r =>
+                    (effEmail && r.parent_email && r.parent_email.toLowerCase() === effEmail) ||
+                    (effPhone && normalizePhoneDigits(r.parent_phone) === effPhone)
+                );
+                if (children.length === 0) return res.status(404).json({ error: "No linked students found for this parent account." });
 
                 const parentName = children[0].parent_name || acc.parent_name || "Parent / Guardian";
                 const prefix = (req.tenantPrefix && req.tenantPrefix !== "public")
@@ -1718,8 +1646,8 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                         id: children[0].id,
                         role: "Parent",
                         name: parentName,
-                        phone: norm,
-                        raw_phone: phone,
+                        email: effEmail,
+                        phone: effPhone,
                         student_ids: children.map(c => c.id),
                         permissions,
                         prefix
@@ -1727,67 +1655,17 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                     JWT_SECRET,
                     { expiresIn: "8h" }
                 );
-                res.json({ success: true, token, role: "Parent", name: parentName, phone: norm, children, prefix, permissions });
+                res.json({ success: true, token, role: "Parent", name: parentName, email: effEmail, phone: effPhone, children, prefix, permissions });
             });
         });
-    });
+    }
 
-    app.post("/api/parent/verify-otp", (req, res) => {
-        const { phone, otp } = req.body;
-        const norm = normalizePhoneDigits(phone);
-        if (!norm || !otp) return res.status(400).json({ error: "Phone number and OTP are required." });
-
-        db.get(
-            `SELECT * FROM parent_otps WHERE phone = ? AND otp_code = ? AND verified = 0 ORDER BY id DESC LIMIT 1`,
-            [norm, String(otp).trim()],
-            (err, otpRow) => {
-                if (err) return res.status(500).json({ error: err.message });
-                if (!otpRow) return res.status(401).json({ error: "Invalid OTP code." });
-                if (new Date(otpRow.expires_at) < new Date()) return res.status(401).json({ error: "OTP has expired. Request a new one." });
-
-                db.run(`UPDATE parent_otps SET verified = 1 WHERE id = ?`, [otpRow.id], () => {});
-
-                db.all(`SELECT id, first_name, last_name, parent_name, parent_phone, student_id, grade FROM students WHERE status != 'REJECTED'`, [], (err2, rows) => {
-                    if (err2) return res.status(500).json({ error: err2.message });
-                    const children = (rows || []).filter(r => normalizePhoneDigits(r.parent_phone) === norm);
-                    if (children.length === 0) return res.status(404).json({ error: "No linked students found." });
-
-                    const parentName = children[0].parent_name || "Parent / Guardian";
-                    const prefix = (req.tenantPrefix && req.tenantPrefix !== "public")
-                        ? req.tenantPrefix.toLowerCase()
-                        : (db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public");
-                    const permissions = { can_see_parent: 1 };
-                    const token = jwt.sign(
-                        {
-                            id: children[0].id,
-                            role: "Parent",
-                            name: parentName,
-                            phone: norm,
-                            raw_phone: phone,
-                            student_ids: children.map(c => c.id),
-                            permissions,
-                            prefix
-                        },
-                        JWT_SECRET,
-                        { expiresIn: "8h" }
-                    );
-
-                    res.json({
-                        success: true,
-                        token,
-                        role: "Parent",
-                        name: parentName,
-                        phone: norm,
-                        children,
-                        prefix
-                    });
-                });
-            }
-        );
-    });
+    app.post("/api/parent/login-email", handleParentEmailOrPhoneLogin);
+    app.post("/api/parent/login-password", handleParentEmailOrPhoneLogin);
 
     app.get("/api/parent/dashboard", auth, (req, res) => {
         const normPhone = req.user.phone || normalizePhoneDigits(req.query.phone || "");
+        const parentEmail = String(req.user.email || req.query.email || "").trim().toLowerCase();
         const maxKids = 20;
         getSchoolProfile((school) => {
             db.all(
@@ -1795,9 +1673,11 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 [],
                 (err, students) => {
                     if (err) return res.status(500).json({ error: err.message });
-                    // Support 1 parent having up to 20 kids in one school
                     const matched = req.user.role === "Parent"
-                        ? (students || []).filter(s => normalizePhoneDigits(s.parent_phone) === normPhone)
+                        ? (students || []).filter(s =>
+                            (parentEmail && s.parent_email && s.parent_email.toLowerCase() === parentEmail) ||
+                            (normPhone && normalizePhoneDigits(s.parent_phone) === normPhone)
+                        )
                         : (students || []);
                     const children = matched.slice(0, maxKids);
                     const childIds = children.map(c => c.id);
@@ -1877,8 +1757,9 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                                                                     const totalAtt = cClassAtt.length;
                                                                     const attRate = totalAtt > 0 ? Math.round(((presentCnt + lateCnt) / totalAtt) * 100) : 0;
 
+                                                                    const { password_hash: _omitPwd, ...safeChild } = c;
                                                                     return {
-                                                                        ...c,
+                                                                        ...safeChild,
                                                                         class_name: cClassName,
                                                                         total_paid: totalPaid,
                                                                         fees_summary: {
@@ -2118,77 +1999,56 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     });
 
-    // Parent requests OTP specifically for Visitor Card issuance
-    app.post("/api/parent/visitor-cards/request-otp", auth, (req, res) => {
-        const phone = req.user.phone || normalizePhoneDigits(req.body.phone);
-        if (!phone) return res.status(400).json({ error: "Registered parent phone required" });
-        const otp = String(Math.floor(100000 + Math.random() * 900000));
-        const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-        db.run(`INSERT INTO parent_otps (phone, otp_code, expires_at, verified) VALUES (?, ?, ?, 0)`, [phone, otp, expiresAt], async function(err) {
-            if (err) return res.status(500).json({ error: err.message });
-            const sms = await dispatchSchoolSms(phone, `Visitor Card OTP: ${otp}. Use this code to authorize your school visitor card.`, "VISITOR_OTP");
-            res.json({ success: true, message: "Visitor Card authorization OTP sent via SMS.", sms_status: sms.status, dev_otp: otp });
-        });
-    });
-
-    // Generate a Visitor Card (validated by Parent Phone + OTP)
+    // Generate a Visitor Card (Authenticated Parent, No OTP Required)
     app.post("/api/parent/visitor-cards", auth, (req, res) => {
-        const { student_id, visitor_name, visitor_phone, purpose, valid_date, otp } = req.body;
-        const parentPhone = req.user.phone || normalizePhoneDigits(req.body.parent_phone);
+        const { student_id, visitor_name, visitor_phone, purpose, valid_date } = req.body;
+        const parentPhone = req.user.phone || normalizePhoneDigits(req.body.parent_phone) || "";
+        const parentEmail = String(req.user.email || "").trim().toLowerCase();
 
-        if (!student_id || !visitor_name || !otp) {
-            return res.status(400).json({ error: "Student, visitor name, and OTP verification are required." });
+        if (!student_id || !visitor_name) {
+            return res.status(400).json({ error: "Student and visitor full name are required." });
         }
 
-        db.get(
-            `SELECT * FROM parent_otps WHERE phone = ? AND otp_code = ? AND verified = 0 ORDER BY id DESC LIMIT 1`,
-            [parentPhone, String(otp).trim()],
-            (err, otpRow) => {
-                if (err) return res.status(500).json({ error: err.message });
-                if (!otpRow) return res.status(401).json({ error: "Invalid OTP. Please request a Visitor Card OTP first." });
-                if (new Date(otpRow.expires_at) < new Date()) return res.status(401).json({ error: "OTP expired. Request a new code." });
-
-                db.get(`SELECT id, first_name, last_name, parent_phone FROM students WHERE id = ?`, [student_id], (err2, st) => {
-                    if (err2 || !st) return res.status(404).json({ error: "Student not found." });
-                    if (req.user.role === "Parent" && normalizePhoneDigits(st.parent_phone) !== parentPhone) {
-                        return res.status(403).json({ error: "You can only generate visitor cards for your own child." });
-                    }
-
-                    db.run(`UPDATE parent_otps SET verified = 1 WHERE id = ?`, [otpRow.id], () => {});
-
-                    const dateStr = (valid_date || todayISO()).trim();
-                    const rand4 = Math.floor(1000 + Math.random() * 9000);
-                    const cardCode = `VIS-${dateStr.replace(/-/g, "")}-${rand4}`;
-                    const barcode = `VIS${dateStr.replace(/-/g, "").slice(2)}${rand4}`;
-
-                    db.run(
-                        `INSERT INTO visitor_cards (card_code, barcode, visitor_name, visitor_phone, parent_phone, student_id, purpose, valid_date, status)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
-                        [cardCode, barcode, visitor_name.trim(), visitor_phone || parentPhone, parentPhone, st.id, purpose || "Parent / Guardian Visit", dateStr],
-                        function(err3) {
-                            if (err3) return res.status(500).json({ error: err3.message });
-                            if (io) io.emit("db_updated", { module: "visitor_cards" });
-                            res.json({
-                                success: true,
-                                card: {
-                                    id: this.lastID,
-                                    card_code: cardCode,
-                                    barcode,
-                                    visitor_name: visitor_name.trim(),
-                                    visitor_phone: visitor_phone || parentPhone,
-                                    parent_phone: parentPhone,
-                                    student_id: st.id,
-                                    student_name: `${st.first_name} ${st.last_name}`,
-                                    purpose: purpose || "Parent / Guardian Visit",
-                                    valid_date: dateStr,
-                                    status: "ACTIVE"
-                                }
-                            });
-                        }
-                    );
-                });
+        db.get(`SELECT id, first_name, last_name, parent_phone, parent_email FROM students WHERE id = ?`, [student_id], (err2, st) => {
+            if (err2 || !st) return res.status(404).json({ error: "Student not found." });
+            const ownsByEmail = parentEmail && st.parent_email && st.parent_email.toLowerCase() === parentEmail;
+            const ownsByPhone = parentPhone && normalizePhoneDigits(st.parent_phone) === parentPhone;
+            if (req.user.role === "Parent" && !ownsByEmail && !ownsByPhone) {
+                return res.status(403).json({ error: "You can only generate visitor cards for your own child." });
             }
-        );
+
+            const dateStr = (valid_date || todayISO()).trim();
+            const rand4 = Math.floor(1000 + Math.random() * 9000);
+            const cardCode = `VIS-${dateStr.replace(/-/g, "")}-${rand4}`;
+            const barcode = `VIS${dateStr.replace(/-/g, "").slice(2)}${rand4}`;
+            const effParentPhone = parentPhone || normalizePhoneDigits(st.parent_phone || "") || "000000000";
+
+            db.run(
+                `INSERT INTO visitor_cards (card_code, barcode, visitor_name, visitor_phone, parent_phone, student_id, purpose, valid_date, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
+                [cardCode, barcode, visitor_name.trim(), visitor_phone || effParentPhone, effParentPhone, st.id, purpose || "Parent / Guardian Visit", dateStr],
+                function(err3) {
+                    if (err3) return res.status(500).json({ error: err3.message });
+                    if (io) io.emit("db_updated", { module: "visitor_cards" });
+                    res.json({
+                        success: true,
+                        card: {
+                            id: this.lastID,
+                            card_code: cardCode,
+                            barcode,
+                            visitor_name: visitor_name.trim(),
+                            visitor_phone: visitor_phone || effParentPhone,
+                            parent_phone: effParentPhone,
+                            student_id: st.id,
+                            student_name: `${st.first_name} ${st.last_name}`,
+                            purpose: purpose || "Parent / Guardian Visit",
+                            valid_date: dateStr,
+                            status: "ACTIVE"
+                        }
+                    });
+                }
+            );
+        });
     });
 
     // =====================================================
@@ -2722,6 +2582,475 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                     );
                 });
             });
+        });
+    });
+
+    // =====================================================
+    // RESEND EMAIL CONFIGURATION & PASSWORD RESET (NO OTP LOGIN)
+    // =====================================================
+    app.get("/api/school/resend-config", auth, (req, res) => {
+        if (!isTechRole(req.user) && !["DOS", "Admin", "Headteacher", "CEO"].includes(req.user.role)) {
+            return res.status(403).json({ error: "Forbidden" });
+        }
+        getResendConfig((cfg) => {
+            res.json({
+                from_email: cfg.from_email || "",
+                from_name: cfg.from_name || "",
+                api_key_set: Boolean(cfg.api_key || process.env.RESEND_API_KEY)
+            });
+        });
+    });
+
+    app.post("/api/school/resend-config", auth, (req, res) => {
+        if (!isTechRole(req.user) && !["DOS", "Admin", "Headteacher", "CEO"].includes(req.user.role)) {
+            return res.status(403).json({ error: "Forbidden" });
+        }
+        getResendConfig((prev) => {
+            const nextCfg = {
+                from_email: (req.body.from_email ?? prev.from_email ?? "onboarding@resend.dev").trim(),
+                from_name: (req.body.from_name ?? prev.from_name ?? "School Management System").trim(),
+                api_key: (req.body.api_key && req.body.api_key.trim()) ? req.body.api_key.trim() : (prev.api_key || "")
+            };
+            db.run(
+                `INSERT INTO app_settings (setting_key, setting_value) VALUES ('resend_config', ?)
+                 ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
+                [JSON.stringify(nextCfg)],
+                (err) => {
+                    if (err) return res.status(500).json({ error: err.message });
+                    res.json({ success: true, from_email: nextCfg.from_email, api_key_set: Boolean(nextCfg.api_key || process.env.RESEND_API_KEY) });
+                }
+            );
+        });
+    });
+
+    app.post("/api/auth/forgot-password", async (req, res) => {
+        const emailRaw = String((req.body && req.body.email) || "").trim().toLowerCase();
+        const linRaw = String((req.body && req.body.lin) || "").trim();
+        const reqType = String((req.body && req.body.account_type) || "AUTO").toUpperCase();
+        if (!emailRaw && !linRaw) {
+            return res.status(400).json({ error: "Enter your email address (or student LIN) to reset password via Resend." });
+        }
+
+        const findTarget = () => new Promise((resolve) => {
+            if (reqType === "STUDENT" || linRaw) {
+                const sql = linRaw
+                    ? `SELECT id, first_name, last_name, email, parent_email, lin, student_id FROM students WHERE UPPER(lin) = UPPER(?) OR UPPER(student_id) = UPPER(?) LIMIT 1`
+                    : `SELECT id, first_name, last_name, email, parent_email, lin, student_id FROM students WHERE LOWER(email) = LOWER(?) LIMIT 1`;
+                return db.get(sql, linRaw ? [linRaw, linRaw] : [emailRaw], (e, st) => {
+                    if (st) return resolve({ account_type: "STUDENT", email: (st.email || st.parent_email || emailRaw || "").toLowerCase(), lin: st.lin || st.student_id, name: `${st.first_name} ${st.last_name}` });
+                    resolve(null);
+                });
+            }
+            if (reqType === "PARENT") {
+                return db.get(`SELECT * FROM parent_accounts WHERE LOWER(email) = LOWER(?) LIMIT 1`, [emailRaw], (e, pa) => {
+                    if (pa) return resolve({ account_type: "PARENT", email: emailRaw, lin: null, name: pa.parent_name || "Parent / Guardian" });
+                    db.get(`SELECT parent_name, parent_email FROM students WHERE LOWER(parent_email) = LOWER(?) LIMIT 1`, [emailRaw], (e2, st) => {
+                        if (st) return resolve({ account_type: "PARENT", email: emailRaw, lin: null, name: st.parent_name || "Parent / Guardian" });
+                        resolve(null);
+                    });
+                });
+            }
+            // STAFF or AUTO
+            db.get(`SELECT id, first_name, last_name, email FROM users WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1`, [emailRaw, emailRaw], (e, u) => {
+                if (u) return resolve({ account_type: "STAFF", email: (u.email || emailRaw).toLowerCase(), lin: null, name: `${u.first_name} ${u.last_name}` });
+                db.get(`SELECT * FROM parent_accounts WHERE LOWER(email) = LOWER(?) LIMIT 1`, [emailRaw], (e2, pa) => {
+                    if (pa) return resolve({ account_type: "PARENT", email: emailRaw, lin: null, name: pa.parent_name || "Parent / Guardian" });
+                    db.get(`SELECT parent_name, parent_email FROM students WHERE LOWER(parent_email) = LOWER(?) LIMIT 1`, [emailRaw], (e3, stP) => {
+                        if (stP) return resolve({ account_type: "PARENT", email: emailRaw, lin: null, name: stP.parent_name || "Parent / Guardian" });
+                        db.get(`SELECT first_name, last_name, email, lin, student_id FROM students WHERE LOWER(email) = LOWER(?) LIMIT 1`, [emailRaw], (e4, st) => {
+                            if (st) return resolve({ account_type: "STUDENT", email: emailRaw, lin: st.lin || st.student_id, name: `${st.first_name} ${st.last_name}` });
+                            resolve(null);
+                        });
+                    });
+                });
+            });
+        });
+
+        const target = await findTarget();
+        if (!target) {
+            return res.status(404).json({ error: "No matching Staff, Parent, or Student account found in this school." });
+        }
+        if (!target.email || !target.email.includes("@")) {
+            return res.status(400).json({ error: "No email address is saved on this account. Ask your School Admin to set an email or change your password directly." });
+        }
+
+        const token = crypto.randomBytes(24).toString("hex");
+        const code = String(Math.floor(100000 + Math.random() * 900000));
+        const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+        const tenant = req.tenantPrefix || process.env.SCHOOL_PREFIX || "SCHA";
+        const resetLink = `${buildPublicBase(req)}/login.html?reset_token=${token}&tenant=${encodeURIComponent(tenant)}`;
+
+        db.run(
+            `INSERT INTO password_reset_tokens (account_type, email, lin, token, code, expires_at, used) VALUES (?, ?, ?, ?, ?, ?, 0)`,
+            [target.account_type, target.email, target.lin || null, token, code, expiresAt],
+            function(err) {
+                if (err) return res.status(500).json({ error: err.message });
+                getSchoolProfile((school) => {
+                    getResendConfig(async (resendCfg) => {
+                        const mail = await sendPasswordResetEmail({
+                            to: target.email,
+                            recipientName: target.name,
+                            schoolName: school.school_name || "School Management System",
+                            resetLink,
+                            resetCode: code,
+                            cfg: resendCfg
+                        });
+                        if (!mail.ok) {
+                            return res.status(502).json({ error: `Resend email failed: ${mail.error || mail.status}` });
+                        }
+                        res.json({
+                            success: true,
+                            account_type: target.account_type,
+                            email: target.email,
+                            provider: mail.provider,
+                            status: mail.status,
+                            message: mail.configured
+                                ? `Reset email sent via Resend to ${target.email}.`
+                                : `Resend reset code ready for ${target.email} (set RESEND_API_KEY for live email delivery).`,
+                            ...(mail.configured ? {} : { dev_code: code, dev_reset_url: resetLink })
+                        });
+                    });
+                });
+            }
+        );
+    });
+
+    app.post("/api/auth/reset-password", async (req, res) => {
+        const { token, code, email, new_password } = req.body;
+        if (!new_password || String(new_password).length < 4) {
+            return res.status(400).json({ error: "New password must be at least 4 characters." });
+        }
+        if (!token && (!code || !email)) {
+            return res.status(400).json({ error: "Provide reset link token OR your email + Resend 6-digit code." });
+        }
+
+        const sql = token
+            ? `SELECT * FROM password_reset_tokens WHERE token = ? AND used = 0 ORDER BY id DESC LIMIT 1`
+            : `SELECT * FROM password_reset_tokens WHERE LOWER(email) = LOWER(?) AND code = ? AND used = 0 ORDER BY id DESC LIMIT 1`;
+        const params = token ? [String(token).trim()] : [String(email).trim(), String(code).trim()];
+
+        db.get(sql, params, async (err, row) => {
+            if (err) return res.status(500).json({ error: err.message });
+            if (!row) return res.status(401).json({ error: "Invalid or already used password reset code/token." });
+            if (new Date(row.expires_at) < new Date()) return res.status(401).json({ error: "Reset token expired. Request a new email." });
+
+            const hash = await bcrypt.hash(String(new_password), 10);
+            db.run(`UPDATE password_reset_tokens SET used = 1 WHERE id = ?`, [row.id], () => {});
+
+            if (row.account_type === "STUDENT") {
+                db.run(
+                    `UPDATE students SET password_hash = ? WHERE UPPER(lin) = UPPER(?) OR LOWER(email) = LOWER(?)`,
+                    [hash, row.lin || "", row.email || ""],
+                    (e2) => {
+                        if (e2) return res.status(500).json({ error: e2.message });
+                        res.json({ success: true, account_type: "STUDENT", message: "Student password updated! Sign in with your LIN & new password." });
+                    }
+                );
+            } else if (row.account_type === "PARENT") {
+                db.get(`SELECT id FROM parent_accounts WHERE LOWER(email) = LOWER(?) LIMIT 1`, [row.email], (eChk, pa) => {
+                    if (pa) {
+                        db.run(`UPDATE parent_accounts SET password_hash = ?, updated_at = ${dbNowExpr} WHERE id = ?`, [hash, pa.id], (e2) => {
+                            if (e2) return res.status(500).json({ error: e2.message });
+                            res.json({ success: true, account_type: "PARENT", message: "Parent password updated! Sign in with your Email & new password." });
+                        });
+                    } else {
+                        db.run(`INSERT INTO parent_accounts (email, password_hash, parent_name, updated_at) VALUES (?, ?, 'Parent', ${dbNowExpr})`, [row.email.toLowerCase(), hash], (e2) => {
+                            if (e2) return res.status(500).json({ error: e2.message });
+                            res.json({ success: true, account_type: "PARENT", message: "Parent password saved! Sign in with your Email & password." });
+                        });
+                    }
+                });
+            } else {
+                db.run(`UPDATE users SET password = ? WHERE LOWER(email) = LOWER(?)`, [hash, row.email], (e2) => {
+                    if (e2) return res.status(500).json({ error: e2.message });
+                    res.json({ success: true, account_type: "STAFF", message: "Staff password updated! Sign in with your Email & new password." });
+                });
+            }
+        });
+    });
+
+    // =====================================================
+    // SCHOOL ADMIN DIRECT PASSWORD CHANGE (NO OLD PASSWORD NEEDED)
+    // =====================================================
+    app.post("/api/school/admin/change-password", auth, async (req, res) => {
+        const allowed = ["Admin", "Headteacher", "DOS", "System Technician", "Tech", "CEO"];
+        if (!allowed.includes(req.user.role)) {
+            return res.status(403).json({ error: "Only School Admin, DOS, Headteacher, or System Tech can change passwords directly." });
+        }
+        const { target_type, target_id, email, new_password } = req.body;
+        if (!new_password || String(new_password).length < 4) {
+            return res.status(400).json({ error: "New password must be at least 4 characters." });
+        }
+        const hash = await bcrypt.hash(String(new_password), 10);
+        const kind = String(target_type || "user").toLowerCase();
+
+        if (kind === "student") {
+            const stuIdentifier = String(req.body.lin || req.body.student_id || email || "").trim();
+            if (!target_id && !stuIdentifier) return res.status(400).json({ error: "Student target_id or LIN required." });
+            const sql = target_id
+                ? `UPDATE students SET password_hash = ? WHERE id = ?`
+                : `UPDATE students SET password_hash = ? WHERE LOWER(lin) = LOWER(?) OR LOWER(student_id) = LOWER(?)`;
+            const params = target_id ? [hash, target_id] : [hash, stuIdentifier, stuIdentifier];
+            return db.run(sql, params, function(err) {
+                if (err) return res.status(500).json({ error: err.message });
+                if (this.changes === 0) return res.status(404).json({ error: "Student not found." });
+                res.json({ success: true, message: "Student LIN portal password updated directly by Admin." });
+            });
+        }
+
+        if (kind === "parent") {
+            const pEmail = String(email || "").trim().toLowerCase();
+            if (!pEmail && !target_id) return res.status(400).json({ error: "Parent email (or student id) required." });
+            const applyParent = (resolvedEmail, resolvedPhone, resolvedName) => {
+                if (!resolvedEmail && !resolvedPhone) return res.status(400).json({ error: "Parent email is required to update parent login." });
+                const whereSql = resolvedEmail ? `LOWER(email) = LOWER(?)` : `phone = ?`;
+                const whereParam = resolvedEmail || resolvedPhone;
+                db.get(`SELECT id FROM parent_accounts WHERE ${whereSql} LIMIT 1`, [whereParam], (eChk, pa) => {
+                    if (pa) {
+                        db.run(
+                            `UPDATE parent_accounts SET password_hash = ?, email = COALESCE(email, ?), phone = COALESCE(phone, ?), updated_at = ${dbNowExpr} WHERE id = ?`,
+                            [hash, resolvedEmail || null, resolvedPhone || null, pa.id],
+                            (e2) => {
+                                if (e2) return res.status(500).json({ error: e2.message });
+                                res.json({ success: true, message: `Parent password updated directly for ${resolvedEmail || resolvedPhone}.` });
+                            }
+                        );
+                    } else {
+                        db.run(
+                            `INSERT INTO parent_accounts (email, phone, password_hash, parent_name, updated_at) VALUES (?, ?, ?, ?, ${dbNowExpr})`,
+                            [resolvedEmail || null, resolvedPhone || null, hash, resolvedName || "Parent / Guardian"],
+                            (e2) => {
+                                if (e2) return res.status(500).json({ error: e2.message });
+                                res.json({ success: true, message: `Parent account password set directly for ${resolvedEmail || resolvedPhone}.` });
+                            }
+                        );
+                    }
+                });
+            };
+            if (target_id) {
+                return db.get(`SELECT parent_name, parent_phone, parent_email FROM students WHERE id = ?`, [target_id], (eSt, st) => {
+                    if (!st) return applyParent(pEmail, "", "Parent / Guardian");
+                    applyParent(pEmail || (st.parent_email || "").toLowerCase(), normalizePhoneDigits(st.parent_phone || ""), st.parent_name);
+                });
+            }
+            return applyParent(pEmail, "", "Parent / Guardian");
+        }
+
+        // Default: Staff / Teacher / DOS / Finance / Security user in `users`
+        if (!target_id && !email) return res.status(400).json({ error: "User target_id or email required." });
+        const sql = target_id
+            ? `UPDATE users SET password = ? WHERE id = ?`
+            : `UPDATE users SET password = ? WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?)`;
+        const params = target_id ? [hash, target_id] : [hash, String(email).trim(), String(email).trim()];
+        db.run(sql, params, function(err) {
+            if (err) return res.status(500).json({ error: err.message });
+            if (this.changes === 0) return res.status(404).json({ error: "Staff user not found." });
+            res.json({ success: true, message: "Staff password changed directly by School Admin." });
+        });
+    });
+
+    // =====================================================
+    // STUDENT PORTAL (LIN + PASSWORD -> LIBRARY, TESTS & HOLIDAY WORK)
+    // =====================================================
+    app.post("/api/student/login", (req, res) => {
+        const linRaw = String((req.body && (req.body.lin || req.body.student_id)) || "").trim();
+        const password = String((req.body && req.body.password) || "");
+        if (!linRaw || !password) {
+            return res.status(400).json({ error: "Learner Identification Number (LIN) and password are required." });
+        }
+
+        db.get(
+            `SELECT s.*, c.name as class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id
+             WHERE UPPER(COALESCE(s.lin, '')) = UPPER(?) OR UPPER(s.student_id) = UPPER(?) LIMIT 1`,
+            [linRaw, linRaw],
+            async (err, st) => {
+                if (err) return res.status(500).json({ error: err.message });
+                if (!st) return res.status(401).json({ error: "Student LIN not found in this school." });
+                if (st.status === "REJECTED") return res.status(403).json({ error: "Student account is inactive." });
+                if (!st.password_hash) {
+                    return res.status(401).json({ error: "Student password not set yet. Ask School Admin to set your LIN password or use Reset via Resend." });
+                }
+                const ok = await bcrypt.compare(password, st.password_hash);
+                if (!ok) return res.status(401).json({ error: "Incorrect LIN or password." });
+
+                const prefix = (req.tenantPrefix && req.tenantPrefix !== "public")
+                    ? req.tenantPrefix.toLowerCase()
+                    : (db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public");
+                const fullName = `${st.first_name} ${st.last_name}`.trim();
+                const className = st.class_name || st.grade || "";
+                const effLin = st.lin || st.student_id;
+                const permissions = { can_see_student: 1, can_see_library: 1 };
+                const token = jwt.sign(
+                    {
+                        id: st.id,
+                        role: "Student",
+                        name: fullName,
+                        lin: effLin,
+                        student_id: st.student_id,
+                        email: st.email || st.parent_email || "",
+                        class_id: st.class_id || null,
+                        class_name: className,
+                        permissions,
+                        prefix
+                    },
+                    JWT_SECRET,
+                    { expiresIn: "8h" }
+                );
+                res.json({
+                    success: true,
+                    token,
+                    role: "Student",
+                    name: fullName,
+                    lin: effLin,
+                    student_id: st.student_id,
+                    email: st.email || st.parent_email || "",
+                    class_id: st.class_id || null,
+                    class_name: className,
+                    user_id: st.id,
+                    permissions,
+                    prefix
+                });
+            }
+        );
+    });
+
+    app.get("/api/school/tests", auth, (req, res) => {
+        const { class_name, category } = req.query;
+        db.all(`SELECT * FROM school_tests ORDER BY id DESC LIMIT 100`, [], (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            let list = rows || [];
+            if (category && category !== "ALL") {
+                list = list.filter(t => (t.category || "").toUpperCase() === category.toUpperCase());
+            }
+            if (class_name && class_name !== "ALL") {
+                list = list.filter(t => !t.class_name || t.class_name === "ALL" || t.class_name.toLowerCase() === class_name.toLowerCase());
+            }
+            res.json(list);
+        });
+    });
+
+    app.post("/api/school/tests", auth, async (req, res) => {
+        const allowed = ["DOS", "Admin", "Teacher", "Headteacher", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+        const { title, subject, class_id, class_name, category, instructions, questions, file_name, file_mime, file_data, external_url, due_date, duration_minutes } = req.body;
+        if (!title) return res.status(400).json({ error: "Test / Holiday Work title is required." });
+
+        let resolvedClassName = class_name || "ALL";
+        if (class_id && !class_name) {
+            const cls = await new Promise(resolve => db.get(`SELECT name FROM classes WHERE id = ?`, [class_id], (e, r) => resolve(r)));
+            if (cls && cls.name) resolvedClassName = cls.name;
+        }
+        const questionsJson = Array.isArray(questions) ? JSON.stringify(questions) : (typeof questions === "string" ? questions : "[]");
+
+        db.run(
+            `INSERT INTO school_tests (title, subject, class_id, class_name, category, instructions, questions_json, file_name, file_mime, file_data, external_url, due_date, duration_minutes, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                title.trim(),
+                subject || "General",
+                class_id || null,
+                resolvedClassName,
+                String(category || "TEST").toUpperCase(),
+                instructions || "",
+                questionsJson,
+                file_name || null,
+                file_mime || null,
+                file_data || null,
+                external_url || null,
+                due_date || null,
+                parseInt(duration_minutes, 10) || 45,
+                req.user.name || req.user.role
+            ],
+            function(err) {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json({ success: true, id: this.lastID });
+            }
+        );
+    });
+
+    app.delete("/api/school/tests/:id", auth, (req, res) => {
+        const allowed = ["DOS", "Admin", "Teacher", "Headteacher", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+        db.run(`DELETE FROM school_tests WHERE id = ?`, [req.params.id], function(err) {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json({ success: true });
+        });
+    });
+
+    app.get("/api/student/dashboard", auth, (req, res) => {
+        const targetId = req.user.role === "Student" ? req.user.id : (req.query.student_id || 0);
+        getSchoolProfile((school) => {
+            db.get(`SELECT s.*, c.name as class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE s.id = ?`, [targetId], (err, st) => {
+                if (err || !st) return res.status(404).json({ error: "Student profile not found." });
+                const className = st.class_name || st.grade || "ALL";
+
+                db.all(
+                    `SELECT id, title, category, subject, class_name, description, file_name, file_mime, external_url, uploaded_by, downloads, created_at,
+                            (CASE WHEN file_data IS NOT NULL AND file_data != '' THEN 1 ELSE 0 END) as has_file
+                     FROM library_resources ORDER BY id DESC LIMIT 100`,
+                    [],
+                    (e1, libRows) => {
+                        const library = (libRows || []).filter(r => !r.class_name || r.class_name === "ALL" || r.class_name.toLowerCase() === className.toLowerCase());
+                        db.all(`SELECT * FROM school_tests ORDER BY id DESC LIMIT 100`, [], (e2, testRows) => {
+                            const tests = (testRows || []).filter(t => !t.class_name || t.class_name === "ALL" || t.class_name.toLowerCase() === className.toLowerCase());
+                            db.all(`SELECT * FROM test_submissions WHERE student_id = ? ORDER BY submitted_at DESC`, [st.id], (e3, subs) => {
+                                db.all(`SELECT ln.*, sub.name as subject_name, u.first_name as teacher_first, u.last_name as teacher_last FROM lesson_notes ln LEFT JOIN subjects sub ON ln.subject_id = sub.id LEFT JOIN users u ON ln.teacher_id = u.id WHERE ln.class_id = ? OR ln.class_id IS NULL ORDER BY ln.id DESC LIMIT 40`, [st.class_id || 0], (e4, notes) => {
+                                    db.all(`SELECT m.*, sub.name as subject_name FROM marks m LEFT JOIN subjects sub ON m.subject_id = sub.id WHERE m.student_id = ? ORDER BY m.created_at DESC LIMIT 30`, [st.id], (e5, marks) => {
+                                        db.all(`SELECT ca.*, sub.name as subject_name FROM class_attendance ca LEFT JOIN subjects sub ON ca.subject_id = sub.id WHERE ca.student_id = ? ORDER BY ca.date DESC LIMIT 25`, [st.id], (e6, att) => {
+                                            const { password_hash: _omitStPwd, ...safeStudent } = st;
+                                            res.json({
+                                                school,
+                                                student: { ...safeStudent, class_name: className, lin: st.lin || st.student_id },
+                                                library,
+                                                tests,
+                                                submissions: subs || [],
+                                                notes: notes || [],
+                                                marks: marks || [],
+                                                attendance: att || []
+                                            });
+                                        });
+                                    });
+                                });
+                            });
+                        });
+                    }
+                );
+            });
+        });
+    });
+
+    app.post("/api/student/tests/:id/submit", auth, (req, res) => {
+        const testId = req.params.id;
+        const studentId = req.user.role === "Student" ? req.user.id : req.body.student_id;
+        if (!studentId) return res.status(400).json({ error: "Student identity required." });
+        const { answers, written_response } = req.body;
+
+        db.get(`SELECT * FROM school_tests WHERE id = ?`, [testId], (err, test) => {
+            if (err || !test) return res.status(404).json({ error: "Test / Assignment not found." });
+            let questions = [];
+            try { questions = JSON.parse(test.questions_json || "[]"); } catch (e) {}
+
+            let score = null;
+            let maxScore = null;
+            if (Array.isArray(questions) && questions.length > 0 && Array.isArray(answers)) {
+                maxScore = questions.length;
+                score = 0;
+                questions.forEach((q, idx) => {
+                    if (q.correct_index !== undefined && String(answers[idx]) === String(q.correct_index)) {
+                        score += 1;
+                    }
+                });
+            }
+
+            const payload = JSON.stringify({ answers: answers || [], written_response: written_response || "" });
+            db.run(
+                `INSERT INTO test_submissions (test_id, student_id, answers_json, score, max_score, status) VALUES (?, ?, ?, ?, ?, 'SUBMITTED')`,
+                [testId, studentId, payload, score, maxScore],
+                function(err2) {
+                    if (err2) return res.status(500).json({ error: err2.message });
+                    res.json({ success: true, id: this.lastID, score, max_score: maxScore, status: "SUBMITTED" });
+                }
+            );
         });
     });
 };

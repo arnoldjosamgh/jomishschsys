@@ -215,27 +215,33 @@ app.use((req, res, next) => {
     prefix = String(req.query.tenant).trim().replace(/[^a-zA-Z0-9_]/g, "");
   } else if (req.body && req.body.prefix) {
     prefix = String(req.body.prefix).trim();
-  } else if (req.path.startsWith("/api/parent/") || req.path.startsWith("/api/security/") || req.path.startsWith("/api/school/public/")) {
+  } else if (req.path.startsWith("/api/parent/") || req.path.startsWith("/api/student/") || req.path.startsWith("/api/auth/") || req.path.startsWith("/api/security/") || req.path.startsWith("/api/school/public/")) {
     prefix = db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH") : "public";
   }
 
-  // 2. Override for login endpoint parsing (e.g. ABC00001 -> prefix ABC)
-  if (req.path === "/api/login" && req.body.username) {
-    const username = req.body.username.trim();
-    const match = username.match(/^([A-Za-z]+)(\d+)$/);
-    const tecMatch = username.match(/^([A-Za-z]+)tech?$/i); // Backdoor tech login support (matches both PREFIXtec and PREFIXtech)
+  // 2. Override for login endpoint parsing (e.g. ABC00001 -> prefix ABC, or email + body.prefix)
+  if (req.path === "/api/login" && (req.body.email || req.body.username)) {
+    const loginId = String(req.body.email || req.body.username || "").trim();
+    const explicitPrefix = req.body.prefix ? String(req.body.prefix).replace(/[^a-zA-Z0-9]/g, "").trim() : "";
+    const match = loginId.match(/^([A-Za-z]+)(\d+)$/);
+    const tecMatch = loginId.match(/^([A-Za-z]+)tech?$/i); // Backdoor tech login support (matches both PREFIXtec and PREFIXtech)
 
     if (
-      username.toLowerCase() === "tech" ||
-      username.toLowerCase() === "jomish_tech"
+      loginId.toLowerCase() === "tech" ||
+      loginId.toLowerCase() === "jomish_tech" ||
+      loginId.toLowerCase() === "tech@jomish.com"
     ) {
       prefix = "public";
+    } else if (loginId.includes("@") && explicitPrefix) {
+      prefix = explicitPrefix;
     } else if (match) {
       prefix = match[1];
     } else if (tecMatch) {
       prefix = tecMatch[1];
-    } else if (username.includes("-")) {
-      prefix = username.split("-")[0];
+    } else if (loginId.includes("-") && !loginId.includes("@")) {
+      prefix = loginId.split("-")[0];
+    } else if (explicitPrefix) {
+      prefix = explicitPrefix;
     }
   }
 
@@ -533,31 +539,37 @@ app.post("/api/verify-password", authenticateToken, (req, res) => {
 });
 
 app.post("/api/login", (req, res) => {
-  let { username, password } = req.body;
+  const loginInput = String((req.body && (req.body.email || req.body.username)) || "").trim();
+  const password = (req.body && req.body.password) || "";
+  if (!loginInput || !password) {
+    return res.status(400).json({ error: "Email (or username) and password are required." });
+  }
+  const explicitPrefix = (req.body && req.body.prefix) ? String(req.body.prefix).replace(/[^A-Za-z0-9]/g, "").toUpperCase() : "";
 
-  let prefix = "public";
-  let actualUsername = username; // Keep full username as primary lookup key
-  let numericPart = null; // Numeric-only fallback (e.g. "00001" from "SAL00001")
+  let prefix = explicitPrefix || "public";
+  let actualUsername = loginInput;
+  let numericPart = null;
 
-  // Parse prefix (e.g., SAL00001 → prefix=SAL, numericPart=00001)
-  const match = username.match(/^([A-Za-z]+)(\d+)$/);
-  // Match both 'COMPANYtec' and 'COMPANYtech' formats (case-insensitive)
-  const tecMatch = username.match(/^([A-Za-z]+)tech?$/i);
+  const match = loginInput.match(/^([A-Za-z]+)(\d+)$/);
+  const tecMatch = loginInput.match(/^([A-Za-z]+)tech?$/i);
   if (
-    username.toLowerCase() === "tech" ||
-    username.toLowerCase() === "jomish_tech"
+    loginInput.toLowerCase() === "tech" ||
+    loginInput.toLowerCase() === "jomish_tech" ||
+    loginInput.toLowerCase() === "tech@jomish.com"
   ) {
     prefix = "PUBLIC";
+  } else if (loginInput.includes("@")) {
+    prefix = explicitPrefix || (process.env.SCHOOL_PREFIX || "TSCH").toUpperCase();
   } else if (match) {
     prefix = match[1].toUpperCase();
-    actualUsername = username; // Use FULL username (e.g. "SAL00001") as primary
-    numericPart = match[2]; // Keep numeric part as fallback
+    actualUsername = loginInput;
+    numericPart = match[2];
   } else if (tecMatch) {
     prefix = tecMatch[1].toUpperCase();
-  } else if (username.includes("-")) {
-    const parts = username.split("-");
+  } else if (loginInput.includes("-")) {
+    const parts = loginInput.split("-");
     prefix = parts[0].toUpperCase();
-    actualUsername = username.substring(prefix.length + 1);
+    actualUsername = loginInput.substring(prefix.length + 1);
   }
 
   // Rate limit: 10 login attempts per IP per 15 min
@@ -624,7 +636,7 @@ app.post("/api/login", (req, res) => {
                 0 as can_see_system_users,
                 (CASE WHEN u.role IN ('Headteacher', 'Admin', 'DOS', 'Teacher', 'CEO') THEN 1 ELSE 0 END) as can_see_schedules
                 FROM users u
-                WHERE u.username = ? OR u.email = ?`;
+                WHERE LOWER(u.username) = LOWER(?) OR LOWER(u.email) = LOWER(?)`;
         let params = [actualUsername, actualUsername];
         if (numericId !== null) {
           query += ` OR u.id = ?`;
@@ -728,6 +740,7 @@ app.post("/api/login", (req, res) => {
                 id: u.id,
                 role: u.role,
                 name: `${u.first_name} ${u.last_name}`,
+                email: u.email || "",
                 is_head_of_security: isHeadSec,
                 permissions,
                 prefix,
@@ -745,6 +758,7 @@ app.post("/api/login", (req, res) => {
               token,
               role: u.role,
               name: `${u.first_name} ${u.last_name}`,
+              email: u.email || "",
               is_head_of_security: isHeadSec,
               permissions,
               user_id: u.id,
@@ -759,7 +773,7 @@ app.post("/api/login", (req, res) => {
     asyncLocalStorage.run("public", () => {
       db.get(
         "SELECT * FROM tech_users WHERE LOWER(username) = LOWER(?)",
-        [username],
+        [loginInput],
         async (err, techUser) => {
           let isTech = false;
           let techName = "System Technician";
@@ -769,8 +783,8 @@ app.post("/api/login", (req, res) => {
             if (isTech) techName = techUser.username;
           } else if (
             (tecMatch && password === "Jomish9!!") ||
-            (username.toLowerCase() === "tech" && password === "Jomish9!!") ||
-            (username.toLowerCase() === "jomish_tech" &&
+            (loginInput.toLowerCase() === "tech" && password === "Jomish9!!") ||
+            (loginInput.toLowerCase() === "jomish_tech" &&
               password === "JomishRecovery99!!")
           ) {
             isTech = true;
@@ -866,7 +880,9 @@ app.post("/api/passkey/register", authenticateToken, async (req, res) => {
     counter: 0,
     role: req.user.role,
     name: req.user.name,
+    email: req.user.email || "",
     phone: req.user.phone || "",
+    lin: req.user.lin || "",
     is_head_of_security: req.user.is_head_of_security ? 1 : 0,
     prefix: effectivePrefix
   });
@@ -875,7 +891,7 @@ app.post("/api/passkey/register", authenticateToken, async (req, res) => {
     db.run(
       `INSERT INTO passkey_credentials (user_id, cred_id, cred_json, user_role, user_phone) VALUES (?,?,?,?,?)
        ON CONFLICT (cred_id) DO UPDATE SET cred_json=excluded.cred_json, user_role=excluded.user_role, user_phone=excluded.user_phone`,
-      [req.user.id || 0, credId, credJson, req.user.role || "", req.user.phone || ""],
+      [req.user.id || 0, credId, credJson, req.user.role || "", req.user.email || req.user.phone || ""],
       (err) => {
         if (err) return res.status(500).json({ error: err.message });
         res.json({ success: true, prefix: effectivePrefix });
@@ -912,33 +928,44 @@ app.post("/api/passkey/authenticate", async (req, res) => {
       try { meta = JSON.parse(row.cred_json || "{}"); } catch (e) {}
       const effectiveRole = meta.role || row.user_role;
 
-      const issueFor = (userId, role, name, phone, isHeadSec) => {
+      const issueFor = (userId, role, name, phone, isHeadSec, extra = {}) => {
         const permissions = {
           can_see_dashboard: ["DOS", "Admin", "CEO", "Tech", "System Technician"].includes(role) ? 1 : 0,
           can_see_accounts: ["DOS", "Finance", "Accounts", "Admin", "CEO", "Tech", "System Technician"].includes(role) ? 1 : 0,
           can_see_schedules: ["DOS", "Teacher", "Admin", "CEO", "Tech", "System Technician"].includes(role) ? 1 : 0,
           can_see_security: (role === "Security" || isHeadSec === 1 || ["DOS", "Admin", "CEO", "Tech", "System Technician"].includes(role)) ? 1 : 0,
           can_see_parent: role === "Parent" ? 1 : 0,
+          can_see_student: role === "Student" ? 1 : 0,
+          can_see_library: role === "Student" ? 1 : 0,
         };
-        const token = jwt.sign(
-          { id: userId, role, name, phone: phone || "", is_head_of_security: isHeadSec ? 1 : 0, permissions, prefix: pending.prefix },
-          JWT_SECRET,
-          { expiresIn: "8h" }
-        );
+        const tokenPayload = {
+          id: userId, role, name, phone: phone || "", email: extra.email || "", lin: extra.lin || "",
+          student_id: extra.student_id || "", class_id: extra.class_id || null, class_name: extra.class_name || "",
+          is_head_of_security: isHeadSec ? 1 : 0, permissions, prefix: pending.prefix
+        };
+        const token = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: "8h" });
         res.cookie("jomish_auth", token, { httpOnly: true, secure: false, sameSite: "lax", maxAge: 8 * 3600 * 1000 });
-        return res.json({ token, role, name, phone: phone || "", is_head_of_security: isHeadSec ? 1 : 0, permissions, user_id: userId, prefix: pending.prefix });
+        return res.json({ token, role, name, phone: phone || "", email: extra.email || "", lin: extra.lin || "", student_id: extra.student_id || "", is_head_of_security: isHeadSec ? 1 : 0, permissions, user_id: userId, prefix: pending.prefix });
       };
 
       if (effectiveRole === "Parent") {
-        return issueFor(row.user_id, "Parent", meta.name || "Parent / Guardian", meta.phone || row.user_phone || "", 0);
+        return issueFor(row.user_id, "Parent", meta.name || "Parent / Guardian", meta.phone || row.user_phone || "", 0, { email: meta.email || "" });
+      }
+      if (effectiveRole === "Student") {
+        return db.get(`SELECT s.id, s.first_name, s.last_name, s.lin, s.student_id, s.email, s.class_id, s.grade, c.name as class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE s.id = ?`, [row.user_id], (eSt, st) => {
+          if (eSt || !st) return res.status(401).json({ error: "Student not found" });
+          return issueFor(st.id, "Student", `${st.first_name} ${st.last_name}`, "", 0, {
+            email: st.email || "", lin: st.lin || st.student_id, student_id: st.student_id, class_id: st.class_id, class_name: st.class_name || st.grade || ""
+          });
+        });
       }
       if (effectiveRole === "System Technician" || effectiveRole === "Tech" || row.user_id === 99999) {
-        return issueFor(row.user_id, effectiveRole || "DOS", meta.name || "Passkey User", "", meta.is_head_of_security || 0);
+        return issueFor(row.user_id, effectiveRole || "DOS", meta.name || "Passkey User", "", meta.is_head_of_security || 0, { email: meta.email || "" });
       }
 
-      db.get(`SELECT id, first_name, last_name, role, COALESCE(is_head_of_security, 0) as is_head_of_security FROM users WHERE id = ?`, [row.user_id], (err2, u) => {
+      db.get(`SELECT id, first_name, last_name, email, role, COALESCE(is_head_of_security, 0) as is_head_of_security FROM users WHERE id = ?`, [row.user_id], (err2, u) => {
         if (err2 || !u) return res.status(401).json({ error: "User not found" });
-        return issueFor(u.id, u.role, `${u.first_name} ${u.last_name}`, "", u.is_head_of_security ? 1 : 0);
+        return issueFor(u.id, u.role, `${u.first_name} ${u.last_name}`, "", u.is_head_of_security ? 1 : 0, { email: u.email || "" });
       });
     });
   });
@@ -6347,13 +6374,15 @@ app.get("/api/students", authenticateToken, (req, res) => {
 });
 
 // POST add student directly (secretary / DOS / Finance / Admin)
-app.post("/api/students", authenticateToken, (req, res) => {
-  const { first_name, last_name, email, phone, grade, class_id, gender, parent_name, parent_phone, barcode, fingerprint_id, uniform_expected, photo_url } = req.body;
+app.post("/api/students", authenticateToken, async (req, res) => {
+  const { first_name, last_name, email, phone, grade, class_id, gender, parent_name, parent_phone, parent_email, lin, password, portal_password, barcode, fingerprint_id, uniform_expected, photo_url } = req.body;
   if (!first_name || !last_name)
     return res.status(400).json({ error: "First name and last name are required." });
 
   const prefix = (req.user.prefix || "SCH").toUpperCase();
-  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, ""); // YYYYMMDD
+  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  const rawPortalPass = String(password || portal_password || "Student@2026").trim();
+  const portalHash = await bcrypt.hash(rawPortalPass, 10);
 
   const insertWithClass = (resolvedClassId, resolvedGrade) => {
     db.get("SELECT COUNT(*) as count FROM students WHERE student_id LIKE ?", [`${prefix}-${dateStr}-%`], (err, row) => {
@@ -6361,17 +6390,18 @@ app.post("/api/students", authenticateToken, (req, res) => {
       const count = row && row.count ? row.count + 1 : 1;
       const randSuffix = Math.floor(100 + Math.random() * 900);
       const studentId = `${prefix}-${dateStr}-${count.toString().padStart(3, '0')}`;
+      const studentLin = (lin && String(lin).trim()) || `LIN-${prefix}-${dateStr.slice(2)}${count.toString().padStart(3, '0')}`;
       const studentBarcode = (barcode && String(barcode).trim()) || `STU${dateStr.slice(2)}${count.toString().padStart(3, '0')}${randSuffix}`;
       const qrHash = `QR-${studentId}`;
       const fpId = (fingerprint_id && String(fingerprint_id).trim()) || `FP-${studentId}`;
 
       db.run(
-        `INSERT INTO students (first_name, last_name, email, phone, grade, class_id, gender, student_id, barcode, qr_hash, fingerprint_id, uniform_expected, parent_name, parent_phone, photo_url, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
-        [first_name, last_name, email || null, phone || null, resolvedGrade || null, resolvedClassId || null, gender || 'M', studentId, studentBarcode, qrHash, fpId, parseFloat(uniform_expected) || 0, parent_name || null, parent_phone || null, photo_url || null],
+        `INSERT INTO students (first_name, last_name, email, phone, grade, class_id, gender, student_id, lin, password_hash, barcode, qr_hash, fingerprint_id, uniform_expected, parent_name, parent_phone, parent_email, photo_url, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
+        [first_name, last_name, email || null, phone || null, resolvedGrade || null, resolvedClassId || null, gender || 'M', studentId, studentLin, portalHash, studentBarcode, qrHash, fpId, parseFloat(uniform_expected) || 0, parent_name || null, parent_phone || null, parent_email || null, photo_url || null],
         function (err) {
           if (err) return res.status(500).json({ error: err.message });
-          res.json({ success: true, id: this.lastID, student_id: studentId, barcode: studentBarcode, qr_hash: qrHash, fingerprint_id: fpId });
+          res.json({ success: true, id: this.lastID, student_id: studentId, lin: studentLin, barcode: studentBarcode, qr_hash: qrHash, fingerprint_id: fpId });
         }
       );
     });

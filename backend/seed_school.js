@@ -188,6 +188,26 @@ function runSchemaMigrations(db, asyncLocalStorage, schemaName, isPostgres, reso
                 tasks.push(cb => db.run("INSERT INTO system_info (key,value) VALUES ('version','211') ON CONFLICT (key) DO UPDATE SET value='211'", [], () => cb(null)));
             }
 
+            if (v < 215) {
+                const pkCol = isPostgres ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+                const tsCol = isPostgres ? 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : 'DATETIME DEFAULT CURRENT_TIMESTAMP';
+                [
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS lin TEXT",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS password_hash TEXT",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS parent_email TEXT",
+                    "ALTER TABLE parent_accounts ADD COLUMN IF NOT EXISTS email TEXT"
+                ].forEach(sql => tasks.push(cb => db.run(sql, [], () => cb(null))));
+                if (isPostgres) {
+                    tasks.push(cb => db.run("ALTER TABLE parent_accounts ALTER COLUMN phone DROP NOT NULL", [], () => cb(null)));
+                }
+                [
+                    `CREATE TABLE IF NOT EXISTS password_reset_tokens (id ${pkCol}, account_type TEXT, email TEXT, lin TEXT, token TEXT UNIQUE, code TEXT, expires_at TEXT, used INTEGER DEFAULT 0, created_at ${tsCol})`,
+                    `CREATE TABLE IF NOT EXISTS school_tests (id ${pkCol}, title TEXT NOT NULL, subject TEXT, class_id INTEGER, class_name TEXT DEFAULT 'ALL', category TEXT DEFAULT 'TEST', instructions TEXT, questions_json TEXT, file_name TEXT, file_mime TEXT, file_data TEXT, external_url TEXT, due_date TEXT, duration_minutes INTEGER DEFAULT 45, created_by TEXT, created_at ${tsCol})`,
+                    `CREATE TABLE IF NOT EXISTS test_submissions (id ${pkCol}, test_id INTEGER NOT NULL, student_id INTEGER NOT NULL, answers_json TEXT, score REAL, max_score REAL, status TEXT DEFAULT 'SUBMITTED', teacher_feedback TEXT, submitted_at ${tsCol})`
+                ].forEach(sql => tasks.push(cb => db.run(sql, [], () => cb(null))));
+                tasks.push(cb => db.run("INSERT INTO system_info (key,value) VALUES ('version','215') ON CONFLICT (key) DO UPDATE SET value='215'", [], () => cb(null)));
+            }
+
             if (tasks.length === 0) {
                 console.log(`[SEED] "${schemaName}" is fully migrated.`);
                 return resolve();
