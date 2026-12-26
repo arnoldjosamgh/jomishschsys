@@ -3,7 +3,7 @@
 // Handles: Offline caching + Push Notifications
 // ============================================================
 
-const CACHE_NAME = 'jomish-v50';
+const CACHE_NAME = 'jomish-v51';
 const STATIC_ASSETS = [
     '/login.html',
     '/index.html',
@@ -82,8 +82,8 @@ self.addEventListener('fetch', (event) => {
     }
 
     event.respondWith(
-        // Network-first approach: Always try to get the latest file
-        fetch(event.request)
+        // Network-first approach with no-store so updated HTML/JS is never masked by browser cache
+        fetch(event.request, { cache: 'no-store' })
             .then((response) => {
                 // If we get a valid response, clone it and put it in the cache
                 if (response && response.status === 200) {

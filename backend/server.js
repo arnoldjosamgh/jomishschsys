@@ -176,9 +176,18 @@ app.use((req, res, next) => {
 
 // Serve Frontend (always load login.html at root / before role-based redirect on index.html)
 app.get("/", (req, res) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
   res.sendFile(path.join(APP_BASE_DIR, "public", "login.html"));
 });
-app.use(express.static(path.join(APP_BASE_DIR, "public"), { index: "login.html", maxAge: 0 }));
+app.use(express.static(path.join(APP_BASE_DIR, "public"), {
+  index: "login.html",
+  maxAge: 0,
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith(".html") || filePath.endsWith("sw.js")) {
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    }
+  }
+}));
 
 // ---- Barcode Auto-Assignment Engine ----
 // Barcodes derived from product ID: product 1 = 100001-100050, product 2 = 200001-200030
@@ -403,7 +412,8 @@ app.post("/api/login/demo", (req, res) => {
   const requestedRole = (req.body && req.body.role) ? String(req.body.role) : "DOS";
   const allowedDemoRoles = ["DOS", "Finance", "Accounts", "Teacher", "Security", "Admin", "CEO", "Tech"];
   const role = allowedDemoRoles.includes(requestedRole) ? requestedRole : "DOS";
-  const prefix = db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public";
+  const rawPrefix = (req.body && req.body.prefix) ? String(req.body.prefix).replace(/[^a-zA-Z0-9]/g, "").toLowerCase() : "";
+  const prefix = rawPrefix || (db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public");
   const permissions = {
     can_see_dashboard: ["DOS", "Admin", "CEO", "Tech"].includes(role) ? 1 : 0,
     can_see_hr: ["DOS", "Admin", "CEO", "Tech"].includes(role) ? 1 : 0,

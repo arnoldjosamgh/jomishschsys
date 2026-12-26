@@ -362,7 +362,9 @@ const schema = [
         is_active INTEGER DEFAULT 1, user_code TEXT, username TEXT UNIQUE,
         photo_base64 TEXT, profile_color TEXT DEFAULT '#4F46E5',
         session_token TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        levels_in_charge TEXT
+        levels_in_charge TEXT,
+        is_head_of_security INTEGER DEFAULT 0,
+        photo_url TEXT
     )`,
     `CREATE TABLE IF NOT EXISTS students (
         id SERIAL PRIMARY KEY,
@@ -370,7 +372,7 @@ const schema = [
         grade TEXT, class_id INTEGER, gender TEXT, admission_number TEXT,
         student_id TEXT UNIQUE, qr_hash TEXT, barcode TEXT, fingerprint_id TEXT,
         uniform_expected REAL DEFAULT 0,
-        photo_base64 TEXT, parent_name TEXT, parent_phone TEXT,
+        photo_base64 TEXT, photo_url TEXT, parent_name TEXT, parent_phone TEXT,
         status TEXT DEFAULT 'PENDING',  -- 'PENDING', 'ACTIVE', 'GRADUATED'
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`,
@@ -432,7 +434,9 @@ const schema = [
     `CREATE TABLE IF NOT EXISTS onboarding_tokens (
         token TEXT PRIMARY KEY, company_prefix TEXT, company_name TEXT,
         business_email TEXT, expires_at TIMESTAMP, used INTEGER DEFAULT 0,
-        levels_in_charge TEXT
+        levels_in_charge TEXT,
+        is_head_of_security INTEGER DEFAULT 0,
+        photo_url TEXT
     )`,
     `CREATE TABLE IF NOT EXISTS subjects (
         id SERIAL PRIMARY KEY, name TEXT, code TEXT, level TEXT

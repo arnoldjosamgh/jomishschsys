@@ -727,6 +727,11 @@
           <button type="button" class="neu-tab-btn" id="tab-parent" onclick="switchAuthMode('parent')">Parent OTP / PIN</button>
         </div>
 
+        <div class="neu-field-group" id="login-school-row" style="display:none;">
+          <label class="neu-field-label" for="login-school-select">School Portal</label>
+          <select id="login-school-select" class="neu-input" onchange="onSelectLoginSchool(this.value)"></select>
+        </div>
+
         <div id="status-line" class="status-line">Enter your credentials or unlock with biometrics</div>
         <div id="error-msg" style="display:none;"></div>
         <div id="info-msg" style="display:none;"></div>
@@ -1011,11 +1016,24 @@
       renderOtpSlots();
     }
 
+    function getSelectedSchoolPrefix() {
+      const sel = document.getElementById('login-school-select');
+      if (sel && sel.value) return sel.value.toLowerCase();
+      return (localStorage.getItem('jomish_prefix') || localStorage.getItem('jomish_passkey_prefix') || 'scha').toLowerCase();
+    }
+
+    function onSelectLoginSchool(prefix) {
+      if (!prefix) return;
+      localStorage.setItem('jomish_prefix', prefix.toLowerCase());
+      localStorage.setItem('jomish_passkey_prefix', prefix.toLowerCase());
+      loadSchoolBrandingOnLogin(prefix);
+    }
+
     async function requestParentPasswordResetSms() {
       const phone = document.getElementById('parent-phone').value.trim();
       if (!phone) return showErr('Enter your school-registered phone number first.');
       const res = await fetch(`${BASE}/api/parent/forgot-password`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone })
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, prefix: getSelectedSchoolPrefix() })
       });
       const data = await res.json();
       if (!res.ok) return showErr(data.error || 'Could not send reset SMS.');
@@ -1036,7 +1054,7 @@
       const otp = document.getElementById('parent-otp').value.trim();
       const new_password = document.getElementById('parent-new-password').value;
       const res = await fetch(`${BASE}/api/parent/reset-password`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, otp, new_password })
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, otp, new_password, prefix: getSelectedSchoolPrefix() })
       });
       const data = await res.json();
       if (!res.ok) return showErr(data.error || 'That code did not work.');
@@ -1048,7 +1066,7 @@
       const phone = document.getElementById('parent-phone').value.trim();
       const password = document.getElementById('parent-password').value;
       const res = await fetch(`${BASE}/api/parent/login-password`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password })
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password, prefix: getSelectedSchoolPrefix() })
       });
       const data = await res.json();
       if (!res.ok) return showErr(data.error || 'Invalid phone or password.');
@@ -1152,9 +1170,9 @@
       }
     }
 
-    (async function loadSchoolBrandingOnLogin() {
+    async function loadSchoolBrandingOnLogin(overridePrefix) {
       try {
-        const pref = localStorage.getItem('jomish_passkey_prefix') || '';
+        const pref = overridePrefix || getSelectedSchoolPrefix() || '';
         const res = await fetch(`${BASE}/api/school/profile${pref ? `?tenant=${encodeURIComponent(pref)}` : ''}`);
         if (!res.ok) return;
         const p = await res.json();
@@ -1183,6 +1201,30 @@
           }
         }
       } catch (e) {}
+    }
+
+    (async function initSchoolsSelector() {
+      try {
+        const r = await fetch(`${BASE}/api/system/companies`);
+        if (r.ok) {
+          const d = await r.json();
+          const list = d.companies || [];
+          if (list.length > 0) {
+            const row = document.getElementById('login-school-row');
+            const sel = document.getElementById('login-school-select');
+            if (row && sel) {
+              sel.innerHTML = list.map(c => `<option value="${escapeHtml(c.prefix)}">${escapeHtml(c.name || c.prefix)} (${escapeHtml(c.prefix)})</option>`).join('');
+              const savedPref = (localStorage.getItem('jomish_prefix') || '').toUpperCase();
+              const hasScha = list.find(c => String(c.prefix).toUpperCase() === 'SCHA');
+              sel.value = (savedPref && list.some(c => c.prefix.toUpperCase() === savedPref)) ? savedPref : (hasScha ? 'SCHA' : list[0].prefix);
+              row.style.display = 'flex';
+              loadSchoolBrandingOnLogin(sel.value);
+              return;
+            }
+          }
+        }
+      } catch (e) {}
+      loadSchoolBrandingOnLogin();
     })();
 
     async function tryRoleDemo(role) {
@@ -1190,7 +1232,7 @@
         const res = await fetch(`${BASE}/api/login/demo`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ role })
+          body: JSON.stringify({ role, prefix: getSelectedSchoolPrefix() })
         });
         const data = await res.json();
         if (res.ok) return saveSessionAndRedirect(data);
@@ -1240,7 +1282,7 @@
         const res = await fetch(`${BASE}/api/parent/request-otp`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone })
+          body: JSON.stringify({ phone, prefix: getSelectedSchoolPrefix() })
         });
         const data = await res.json();
         if (res.ok) {
@@ -1284,7 +1326,7 @@
         const res = await fetch(`${BASE}/api/parent/verify-otp`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone, otp })
+          body: JSON.stringify({ phone, otp, prefix: getSelectedSchoolPrefix() })
         });
         const data = await res.json();
         if (res.ok) {

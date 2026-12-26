@@ -7,14 +7,15 @@
   <title>School Management Systems</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap"
+    rel="stylesheet">
   <script>
     (function () {
       try {
         if (localStorage.getItem('jomish_theme') === 'dark') {
           document.documentElement.setAttribute('data-theme', 'dark');
         }
-      } catch (e) {}
+      } catch (e) { }
     })();
   </script>
   <script src="/lib/JsBarcode.all.min.js"></script>
@@ -73,7 +74,11 @@
       --dock-bg: rgba(28, 28, 35, 0.88);
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
     /* STRICTLY 1 UNIVERSAL VERTICAL SIDE SCROLLER FOR THE WHOLE SYSTEM */
     html {
@@ -97,14 +102,22 @@
       animation: none;
       mix-blend-mode: normal;
     }
+
     ::view-transition-new(root) {
       z-index: 9999;
       animation: themeCircleWipe 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
+
     @keyframes themeCircleWipe {
-      from { clip-path: circle(0px at var(--wipe-x) var(--wipe-y)); }
-      to { clip-path: circle(155vmax at var(--wipe-x) var(--wipe-y)); }
+      from {
+        clip-path: circle(0px at var(--wipe-x) var(--wipe-y));
+      }
+
+      to {
+        clip-path: circle(155vmax at var(--wipe-x) var(--wipe-y));
+      }
     }
+
     .theme-wipe-fallback {
       position: fixed;
       inset: 0;
@@ -113,10 +126,22 @@
       clip-path: circle(0px at var(--wipe-x) var(--wipe-y));
       animation: fallbackWipe 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
+
     @keyframes fallbackWipe {
-      0% { clip-path: circle(0px at var(--wipe-x) var(--wipe-y)); opacity: 0.92; }
-      75% { clip-path: circle(155vmax at var(--wipe-x) var(--wipe-y)); opacity: 0.85; }
-      100% { clip-path: circle(155vmax at var(--wipe-x) var(--wipe-y)); opacity: 0; }
+      0% {
+        clip-path: circle(0px at var(--wipe-x) var(--wipe-y));
+        opacity: 0.92;
+      }
+
+      75% {
+        clip-path: circle(155vmax at var(--wipe-x) var(--wipe-y));
+        opacity: 0.85;
+      }
+
+      100% {
+        clip-path: circle(155vmax at var(--wipe-x) var(--wipe-y));
+        opacity: 0;
+      }
     }
 
     /* ==================== STACKED TOAST FOR NOTES & UPDATES ==================== */
@@ -132,6 +157,7 @@
       align-items: center;
       pointer-events: none;
     }
+
     .toast-pill-item {
       pointer-events: auto;
       width: 100%;
@@ -151,33 +177,77 @@
       transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
       animation: toastSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
     }
+
     .toast-pill-item:not(:first-child) {
       transform: scale(0.95) translateY(-4px);
       opacity: 0.88;
     }
+
     .toast-stack-host.expanded .toast-pill-item:not(:first-child) {
       transform: scale(1) translateY(0);
       opacity: 1;
     }
+
     @keyframes toastSlideIn {
-      from { opacity: 0; transform: translateY(-16px) scale(0.92); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
+      from {
+        opacity: 0;
+        transform: translateY(-16px) scale(0.92);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
     }
+
     .toast-icon-dot {
-      width: 28px; height: 28px; border-radius: 50%;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
       background: rgba(249, 115, 22, 0.22);
       border: 1px solid rgba(251, 146, 60, 0.55);
       color: #fb923c;
-      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
-    .toast-body { flex: 1; min-width: 0; font-size: 12px; line-height: 1.35; }
-    .toast-body strong { color: #ffffff; font-weight: 800; }
-    .toast-msg { color: #d4d4d8; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .toast-stack-host.expanded .toast-msg { white-space: normal; }
+
+    .toast-body {
+      flex: 1;
+      min-width: 0;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .toast-body strong {
+      color: #ffffff;
+      font-weight: 800;
+    }
+
+    .toast-msg {
+      color: #d4d4d8;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast-stack-host.expanded .toast-msg {
+      white-space: normal;
+    }
+
     .toast-dismiss-btn {
-      width: 26px; height: 26px; border-radius: 50%; border: none;
-      background: rgba(255, 255, 255, 0.12); color: #e4e4e7;
-      font-size: 14px; font-weight: 800; cursor: pointer; flex-shrink: 0;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.12);
+      color: #e4e4e7;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
     }
 
     /* ==================== PC SHELL (QUIZVIO WORKSPACE) + PHONE LIQUID ==================== */
@@ -203,12 +273,14 @@
       min-height: 100dvh;
       transition: background 0.28s ease;
     }
+
     .brand-row {
       display: flex;
       align-items: center;
       gap: 10px;
       padding: 6px 8px;
     }
+
     .brand-ring-logo {
       width: 32px;
       height: 32px;
@@ -224,6 +296,7 @@
       overflow: hidden;
       border: 2px solid var(--accent-orange);
     }
+
     .sidebar-section-label {
       font-size: 10px;
       font-weight: 800;
@@ -233,11 +306,13 @@
       padding: 0 10px;
       margin-top: 4px;
     }
+
     .sidebar-nav-list {
       display: flex;
       flex-direction: column;
       gap: 5px;
     }
+
     .sidebar-nav-item {
       width: 100%;
       border: 1px solid transparent;
@@ -255,20 +330,24 @@
       text-align: left;
       transition: all 0.18s ease;
     }
+
     .sidebar-nav-item:hover {
       background: var(--surface-inset);
       color: var(--text-main);
     }
+
     .sidebar-nav-item.active {
       background: var(--surface-dark);
       color: #ffffff;
       box-shadow: 0 8px 18px -6px rgba(24, 24, 27, 0.3);
     }
+
     html[data-theme="dark"] .sidebar-nav-item.active {
       background: var(--accent-orange-soft);
       color: var(--accent-orange);
       border-color: rgba(251, 146, 60, 0.45);
     }
+
     .sidebar-footer-card {
       margin-top: auto;
       background: var(--surface-dark);
@@ -301,6 +380,7 @@
       font-size: 13px;
       font-weight: 700;
     }
+
     .role-badge {
       background: var(--accent-orange-soft);
       color: var(--accent-orange);
@@ -328,6 +408,7 @@
       cursor: pointer;
       flex-shrink: 0;
     }
+
     .theme-pill-track-icons {
       position: absolute;
       inset: 0;
@@ -338,6 +419,7 @@
       color: var(--text-muted);
       pointer-events: none;
     }
+
     .theme-pill-knob {
       width: 28px;
       height: 28px;
@@ -353,6 +435,7 @@
       position: relative;
       z-index: 2;
     }
+
     html[data-theme="dark"] .theme-pill-knob {
       transform: translateX(30px);
     }
@@ -363,6 +446,7 @@
       gap: 6px;
       align-items: center;
     }
+
     .top-nav-pill {
       background: var(--surface-card);
       color: var(--text-main);
@@ -375,6 +459,7 @@
       box-shadow: var(--card-shadow);
       transition: transform 0.14s, background 0.18s;
     }
+
     .top-nav-pill.active {
       background: var(--accent-orange-soft);
       color: var(--accent-orange);
@@ -412,6 +497,7 @@
       align-items: center;
       gap: 4px;
     }
+
     .dock-item {
       border: none;
       background: transparent;
@@ -429,19 +515,46 @@
       cursor: pointer;
       transition: all 0.22s ease;
     }
-    .dock-item span.dock-lbl { display: none; }
+
+    .dock-item span.dock-lbl {
+      display: none;
+    }
+
     .dock-item.active {
       background: var(--accent-orange-soft);
       color: var(--text-main);
       border: 1px solid rgba(249, 115, 22, 0.35);
       padding: 0 16px;
     }
-    .dock-item.active span.dock-lbl { display: inline; }
+
+    .dock-item.active span.dock-lbl {
+      display: inline;
+    }
 
     /* PAGE VIEWS */
-    .page-view { display: none; flex-direction: column; flex: 1; width: 100%; animation: fadeIn 0.22s ease-out; }
-    .page-view.active { display: flex; }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .page-view {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      width: 100%;
+      animation: fadeIn 0.22s ease-out;
+    }
+
+    .page-view.active {
+      display: flex;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
 
     /* ==================== SHARED LIQUID CARDS & CONTROLS ==================== */
     .section-shell {
@@ -467,8 +580,20 @@
       border: 1px solid var(--border-soft);
     }
 
-    .nav-btn-row-1 { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
-    .nav-btn-grid { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .nav-btn-row-1 {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .nav-btn-grid {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
 
     .btn-back-to-class {
       background: var(--accent-orange);
@@ -493,13 +618,19 @@
       cursor: pointer;
       transition: all 0.16s ease;
     }
-    .pill-btn:hover { color: var(--text-main); transform: translateY(-1px); }
+
+    .pill-btn:hover {
+      color: var(--text-main);
+      transform: translateY(-1px);
+    }
+
     .pill-btn.active-tab {
       background: var(--surface-dark);
       color: #ffffff;
       border-color: transparent;
       box-shadow: 0 6px 14px rgba(0, 0, 0, 0.16);
     }
+
     html[data-theme="dark"] .pill-btn.active-tab {
       background: var(--accent-orange);
       color: #111115;
@@ -513,6 +644,7 @@
       box-shadow: var(--card-shadow);
       transition: background 0.25s ease, transform 0.25s ease;
     }
+
     .panel-card.dark-contrast {
       background: var(--surface-dark);
       color: #f4f4f5;
@@ -524,6 +656,7 @@
       grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
       gap: 14px;
     }
+
     .kpi-card {
       background: var(--surface-card);
       border: 1px solid var(--border-soft);
@@ -533,14 +666,35 @@
       position: relative;
       overflow: hidden;
     }
+
     .kpi-card.is-obsidian {
       background: var(--surface-dark);
       color: #ffffff;
     }
-    .kpi-card.is-obsidian .kpi-label { color: #a1a1aa; }
-    .kpi-card.is-obsidian .kpi-value { color: #ffffff; }
-    .kpi-label { font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px; }
-    .kpi-value { font-size: clamp(22px, 2.2vw, 28px); font-weight: 900; color: var(--text-main); margin-top: 8px; font-variant-numeric: tabular-nums; }
+
+    .kpi-card.is-obsidian .kpi-label {
+      color: #a1a1aa;
+    }
+
+    .kpi-card.is-obsidian .kpi-value {
+      color: #ffffff;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .kpi-value {
+      font-size: clamp(22px, 2.2vw, 28px);
+      font-weight: 900;
+      color: var(--text-main);
+      margin-top: 8px;
+      font-variant-numeric: tabular-nums;
+    }
 
     .two-col-grid {
       display: grid;
@@ -556,25 +710,31 @@
       font-variant-numeric: tabular-nums;
       line-height: 1.1;
     }
+
     .odo-digit-col {
       display: inline-block;
       height: 1.15em;
       overflow: hidden;
       vertical-align: bottom;
     }
+
     .odo-digit-strip {
       display: flex;
       flex-direction: column;
       transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
       will-change: transform;
     }
+
     .odo-digit-strip span {
       height: 1.15em;
       line-height: 1.15em;
       display: block;
       text-align: center;
     }
-    .odo-sep { display: inline-block; }
+
+    .odo-sep {
+      display: inline-block;
+    }
 
     /* ==================== AVATAR FAN-OUT STUDENT FINDER ==================== */
     .avatar-fan-card {
@@ -587,6 +747,7 @@
       flex-direction: column;
       gap: 12px;
     }
+
     .fan-header-row {
       display: flex;
       align-items: center;
@@ -594,6 +755,7 @@
       flex-wrap: wrap;
       gap: 12px;
     }
+
     .fan-stage {
       display: flex;
       align-items: center;
@@ -602,6 +764,7 @@
       min-height: 58px;
       padding: 4px 2px;
     }
+
     .fan-plus-btn {
       width: 44px;
       height: 44px;
@@ -619,6 +782,7 @@
       margin-right: 10px;
       box-shadow: 0 8px 18px rgba(0, 0, 0, 0.22);
     }
+
     .fan-cluster {
       display: flex;
       align-items: center;
@@ -626,9 +790,11 @@
       gap: 0;
       transition: gap 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
+
     .fan-cluster.is-fanned {
       gap: 10px;
     }
+
     .fan-avatar-item {
       position: relative;
       display: inline-flex;
@@ -638,15 +804,21 @@
       margin-left: -14px;
       transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), margin 0.36s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .fan-avatar-item:first-child { margin-left: 0; }
+
+    .fan-avatar-item:first-child {
+      margin-left: 0;
+    }
+
     .fan-cluster.is-fanned .fan-avatar-item {
       margin-left: 0;
       transform: translateY(-2px) rotate(var(--fan-rot, 0deg));
     }
+
     .fan-avatar-item:hover {
       z-index: 5;
       transform: translateY(-6px) scale(1.1) !important;
     }
+
     .fan-avatar-circle {
       width: 44px;
       height: 44px;
@@ -662,7 +834,13 @@
       overflow: hidden;
       box-shadow: 0 6px 14px rgba(0, 0, 0, 0.16);
     }
-    .fan-avatar-circle img { width: 100%; height: 100%; object-fit: cover; }
+
+    .fan-avatar-circle img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
     .fan-avatar-label {
       max-width: 0;
       opacity: 0;
@@ -677,6 +855,7 @@
       padding: 0;
       transition: all 0.28s ease;
     }
+
     .fan-cluster.is-fanned .fan-avatar-label,
     .fan-avatar-item:hover .fan-avatar-label {
       max-width: 120px;
@@ -692,6 +871,7 @@
       margin: 6px auto 4px auto;
       perspective: 1100px;
     }
+
     .depth-carousel-track {
       position: relative;
       height: clamp(165px, 22vw, 215px);
@@ -701,6 +881,7 @@
       touch-action: pan-y;
       user-select: none;
     }
+
     .depth-slide {
       position: absolute;
       width: min(86%, 820px);
@@ -713,16 +894,52 @@
       transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease, filter 0.45s ease;
       cursor: grab;
     }
-    .depth-slide.pos-center { z-index: 4; transform: translateX(0) translateZ(0) scale(1); opacity: 1; filter: none; }
-    .depth-slide.pos-prev { z-index: 2; transform: translateX(-28%) translateZ(-90px) rotateY(10deg) scale(0.86); opacity: 0.62; filter: brightness(0.75); }
-    .depth-slide.pos-next { z-index: 2; transform: translateX(28%) translateZ(-90px) rotateY(-10deg) scale(0.86); opacity: 0.62; filter: brightness(0.75); }
-    .depth-slide.pos-hidden { z-index: 1; transform: scale(0.72); opacity: 0; pointer-events: none; }
-    .depth-slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    .depth-slide.pos-center {
+      z-index: 4;
+      transform: translateX(0) translateZ(0) scale(1);
+      opacity: 1;
+      filter: none;
+    }
+
+    .depth-slide.pos-prev {
+      z-index: 2;
+      transform: translateX(-28%) translateZ(-90px) rotateY(10deg) scale(0.86);
+      opacity: 0.62;
+      filter: brightness(0.75);
+    }
+
+    .depth-slide.pos-next {
+      z-index: 2;
+      transform: translateX(28%) translateZ(-90px) rotateY(-10deg) scale(0.86);
+      opacity: 0.62;
+      filter: brightness(0.75);
+    }
+
+    .depth-slide.pos-hidden {
+      z-index: 1;
+      transform: scale(0.72);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .depth-slide img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
     .depth-overlay {
-      position: absolute; inset: 0;
+      position: absolute;
+      inset: 0;
       background: linear-gradient(90deg, rgba(17, 17, 21, 0.88) 0%, rgba(17, 17, 21, 0.28) 60%, rgba(17, 17, 21, 0.72) 100%);
-      display: flex; align-items: flex-end; justify-content: space-between;
-      padding: 16px 20px; color: #fff; gap: 10px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 16px 20px;
+      color: #fff;
+      gap: 10px;
     }
 
     /* ==================== DELETE COLLAPSE ANIMATION ==================== */
@@ -746,7 +963,8 @@
     }
 
     /* ==================== TAP-A-BAR GRAPH + LIQUID BAR GRAPH ==================== */
-    .bar-chart-wrap, .os-bar-wrap {
+    .bar-chart-wrap,
+    .os-bar-wrap {
       display: flex;
       align-items: flex-end;
       gap: 12px;
@@ -758,7 +976,9 @@
       position: relative;
       touch-action: pan-y;
     }
-    .os-bar-col, .bar-col {
+
+    .os-bar-col,
+    .bar-col {
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -769,6 +989,7 @@
       cursor: pointer;
       position: relative;
     }
+
     .os-bar-track {
       width: 22px;
       height: 132px;
@@ -779,17 +1000,21 @@
       overflow: hidden;
       transition: transform 0.2s ease;
     }
-    .os-bar-fill, .bar-fill {
+
+    .os-bar-fill,
+    .bar-fill {
       width: 100%;
       border-radius: 999px;
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(212, 212, 216, 0.8));
       transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s ease, box-shadow 0.22s ease;
       min-height: 8px;
     }
+
     html[data-theme="dark"] .os-bar-fill,
     html[data-theme="dark"] .bar-fill {
       background: linear-gradient(180deg, #3f3f46, #27272a);
     }
+
     .os-bar-col.is-tapped .os-bar-fill,
     .os-bar-col:hover .os-bar-fill,
     .bar-col.is-tapped .bar-fill,
@@ -797,10 +1022,29 @@
       background: linear-gradient(180deg, #fdba74 0%, #f97316 100%);
       box-shadow: 0 0 18px var(--accent-orange-glow);
     }
-    .bar-fill { width: 28px; }
-    .bar-pct-label { font-size: 11px; font-weight: 800; color: var(--text-main); }
-    .bar-class-label { font-size: 11px; font-weight: 800; color: var(--text-main); }
-    .bar-sub-label { font-size: 9px; font-weight: 700; color: var(--text-muted); text-align: center; }
+
+    .bar-fill {
+      width: 28px;
+    }
+
+    .bar-pct-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .bar-class-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .bar-sub-label {
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-align: center;
+    }
 
     /* ==================== PC BENTO GRID (QUIZVIO SNAP-INTO-PLACE STYLE) ==================== */
     .os-frame {
@@ -809,6 +1053,7 @@
       flex-direction: column;
       gap: 16px;
     }
+
     .os-topbar {
       background: var(--surface-card);
       border: 1px solid var(--border-soft);
@@ -821,22 +1066,50 @@
       flex-wrap: wrap;
       gap: 12px;
     }
-    .os-brand { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 900; }
+
+    .os-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 16px;
+      font-weight: 900;
+    }
+
     .os-brand-dot {
-      width: 32px; height: 32px; border-radius: 10px;
-      background: var(--surface-dark); color: #fff;
-      display: flex; align-items: center; justify-content: center; font-weight: 900;
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: var(--surface-dark);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
     }
+
     .os-search-pill {
-      flex: 1 1 220px; max-width: 420px;
-      background: var(--surface-inset); border: 1px solid var(--border-soft);
-      border-radius: 999px; height: 40px;
-      display: flex; align-items: center; padding: 0 14px; gap: 8px;
+      flex: 1 1 220px;
+      max-width: 420px;
+      background: var(--surface-inset);
+      border: 1px solid var(--border-soft);
+      border-radius: 999px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      gap: 8px;
     }
+
     .os-search-pill input {
-      background: transparent; border: none; outline: none;
-      color: var(--text-main); font-size: 13px; font-weight: 600; width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 600;
+      width: 100%;
     }
+
     .os-mode-pill {
       background: var(--surface-inset);
       border: 1px solid var(--border-soft);
@@ -849,12 +1122,39 @@
       cursor: pointer;
       transition: transform 0.14s, background 0.16s;
     }
-    .os-mode-pill.mode-cobalt, .os-mode-pill.active { background: var(--surface-dark); color: #fff; }
-    .os-mode-pill.mode-amber { background: var(--accent-orange-soft); color: var(--accent-orange); border-color: rgba(249, 115, 22, 0.35); }
-    .os-mode-pill.mode-emerald { background: linear-gradient(135deg, #f97316, #fb923c); color: #fff; border: none; }
-    .os-mode-pill.mode-teal { background: var(--surface-inset); color: var(--text-main); }
-    .os-mode-pill.mode-rose { background: rgba(239, 68, 68, 0.12); color: #ef4444; }
-    .os-mode-pill.mode-violet { background: rgba(124, 93, 250, 0.14); color: var(--accent-violet); }
+
+    .os-mode-pill.mode-cobalt,
+    .os-mode-pill.active {
+      background: var(--surface-dark);
+      color: #fff;
+    }
+
+    .os-mode-pill.mode-amber {
+      background: var(--accent-orange-soft);
+      color: var(--accent-orange);
+      border-color: rgba(249, 115, 22, 0.35);
+    }
+
+    .os-mode-pill.mode-emerald {
+      background: linear-gradient(135deg, #f97316, #fb923c);
+      color: #fff;
+      border: none;
+    }
+
+    .os-mode-pill.mode-teal {
+      background: var(--surface-inset);
+      color: var(--text-main);
+    }
+
+    .os-mode-pill.mode-rose {
+      background: rgba(239, 68, 68, 0.12);
+      color: #ef4444;
+    }
+
+    .os-mode-pill.mode-violet {
+      background: rgba(124, 93, 250, 0.14);
+      color: var(--accent-violet);
+    }
 
     /* Draggable Bento Board (PC Quizvio Snap Grid) */
     .bento-board {
@@ -863,6 +1163,7 @@
       gap: 16px;
       align-items: stretch;
     }
+
     .bento-widget {
       grid-column: span 6;
       background: var(--surface-card);
@@ -876,21 +1177,39 @@
       gap: 12px;
       transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
     }
-    .bento-widget.span-12 { grid-column: span 12; }
-    .bento-widget.span-8 { grid-column: span 8; }
-    .bento-widget.span-4 { grid-column: span 4; }
+
+    .bento-widget.span-12 {
+      grid-column: span 12;
+    }
+
+    .bento-widget.span-8 {
+      grid-column: span 8;
+    }
+
+    .bento-widget.span-4 {
+      grid-column: span 4;
+    }
+
     .bento-widget.is-dark-card {
       background: var(--surface-dark);
       color: #f4f4f5;
       border-color: rgba(255, 255, 255, 0.1);
     }
-    .bento-widget.is-dark-card .os-card-sub { color: #a1a1aa; }
-    .bento-widget.is-dark-card .os-card-title { color: #ffffff; }
+
+    .bento-widget.is-dark-card .os-card-sub {
+      color: #a1a1aa;
+    }
+
+    .bento-widget.is-dark-card .os-card-title {
+      color: #ffffff;
+    }
+
     .bento-widget.is-dragging {
       opacity: 0.6;
       transform: scale(0.97);
       border: 2px dashed var(--accent-orange);
     }
+
     .bento-grip {
       font-size: 10px;
       font-weight: 800;
@@ -901,7 +1220,11 @@
       background: var(--surface-inset);
       user-select: none;
     }
-    .bento-widget.is-dark-card .bento-grip { background: rgba(255, 255, 255, 0.1); color: #d4d4d8; }
+
+    .bento-widget.is-dark-card .bento-grip {
+      background: rgba(255, 255, 255, 0.1);
+      color: #d4d4d8;
+    }
 
     .os-campus-hero {
       position: relative;
@@ -915,12 +1238,14 @@
       flex-wrap: wrap;
       gap: 12px;
     }
+
     .os-campus-pins {
       flex: 1 1 280px;
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
     }
+
     .os-pin-chip {
       background: var(--surface-card);
       border: 1px solid var(--border-soft);
@@ -937,15 +1262,29 @@
       box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
       transition: transform 0.15s, border-color 0.15s;
     }
-    .os-pin-chip:hover { transform: translateY(-2px); border-color: var(--accent-orange); }
-    .os-pin-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-emerald); }
-    .os-pin-dot.warn { background: var(--accent-red); }
+
+    .os-pin-chip:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent-orange);
+    }
+
+    .os-pin-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-emerald);
+    }
+
+    .os-pin-dot.warn {
+      background: var(--accent-red);
+    }
 
     .os-mini-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
     }
+
     .os-mini-card {
       background: var(--surface-inset);
       border: 1px solid var(--border-soft);
@@ -956,39 +1295,90 @@
       justify-content: space-between;
       min-height: 102px;
     }
+
     .os-mini-card.dark-invert {
       background: var(--surface-dark);
       color: #ffffff;
     }
-    .os-mini-card.dark-invert .os-mini-label { color: #a1a1aa; }
-    .os-mini-card.dark-invert .os-mini-val { color: #ffffff; }
-    .os-mini-label { font-size: 11px; color: var(--text-muted); font-weight: 800; text-transform: uppercase; }
-    .os-mini-val { font-size: clamp(18px, 1.8vw, 24px); font-weight: 900; color: var(--text-main); margin-top: 4px; }
 
-    .os-card-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .os-card-title { font-size: 15px; font-weight: 900; color: var(--text-main); }
-    .os-card-sub { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+    .os-mini-card.dark-invert .os-mini-label {
+      color: #a1a1aa;
+    }
+
+    .os-mini-card.dark-invert .os-mini-val {
+      color: #ffffff;
+    }
+
+    .os-mini-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .os-mini-val {
+      font-size: clamp(18px, 1.8vw, 24px);
+      font-weight: 900;
+      color: var(--text-main);
+      margin-top: 4px;
+    }
+
+    .os-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .os-card-title {
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--text-main);
+    }
+
+    .os-card-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
 
     .os-msg-row {
-      display: flex; align-items: center; gap: 10px;
-      padding: 10px 12px; border-radius: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 14px;
       background: rgba(255, 255, 255, 0.06);
       border: 1px solid rgba(255, 255, 255, 0.08);
       font-size: 12px;
     }
+
     .os-avatar {
-      width: 30px; height: 30px; border-radius: 50%;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
       background: linear-gradient(135deg, #f97316, #fb923c);
-      display: flex; align-items: center; justify-content: center;
-      font-weight: 900; font-size: 11px; color: #fff; flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 11px;
+      color: #fff;
+      flex-shrink: 0;
     }
 
     /* TABLES & FORM CONTROLS */
-    .table-container { width: 100%; overflow-x: auto; }
+    .table-container {
+      width: 100%;
+      overflow-x: auto;
+    }
+
     .student-table {
       width: 100%;
       border-collapse: collapse;
     }
+
     .student-table th {
       padding: 12px 10px;
       font-size: 11px;
@@ -1000,6 +1390,7 @@
       border-bottom: 1.5px solid var(--border-strong);
       background: var(--surface-inset);
     }
+
     .student-table td {
       padding: 11px 10px;
       font-size: 13px;
@@ -1008,16 +1399,50 @@
       color: var(--text-main);
       border-bottom: 1px solid var(--border-soft);
     }
-    .student-table tbody tr:hover td { background: var(--accent-orange-soft); }
 
-    .badge-pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; }
-    .badge-good { background: rgba(16, 185, 129, 0.16); color: #059669; }
-    .badge-warn { background: var(--accent-orange-soft); color: #c2410c; }
-    .badge-bad { background: rgba(239, 68, 68, 0.16); color: #dc2626; }
-    .badge-info { background: rgba(124, 93, 250, 0.15); color: var(--accent-violet); }
-    html[data-theme="dark"] .badge-good { color: #34d399; }
-    html[data-theme="dark"] .badge-warn { color: #fb923c; }
-    html[data-theme="dark"] .badge-bad { color: #f87171; }
+    .student-table tbody tr:hover td {
+      background: var(--accent-orange-soft);
+    }
+
+    .badge-pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .badge-good {
+      background: rgba(16, 185, 129, 0.16);
+      color: #059669;
+    }
+
+    .badge-warn {
+      background: var(--accent-orange-soft);
+      color: #c2410c;
+    }
+
+    .badge-bad {
+      background: rgba(239, 68, 68, 0.16);
+      color: #dc2626;
+    }
+
+    .badge-info {
+      background: rgba(124, 93, 250, 0.15);
+      color: var(--accent-violet);
+    }
+
+    html[data-theme="dark"] .badge-good {
+      color: #34d399;
+    }
+
+    html[data-theme="dark"] .badge-warn {
+      color: #fb923c;
+    }
+
+    html[data-theme="dark"] .badge-bad {
+      color: #f87171;
+    }
 
     .field-input {
       background: var(--input-bg);
@@ -1032,9 +1457,17 @@
       color: var(--text-main);
       width: 100%;
     }
-    .field-input:focus { border-color: var(--accent-orange); }
 
-    .btn-primary, .btn-dark, .btn-emerald, .btn-amber, .btn-violet, .btn-danger {
+    .field-input:focus {
+      border-color: var(--accent-orange);
+    }
+
+    .btn-primary,
+    .btn-dark,
+    .btn-emerald,
+    .btn-amber,
+    .btn-violet,
+    .btn-danger {
       font-family: inherit;
       font-weight: 800;
       font-size: 12px;
@@ -1044,74 +1477,253 @@
       cursor: pointer;
       transition: transform 0.14s ease, opacity 0.15s ease;
     }
-    .btn-primary { background: linear-gradient(135deg, #f97316, #fb923c); color: #fff; box-shadow: 0 6px 16px var(--accent-orange-glow); }
-    .btn-dark { background: var(--surface-dark); color: #fff; }
-    .btn-emerald { background: #10b981; color: #fff; }
-    .btn-amber { background: #f59e0b; color: #18181b; }
-    .btn-violet { background: #7c5dfa; color: #fff; }
-    .btn-danger { background: #ef4444; color: #fff; }
-    .btn-sm { padding: 6px 12px; font-size: 11px; }
-    .btn-primary:hover, .btn-dark:hover, .btn-emerald:hover { transform: translateY(-1px); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #f97316, #fb923c);
+      color: #fff;
+      box-shadow: 0 6px 16px var(--accent-orange-glow);
+    }
+
+    .btn-dark {
+      background: var(--surface-dark);
+      color: #fff;
+    }
+
+    .btn-emerald {
+      background: #10b981;
+      color: #fff;
+    }
+
+    .btn-amber {
+      background: #f59e0b;
+      color: #18181b;
+    }
+
+    .btn-violet {
+      background: #7c5dfa;
+      color: #fff;
+    }
+
+    .btn-danger {
+      background: #ef4444;
+      color: #fff;
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 11px;
+    }
+
+    .btn-primary:hover,
+    .btn-dark:hover,
+    .btn-emerald:hover {
+      transform: translateY(-1px);
+    }
 
     /* ROLL CALL PILLS */
-    .rc-toggle-group { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
-    .rc-toggle-btn {
-      padding: 6px 11px; border-radius: 999px;
-      border: 1px solid var(--border-strong);
-      background: var(--surface-inset); color: var(--text-muted);
-      font-size: 11px; font-weight: 800; cursor: pointer;
+    .rc-toggle-group {
+      display: inline-flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
     }
-    .rc-toggle-btn.active[data-val="PRESENT"] { background: #10b981; color: #fff; border-color: #059669; }
-    .rc-toggle-btn.active[data-val="ABSENT"] { background: #ef4444; color: #fff; border-color: #dc2626; }
-    .rc-toggle-btn.active[data-val="LATE"] { background: #f97316; color: #fff; border-color: #ea580c; }
+
+    .rc-toggle-btn {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-inset);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .rc-toggle-btn.active[data-val="PRESENT"] {
+      background: #10b981;
+      color: #fff;
+      border-color: #059669;
+    }
+
+    .rc-toggle-btn.active[data-val="ABSENT"] {
+      background: #ef4444;
+      color: #fff;
+      border-color: #dc2626;
+    }
+
+    .rc-toggle-btn.active[data-val="LATE"] {
+      background: #f97316;
+      color: #fff;
+      border-color: #ea580c;
+    }
 
     .teacher-next-hero {
       background: var(--surface-dark);
       color: #f4f4f5;
       border-radius: 24px;
       padding: 20px;
-      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
       box-shadow: var(--card-shadow);
     }
 
     /* SEARCH BAR & STUDENT FORM */
     .search-section {
-      width: calc(100% - clamp(16px, 3vw, 48px)); max-width: 1620px; margin: 10px auto;
-      display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+      width: calc(100% - clamp(16px, 3vw, 48px));
+      max-width: 1620px;
+      margin: 10px auto;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
     }
+
     .search-pill-box {
-      background: var(--surface-card); border: 1px solid var(--border-soft);
-      border-radius: 999px; flex: 0 1 320px; height: 44px;
-      display: flex; align-items: center; padding: 0 18px; box-shadow: var(--card-shadow);
+      background: var(--surface-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 999px;
+      flex: 0 1 320px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      padding: 0 18px;
+      box-shadow: var(--card-shadow);
     }
-    .search-input { background: transparent; border: none; outline: none; color: var(--text-main); font-weight: 600; font-size: 14px; width: 100%; }
-    .search-label-orange { font-weight: 900; font-size: 14px; color: var(--accent-orange); letter-spacing: 0.8px; }
 
-    .p4-top-nav, .student-form { width: calc(100% - 32px); max-width: 820px; margin: 16px auto; display: flex; gap: 14px; }
-    .student-form { flex-direction: column; background: var(--surface-card); padding: 24px; border-radius: 24px; border: 1px solid var(--border-soft); box-shadow: var(--card-shadow); }
-    .p4-top-nav { align-items: center; }
-    .back-arrow-btn { background: var(--surface-card); border: 1px solid var(--border-soft); width: 42px; height: 42px; border-radius: 50%; cursor: pointer; color: var(--text-main); display: flex; align-items: center; justify-content: center; }
-    .pill-student-large { background: var(--surface-dark); color: #fff; border: none; border-radius: 999px; padding: 10px 24px; font-size: 13px; font-weight: 800; }
-    .form-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    .form-row label { font-weight: 800; font-size: 12px; color: var(--text-muted); width: 190px; text-transform: uppercase; }
+    .search-input {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-main);
+      font-weight: 600;
+      font-size: 14px;
+      width: 100%;
+    }
 
-    .scan-alert-ok { background: rgba(16, 185, 129, 0.14); border: 1.5px solid #10b981; color: var(--text-main); padding: 16px; border-radius: 18px; font-weight: 700; }
-    .scan-alert-blocked { background: rgba(239, 68, 68, 0.14); border: 2px solid #ef4444; color: #dc2626; padding: 16px; border-radius: 18px; font-weight: 800; }
+    .search-label-orange {
+      font-weight: 900;
+      font-size: 14px;
+      color: var(--accent-orange);
+      letter-spacing: 0.8px;
+    }
+
+    .p4-top-nav,
+    .student-form {
+      width: calc(100% - 32px);
+      max-width: 820px;
+      margin: 16px auto;
+      display: flex;
+      gap: 14px;
+    }
+
+    .student-form {
+      flex-direction: column;
+      background: var(--surface-card);
+      padding: 24px;
+      border-radius: 24px;
+      border: 1px solid var(--border-soft);
+      box-shadow: var(--card-shadow);
+    }
+
+    .p4-top-nav {
+      align-items: center;
+    }
+
+    .back-arrow-btn {
+      background: var(--surface-card);
+      border: 1px solid var(--border-soft);
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      cursor: pointer;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .pill-student-large {
+      background: var(--surface-dark);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 10px 24px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .form-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .form-row label {
+      font-weight: 800;
+      font-size: 12px;
+      color: var(--text-muted);
+      width: 190px;
+      text-transform: uppercase;
+    }
+
+    .scan-alert-ok {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1.5px solid #10b981;
+      color: var(--text-main);
+      padding: 16px;
+      border-radius: 18px;
+      font-weight: 700;
+    }
+
+    .scan-alert-blocked {
+      background: rgba(239, 68, 68, 0.14);
+      border: 2px solid #ef4444;
+      color: #dc2626;
+      padding: 16px;
+      border-radius: 18px;
+      font-weight: 800;
+    }
 
     .visitor-pass-card {
-      border: 2px dashed var(--accent-orange); border-radius: 22px; padding: 20px;
-      background: var(--surface-card); max-width: 440px; text-align: center; box-shadow: var(--card-shadow);
+      border: 2px dashed var(--accent-orange);
+      border-radius: 22px;
+      padding: 20px;
+      background: var(--surface-card);
+      max-width: 440px;
+      text-align: center;
+      box-shadow: var(--card-shadow);
     }
 
     .modal-overlay {
-      position: fixed; inset: 0; background: rgba(17, 17, 21, 0.65); backdrop-filter: blur(6px);
-      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 250;
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 17, 21, 0.65);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 250;
     }
-    .modal-overlay.open { display: flex; }
+
+    .modal-overlay.open {
+      display: flex;
+    }
+
     .modal-drawer {
-      background: var(--surface-card); color: var(--text-main);
-      width: 100%; max-width: 900px; margin: 0 auto; border-radius: 26px; padding: 24px;
-      border-top: 4px solid var(--accent-orange); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      background: var(--surface-card);
+      color: var(--text-main);
+      width: 100%;
+      max-width: 900px;
+      margin: 0 auto;
+      border-radius: 26px;
+      padding: 24px;
+      border-top: 4px solid var(--accent-orange);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
     }
 
     /* FINANCE BARCODE LIMIT CARD (Photo 8 Exact Detail) */
@@ -1119,22 +1731,50 @@
       height: 30px;
       margin-top: 10px;
       border-radius: 8px;
-      background: repeating-linear-gradient(90deg, rgba(249,115,22,0.85) 0 4px, transparent 4px 7px, rgba(161,161,170,0.4) 7px 9px);
+      background: repeating-linear-gradient(90deg, rgba(249, 115, 22, 0.85) 0 4px, transparent 4px 7px, rgba(161, 161, 170, 0.4) 7px 9px);
       opacity: 0.78;
     }
 
     /* RESPONSIVE SWITCH: PC ORGANIZED SIDEBAR + BENTO -> PHONE LIQUID DOCK */
     @media (max-width: 960px) {
-      .pc-sidebar { display: none; }
-      .main-stage { padding-bottom: 84px; }
-      .mobile-liquid-dock { display: flex; }
-      .bento-widget, .bento-widget.span-8, .bento-widget.span-4 { grid-column: span 12; }
-      .depth-slide.pos-prev, .depth-slide.pos-next { opacity: 0.25; }
+      .pc-sidebar {
+        display: none;
+      }
+
+      .main-stage {
+        padding-bottom: 84px;
+      }
+
+      .mobile-liquid-dock {
+        display: flex;
+      }
+
+      .bento-widget,
+      .bento-widget.span-8,
+      .bento-widget.span-4 {
+        grid-column: span 12;
+      }
+
+      .depth-slide.pos-prev,
+      .depth-slide.pos-next {
+        opacity: 0.25;
+      }
     }
+
     @media (max-width: 680px) {
-      .form-row { flex-direction: column; align-items: stretch; gap: 6px; }
-      .form-row label { width: auto; }
-      .os-mini-grid { grid-template-columns: 1fr; }
+      .form-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+      }
+
+      .form-row label {
+        width: auto;
+      }
+
+      .os-mini-grid {
+        grid-template-columns: 1fr;
+      }
     }
   </style>
 </head>
@@ -1149,7 +1789,9 @@
       <div class="brand-row">
         <div class="brand-ring-logo" id="sidebar-brand-dot">S</div>
         <div style="min-width:0;">
-          <div id="sidebar-school-name" style="font-size:14px; font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">School OS</div>
+          <div id="sidebar-school-name"
+            style="font-size:14px; font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">School
+            OS</div>
           <div style="font-size:10px; font-weight:700; color:var(--text-muted);">Campus Workspace</div>
         </div>
       </div>
@@ -1160,15 +1802,25 @@
       <div class="sidebar-section-label">Bento Controls</div>
       <div class="sidebar-nav-list">
         <button type="button" class="sidebar-nav-item" onclick="resetBentoLayout()">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="1 4 1 10 7 10" />
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+          </svg>
           <span>Reset Bento Grid</span>
         </button>
         <button type="button" class="sidebar-nav-item" onclick="saveBentoLayout(true)">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+            <polyline points="17 21 17 13 7 13 7 21" />
+          </svg>
           <span>Save Bento View</span>
         </button>
         <button type="button" class="sidebar-nav-item" onclick="openRemoteAccessModal()">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="2" y1="12" x2="22" y2="12" />
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+          </svg>
           <span>Anywhere Link</span>
         </button>
       </div>
@@ -1185,7 +1837,8 @@
       <!-- TOP BAR (PHONE + PC HEADER) -->
       <div class="top-user-bar">
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-          <img id="top-school-badge" src="" alt="" style="display:none; width:30px; height:30px; border-radius:50%; object-fit:cover; border:2px solid var(--accent-orange);">
+          <img id="top-school-badge" src="" alt=""
+            style="display:none; width:30px; height:30px; border-radius:50%; object-fit:cover; border:2px solid var(--accent-orange);">
           <span id="top-school-name" style="font-weight:900; font-size:14px;">School OS</span>
           <span style="color:var(--text-muted);">|</span>
           <strong id="user-display">User</strong>
@@ -1195,26 +1848,39 @@
         <div class="top-module-nav" id="top-module-nav"></div>
 
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="theme-pill-toggle" id="btn-theme-wipe" aria-label="Toggle dark mode" onclick="toggleThemeWithWipe(this)">
+          <button type="button" class="theme-pill-toggle" id="btn-theme-wipe" aria-label="Toggle dark mode"
+            onclick="toggleThemeWithWipe(this)">
             <div class="theme-pill-track-icons">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2" />
+              </svg>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
             </div>
             <span class="theme-pill-knob" id="theme-knob-icon">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="4"/></svg>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                <circle cx="12" cy="12" r="4" />
+              </svg>
             </span>
           </button>
-          <button type="button" class="top-nav-pill" id="btn-remote-access" onclick="openRemoteAccessModal()">Anywhere Link</button>
-          <button type="button" class="top-nav-pill" id="btn-enroll-passkey" onclick="enrollBiometricPasskey()">Face ID / Fingerprint</button>
+          <button type="button" class="top-nav-pill" id="btn-remote-access" onclick="openRemoteAccessModal()">Anywhere
+            Link</button>
+          <button type="button" class="top-nav-pill" id="btn-enroll-passkey" onclick="enrollBiometricPasskey()">Face ID
+            / Fingerprint</button>
           <button type="button" class="btn-logout-chip" onclick="handleLogout()">Logout</button>
         </div>
       </div>
 
       <!-- NEWS & REMINDERS LOGIN BANNER (Displayed automatically on every login) -->
-      <div id="login-news-banner" style="display:none; width:calc(100% - clamp(16px, 3vw, 48px)); max-width:1620px; margin:4px auto 8px auto; background:var(--surface-dark); color:#f4f4f5; border-radius:20px; padding:12px 18px; border:1px solid rgba(251,146,60,0.4); box-shadow:var(--card-shadow);">
+      <div id="login-news-banner"
+        style="display:none; width:calc(100% - clamp(16px, 3vw, 48px)); max-width:1620px; margin:4px auto 8px auto; background:var(--surface-dark); color:#f4f4f5; border-radius:20px; padding:12px 18px; border:1px solid rgba(251,146,60,0.4); box-shadow:var(--card-shadow);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
           <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; flex:1; min-width:220px;">
-            <span style="background:var(--accent-orange); color:#fff; font-size:10px; font-weight:900; padding:4px 10px; border-radius:999px; letter-spacing:0.8px;">NEWS &amp; REMINDERS</span>
+            <span
+              style="background:var(--accent-orange); color:#fff; font-size:10px; font-weight:900; padding:4px 10px; border-radius:999px; letter-spacing:0.8px;">NEWS
+              &amp; REMINDERS</span>
             <div id="login-news-content" style="font-size:13px; font-weight:700;"></div>
           </div>
           <div style="display:flex; gap:6px; align-items:center;">
@@ -1234,14 +1900,17 @@
             <img id="poster-banner-img" src="" alt="School Banner Poster">
             <div class="depth-overlay">
               <div>
-                <span style="font-size:10px; font-weight:800; color:#fb923c; text-transform:uppercase; letter-spacing:1px;">School Poster Notice</span>
+                <span
+                  style="font-size:10px; font-weight:800; color:#fb923c; text-transform:uppercase; letter-spacing:1px;">School
+                  Poster Notice</span>
                 <div id="poster-banner-title" style="font-size:clamp(16px, 2vw, 22px); font-weight:900;"></div>
                 <div id="poster-banner-sub" style="font-size:12px; color:#d4d4d8;"></div>
               </div>
               <div style="display:flex; gap:6px; align-items:center;">
                 <button type="button" class="btn-dark btn-sm" onclick="cycleSchoolPoster(-1)">Prev</button>
                 <button type="button" class="btn-primary btn-sm" onclick="cycleSchoolPoster(1)">Next</button>
-                <button type="button" class="btn-danger btn-sm" onclick="document.getElementById('school-poster-banner').style.display='none'">Hide</button>
+                <button type="button" class="btn-danger btn-sm"
+                  onclick="document.getElementById('school-poster-banner').style.display='none'">Hide</button>
               </div>
             </div>
           </div>
@@ -1273,10 +1942,12 @@
             <div class="fan-header-row">
               <div>
                 <div style="font-size:14px; font-weight:900;">Quick Student Lookup</div>
-                <div style="font-size:11px; color:var(--text-muted);">Type to fan out matching students or search below</div>
+                <div style="font-size:11px; color:var(--text-muted);">Type to fan out matching students or search below
+                </div>
               </div>
               <div class="search-pill-box">
-                <input type="text" id="student-search" class="search-input" placeholder="Search name, ID, barcode..." oninput="filterClassTableStudents()">
+                <input type="text" id="student-search" class="search-input" placeholder="Search name, ID, barcode..."
+                  oninput="filterClassTableStudents()">
               </div>
             </div>
             <div class="fan-stage">
@@ -1312,7 +1983,11 @@
       <div id="page-student-form" class="page-view">
         <div class="p4-top-nav">
           <button class="back-arrow-btn" onclick="backFromStudentForm()" title="Back">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              stroke-linecap="round" stroke-linejoin="round">
+              <line x1="19" y1="12" x2="5" y2="12" />
+              <polyline points="12 19 5 12 12 5" />
+            </svg>
           </button>
           <button class="pill-btn" onclick="navigateModule('page-attendance')">ATTENDANCE</button>
           <button class="pill-student-large">STUDENT PROFILE</button>
@@ -1323,28 +1998,43 @@
           <div class="form-row">
             <label>PROFILE PHOTO (S3)</label>
             <div style="display:flex; align-items:center; gap:12px; width:100%; flex:1; flex-wrap:wrap;">
-              <img id="form-photo-preview" src="" alt="" style="display:none; width:54px; height:54px; border-radius:50%; object-fit:cover; border:2px solid var(--accent-orange);">
-              <input type="file" id="form-photo-file" class="field-input" style="padding:7px; flex:1;" accept="image/*" onchange="uploadStudentPhoto(this)">
+              <img id="form-photo-preview" src="" alt=""
+                style="display:none; width:54px; height:54px; border-radius:50%; object-fit:cover; border:2px solid var(--accent-orange);">
+              <input type="file" id="form-photo-file" class="field-input" style="padding:7px; flex:1;" accept="image/*"
+                onchange="uploadStudentPhoto(this)">
               <input type="hidden" id="form-photo-url">
             </div>
           </div>
-          <div class="form-row"><label>FIRST NAME</label><input type="text" id="form-first-name" class="field-input" placeholder="First Name"></div>
-          <div class="form-row"><label>LAST NAME</label><input type="text" id="form-last-name" class="field-input" placeholder="Last Name"></div>
-          <div class="form-row"><label>CLASS / GRADE</label><select id="form-class-id" class="field-input"></select></div>
-          <div class="form-row"><label>ID NUMBER AUTO FILL</label><input type="text" id="form-id" class="field-input" readonly placeholder="Auto-generated on save"></div>
+          <div class="form-row"><label>FIRST NAME</label><input type="text" id="form-first-name" class="field-input"
+              placeholder="First Name"></div>
+          <div class="form-row"><label>LAST NAME</label><input type="text" id="form-last-name" class="field-input"
+              placeholder="Last Name"></div>
+          <div class="form-row"><label>CLASS / GRADE</label><select id="form-class-id" class="field-input"></select>
+          </div>
+          <div class="form-row"><label>ID NUMBER AUTO FILL</label><input type="text" id="form-id" class="field-input"
+              readonly placeholder="Auto-generated on save"></div>
           <div class="form-row">
             <label>GENDER</label>
-            <select id="form-gender" class="field-input" style="max-width:140px;"><option value="M">M</option><option value="F">F</option></select>
+            <select id="form-gender" class="field-input" style="max-width:140px;">
+              <option value="M">M</option>
+              <option value="F">F</option>
+            </select>
           </div>
-          <div class="form-row"><label>PARENT NAME</label><input type="text" id="form-parent-name" class="field-input" placeholder="Guardian full name"></div>
-          <div class="form-row"><label>PARENT PHONE (FOR OTP)</label><input type="tel" id="form-parent-phone" class="field-input" placeholder="e.g. 0772123456"></div>
-          <div class="form-row"><label>BARCODE / QR</label><input type="text" id="form-barcode" class="field-input" placeholder="Auto-generated if empty"></div>
-          <div class="form-row"><label>FINGERPRINT ID</label><input type="text" id="form-fingerprint" class="field-input" placeholder="Auto-generated FP ID if empty"></div>
-          <div class="form-row"><label>UNIFORM EXPECTED</label><input type="number" id="form-uniform-exp" class="field-input" placeholder="e.g. 80000"></div>
+          <div class="form-row"><label>PARENT NAME</label><input type="text" id="form-parent-name" class="field-input"
+              placeholder="Guardian full name"></div>
+          <div class="form-row"><label>PARENT PHONE (FOR OTP)</label><input type="tel" id="form-parent-phone"
+              class="field-input" placeholder="e.g. 0772123456"></div>
+          <div class="form-row"><label>BARCODE / QR</label><input type="text" id="form-barcode" class="field-input"
+              placeholder="Auto-generated if empty"></div>
+          <div class="form-row"><label>FINGERPRINT ID</label><input type="text" id="form-fingerprint"
+              class="field-input" placeholder="Auto-generated FP ID if empty"></div>
+          <div class="form-row"><label>UNIFORM EXPECTED</label><input type="number" id="form-uniform-exp"
+              class="field-input" placeholder="e.g. 80000"></div>
 
           <div style="display:flex; justify-content:center; gap:14px; margin-top:10px; flex-wrap:wrap;">
             <button class="btn-primary" onclick="saveStudent()">SAVE STUDENT</button>
-            <button class="btn-danger" id="btn-delete-student" style="display:none; padding:10px 24px;" onclick="deleteCurrentStudent()">DELETE STUDENT</button>
+            <button class="btn-danger" id="btn-delete-student" style="display:none; padding:10px 24px;"
+              onclick="deleteCurrentStudent()">DELETE STUDENT</button>
             <button class="btn-dark" onclick="backFromStudentForm()">CANCEL</button>
           </div>
         </div>
@@ -1388,7 +2078,8 @@
             <div class="kpi-card">
               <div class="kpi-label">Outstanding Balance</div>
               <div class="kpi-value" id="fin-kpi-balance">0</div>
-              <div style="font-size:11px; color:var(--text-muted); font-weight:700; margin-top:6px;">Across current term</div>
+              <div style="font-size:11px; color:var(--text-muted); font-weight:700; margin-top:6px;">Across current term
+              </div>
             </div>
             <div class="kpi-card">
               <div class="kpi-label">No Uniform Paid</div>
@@ -1411,24 +2102,29 @@
                   <option value="Term 2">Term 2</option>
                   <option value="Term 3">Term 3</option>
                 </select>
-                <input type="text" id="fin-year" class="field-input" style="max-width:92px;" value="2026" onchange="loadFinanceLedger()">
+                <input type="text" id="fin-year" class="field-input" style="max-width:92px;" value="2026"
+                  onchange="loadFinanceLedger()">
                 <button class="btn-primary" onclick="lookupStudentPaymentReport()">Payment Report</button>
               </div>
             </div>
             <div class="fan-stage">
-              <button type="button" class="fan-plus-btn" onclick="openFinanceSubModal('record-payment')" title="Record Payment">+</button>
+              <button type="button" class="fan-plus-btn" onclick="openFinanceSubModal('record-payment')"
+                title="Record Payment">+</button>
               <div id="fin-avatar-fan" class="fan-cluster"></div>
             </div>
           </div>
 
           <!-- INDIVIDUAL STUDENT REPORT BOX -->
-          <div id="fin-student-report-box" class="panel-card" style="display:none; border-color:var(--accent-orange);"></div>
+          <div id="fin-student-report-box" class="panel-card" style="display:none; border-color:var(--accent-orange);">
+          </div>
 
           <!-- FULL STUDENTS & PAYMENTS TABLE -->
           <div class="panel-card">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+            <div
+              style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
               <h3 id="fin-table-title" style="font-weight:900;">All Students &amp; Payment Status</h3>
-              <span style="font-size:11px; font-weight:700; color:var(--text-muted);">Swipe row left on mobile to quick-delete</span>
+              <span style="font-size:11px; font-weight:700; color:var(--text-muted);">Swipe row left on mobile to
+                quick-delete</span>
             </div>
             <div class="table-container">
               <table class="student-table">
@@ -1458,7 +2154,8 @@
             <span style="font-weight:900; font-size:17px;">DOS System Overview &amp; Academics</span>
             <div class="nav-btn-grid">
               <button class="pill-btn active-tab" onclick="switchDosTab('overview', this)">SYSTEM OVERVIEW</button>
-              <button class="pill-btn" id="btn-dos-onboarding-tab" style="display:none;" onclick="switchDosTab('onboarding', this)">SCHOOL ONBOARDING (TECH)</button>
+              <button class="pill-btn" id="btn-dos-onboarding-tab" style="display:none;"
+                onclick="switchDosTab('onboarding', this)">SCHOOL ONBOARDING (TECH)</button>
               <button class="pill-btn" onclick="switchDosTab('teachers', this)">TEACHERS &amp; TIMETABLE</button>
               <button class="pill-btn" onclick="switchDosTab('performance', this)">PERFORMANCE</button>
               <button class="pill-btn" onclick="switchDosTab('notices', this)">NOTICES &amp; SMS</button>
@@ -1480,8 +2177,13 @@
                   </div>
                 </div>
                 <div class="os-search-pill">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
-                  <input type="text" id="os-global-search" placeholder="Search class or student (triggers avatar fan)..." oninput="filterOsStudentFan(this.value)" onkeydown="if(event.key==='Enter') osQuickSearch()">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="20" y1="20" x2="16.2" y2="16.2" />
+                  </svg>
+                  <input type="text" id="os-global-search"
+                    placeholder="Search class or student (triggers avatar fan)..."
+                    oninput="filterOsStudentFan(this.value)" onkeydown="if(event.key==='Enter') osQuickSearch()">
                 </div>
                 <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
                   <input type="date" id="dos-graph-date" class="field-input" style="max-width:148px; height:38px;"
@@ -1492,20 +2194,34 @@
               </div>
 
               <!-- Toggleable Education Levels Drawer -->
-              <div id="os-levels-drawer" class="panel-card" style="display:none; border:1.5px solid var(--accent-orange);">
+              <div id="os-levels-drawer" class="panel-card"
+                style="display:none; border:1.5px solid var(--accent-orange);">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                   <div>
                     <div class="os-card-title">Onboarded School Education Levels</div>
-                    <div class="os-card-sub">Only classes in checked levels appear across Pick Class, Timetables &amp; Graphs.</div>
+                    <div class="os-card-sub">Only classes in checked levels appear across Pick Class, Timetables &amp;
+                      Graphs.</div>
                   </div>
                   <button class="btn-primary btn-sm" onclick="saveSchoolLevels()">Save School Levels</button>
                 </div>
                 <div id="dos-levels-boxes" style="display:flex; flex-wrap:wrap; gap:14px; margin-top:12px;">
-                  <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="dos_school_level" value="Nursery"> Nursery (Baby–Top)</label>
-                  <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="dos_school_level" value="Primary"> Primary (P1–P7)</label>
-                  <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="dos_school_level" value="Secondary O-Level"> Secondary O-Level (S1–S4)</label>
-                  <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="dos_school_level" value="Secondary A-Level"> Secondary A-Level (S5–S6)</label>
-                  <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="dos_school_level" value="University"> University (Year 1–4)</label>
+                  <label
+                    style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
+                      type="checkbox" name="dos_school_level" value="Nursery"> Nursery (Baby–Top)</label>
+                  <label
+                    style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
+                      type="checkbox" name="dos_school_level" value="Primary"> Primary (P1–P7)</label>
+                  <label
+                    style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
+                      type="checkbox" name="dos_school_level" value="Secondary O-Level"> Secondary O-Level
+                    (S1–S4)</label>
+                  <label
+                    style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
+                      type="checkbox" name="dos_school_level" value="Secondary A-Level"> Secondary A-Level
+                    (S5–S6)</label>
+                  <label
+                    style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
+                      type="checkbox" name="dos_school_level" value="University"> University (Year 1–4)</label>
                 </div>
               </div>
 
@@ -1516,7 +2232,8 @@
                   <div class="os-card-head">
                     <div>
                       <div class="os-card-title">Live Classes &amp; Student Finder</div>
-                      <div class="os-card-sub">Tap any class pill to open students, or search above to fan out student avatars</div>
+                      <div class="os-card-sub">Tap any class pill to open students, or search above to fan out student
+                        avatars</div>
                     </div>
                     <div style="display:flex; gap:6px; align-items:center;">
                       <button class="os-mode-pill mode-amber" onclick="toggleOsLevelsDrawer()">Levels</button>
@@ -1542,12 +2259,14 @@
                     <div class="os-mini-card">
                       <div class="os-mini-label">Students</div>
                       <div class="os-mini-val" id="dos-kpi-students">0</div>
-                      <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Perf: <strong id="dos-kpi-perf">0%</strong></div>
+                      <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Perf: <strong
+                          id="dos-kpi-perf">0%</strong></div>
                     </div>
                     <div class="os-mini-card dark-invert">
                       <div class="os-mini-label">Fees Collected</div>
                       <div class="os-mini-val" id="os-kpi-collected">0</div>
-                      <div style="font-size:11px; color:#fb923c; margin-top:4px;">Teachers: <strong id="dos-kpi-teachers">0</strong></div>
+                      <div style="font-size:11px; color:#fb923c; margin-top:4px;">Teachers: <strong
+                          id="dos-kpi-teachers">0</strong></div>
                     </div>
                     <div class="os-mini-card">
                       <div class="os-mini-label">Gate Blocks</div>
@@ -1558,10 +2277,14 @@
                       <div class="os-mini-label" style="align-self:flex-start;">Attendance</div>
                       <div style="position:relative; width:96px; height:52px; margin-top:4px;">
                         <svg viewBox="0 0 100 55" style="width:100%; height:100%;">
-                          <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="rgba(161,161,170,0.25)" stroke-width="9" stroke-linecap="round"/>
-                          <path id="os-att-gauge-arc" d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="#f97316" stroke-width="9" stroke-linecap="round" stroke-dasharray="126" stroke-dashoffset="20"/>
+                          <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="rgba(161,161,170,0.25)"
+                            stroke-width="9" stroke-linecap="round" />
+                          <path id="os-att-gauge-arc" d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="#f97316"
+                            stroke-width="9" stroke-linecap="round" stroke-dasharray="126" stroke-dashoffset="20" />
                         </svg>
-                        <div id="dos-kpi-att" style="position:absolute; bottom:0; left:0; right:0; font-size:16px; font-weight:900;">0%</div>
+                        <div id="dos-kpi-att"
+                          style="position:absolute; bottom:0; left:0; right:0; font-size:16px; font-weight:900;">0%
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1572,10 +2295,12 @@
                   <div class="os-card-head">
                     <div>
                       <div class="os-card-title">Activity Summary · Tap a Bar</div>
-                      <div class="os-card-sub" id="dos-bar-tooltip">Tap or swipe bars to compare QR &amp; Fingerprint class attendance</div>
+                      <div class="os-card-sub" id="dos-bar-tooltip">Tap or swipe bars to compare QR &amp; Fingerprint
+                        class attendance</div>
                     </div>
                     <div style="display:flex; gap:6px; align-items:center;">
-                      <button class="os-mode-pill mode-teal" onclick="navigateModule('page-attendance')">Scanner</button>
+                      <button class="os-mode-pill mode-teal"
+                        onclick="navigateModule('page-attendance')">Scanner</button>
                       <span class="bento-grip" draggable="true">Drag</span>
                     </div>
                   </div>
@@ -1587,16 +2312,20 @@
                   <div class="os-card-head">
                     <div>
                       <div class="os-card-title">Recent Notes &amp; Gate Alerts</div>
-                      <div class="os-card-sub">Live Mix: <span id="os-mix-att-pct">0%</span> att · <span id="os-mix-teachers">0</span> staff</div>
+                      <div class="os-card-sub">Live Mix: <span id="os-mix-att-pct">0%</span> att · <span
+                          id="os-mix-teachers">0</span> staff</div>
                     </div>
                     <span class="bento-grip" draggable="true">Drag</span>
                   </div>
                   <div style="display:none;">
-                    <svg viewBox="0 0 100 100"><circle id="os-mix-arc" cx="50" cy="50" r="38" stroke-dasharray="238" stroke-dashoffset="70"/></svg>
+                    <svg viewBox="0 0 100 100">
+                      <circle id="os-mix-arc" cx="50" cy="50" r="38" stroke-dasharray="238" stroke-dashoffset="70" />
+                    </svg>
                   </div>
                   <div id="os-active-levels-pills" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
                   <div id="os-recent-messages" style="display:flex; flex-direction:column; gap:7px; flex:1;"></div>
-                  <button class="btn-primary btn-sm" style="align-self:flex-start;" onclick="switchDosTab('performance')">Review All Notes</button>
+                  <button class="btn-primary btn-sm" style="align-self:flex-start;"
+                    onclick="switchDosTab('performance')">Review All Notes</button>
                 </div>
               </div>
             </div>
@@ -1620,8 +2349,10 @@
                     <option value="Security">Role: Security</option>
                     <option value="DOS">Role: DOS</option>
                   </select>
-                  <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:800; color:var(--accent-orange); background:var(--accent-orange-soft); padding:9px 12px; border-radius:12px; cursor:pointer;">
-                    <input type="checkbox" id="dos-t-head-security"> Appoint as Head of Security (Issues Visitation Cards &amp; Gate Access)
+                  <label
+                    style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:800; color:var(--accent-orange); background:var(--accent-orange-soft); padding:9px 12px; border-radius:12px; cursor:pointer;">
+                    <input type="checkbox" id="dos-t-head-security"> Appoint as Head of Security (Issues Visitation
+                    Cards &amp; Gate Access)
                   </label>
                   <input type="password" id="dos-t-pass" class="field-input" placeholder="Initial Password">
                   <button class="btn-primary" onclick="dosAddTeacher()">Create Staff / Teacher Account</button>
@@ -1631,15 +2362,25 @@
               <div class="panel-card">
                 <h3 style="margin-bottom:14px; font-weight:900;">Assign Teacher Timetable Slot</h3>
                 <div style="display:flex; flex-direction:column; gap:10px;">
-                  <select id="dos-tt-teacher" class="field-input"><option value="">-- Select Teacher --</option></select>
+                  <select id="dos-tt-teacher" class="field-input">
+                    <option value="">-- Select Teacher --</option>
+                  </select>
                   <div style="display:flex; gap:10px;">
-                    <select id="dos-tt-class" class="field-input"><option value="">-- Class --</option></select>
-                    <select id="dos-tt-subject" class="field-input"><option value="">-- Subject --</option></select>
+                    <select id="dos-tt-class" class="field-input">
+                      <option value="">-- Class --</option>
+                    </select>
+                    <select id="dos-tt-subject" class="field-input">
+                      <option value="">-- Subject --</option>
+                    </select>
                   </div>
                   <div style="display:flex; gap:10px;">
                     <select id="dos-tt-day" class="field-input">
-                      <option value="MON">Monday</option><option value="TUE">Tuesday</option><option value="WED">Wednesday</option>
-                      <option value="THU">Thursday</option><option value="FRI">Friday</option><option value="SAT">Saturday</option>
+                      <option value="MON">Monday</option>
+                      <option value="TUE">Tuesday</option>
+                      <option value="WED">Wednesday</option>
+                      <option value="THU">Thursday</option>
+                      <option value="FRI">Friday</option>
+                      <option value="SAT">Saturday</option>
                     </select>
                     <input type="time" id="dos-tt-start" class="field-input" value="08:00">
                     <input type="time" id="dos-tt-end" class="field-input" value="09:00">
@@ -1654,7 +2395,16 @@
               <h3 style="margin-bottom:12px; font-weight:900;">System Teachers &amp; Staff (Security Role Toggle)</h3>
               <div class="table-container">
                 <table class="student-table">
-                  <thead><tr><th>USERNAME</th><th>NAME</th><th>PHONE</th><th>EMAIL</th><th>ASSIGNMENTS</th><th>HEAD OF SECURITY</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>USERNAME</th>
+                      <th>NAME</th>
+                      <th>PHONE</th>
+                      <th>EMAIL</th>
+                      <th>ASSIGNMENTS</th>
+                      <th>HEAD OF SECURITY</th>
+                    </tr>
+                  </thead>
                   <tbody id="dos-teachers-tbody"></tbody>
                 </table>
               </div>
@@ -1663,11 +2413,15 @@
             <div class="panel-card" style="margin-top:16px;">
               <h3 style="margin-bottom:8px; font-weight:900;">Term Trips &amp; Excursions (Visible to Parents)</h3>
               <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-                <input type="text" id="trip-title" class="field-input" style="flex:1; min-width:170px;" placeholder="Trip Title">
-                <input type="text" id="trip-dest" class="field-input" style="flex:1; min-width:150px;" placeholder="Destination">
+                <input type="text" id="trip-title" class="field-input" style="flex:1; min-width:170px;"
+                  placeholder="Trip Title">
+                <input type="text" id="trip-dest" class="field-input" style="flex:1; min-width:150px;"
+                  placeholder="Destination">
                 <input type="date" id="trip-date" class="field-input" style="max-width:150px;">
                 <input type="number" id="trip-fee" class="field-input" style="max-width:130px;" placeholder="Trip Fee">
-                <select id="trip-class" class="field-input" style="max-width:160px;"><option value="ALL">All Classes</option></select>
+                <select id="trip-class" class="field-input" style="max-width:160px;">
+                  <option value="ALL">All Classes</option>
+                </select>
                 <button class="btn-emerald" onclick="dosAddTermTrip()">+ Add Term Trip</button>
               </div>
               <div id="dos-trips-list" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
@@ -1677,7 +2431,17 @@
               <h3 style="margin-bottom:12px; font-weight:900;">Master School Timetable</h3>
               <div class="table-container">
                 <table class="student-table">
-                  <thead><tr><th>DAY</th><th>TIME</th><th>CLASS</th><th>SUBJECT</th><th>TEACHER</th><th>ROOM</th><th>ACTION</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>DAY</th>
+                      <th>TIME</th>
+                      <th>CLASS</th>
+                      <th>SUBJECT</th>
+                      <th>TEACHER</th>
+                      <th>ROOM</th>
+                      <th>ACTION</th>
+                    </tr>
+                  </thead>
                   <tbody id="dos-timetable-tbody"></tbody>
                 </table>
               </div>
@@ -1690,21 +2454,34 @@
               <div class="panel-card">
                 <h3 style="margin-bottom:12px; font-weight:900;">Term Exam Reports</h3>
                 <div style="display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap;">
-                  <select id="dos-rep-term" class="field-input" style="max-width:130px;"><option value="Term 1">Term 1</option><option value="Term 2">Term 2</option><option value="Term 3">Term 3</option></select>
+                  <select id="dos-rep-term" class="field-input" style="max-width:130px;">
+                    <option value="Term 1">Term 1</option>
+                    <option value="Term 2">Term 2</option>
+                    <option value="Term 3">Term 3</option>
+                  </select>
                   <input type="text" id="dos-rep-year" class="field-input" style="max-width:100px;" value="2026">
                   <button class="btn-primary" onclick="dosGenerateReports()">Generate Reports</button>
                   <button class="btn-dark" onclick="dosLoadReports()">Refresh</button>
                 </div>
                 <div class="table-container">
                   <table class="student-table">
-                    <thead><tr><th>POS</th><th>STUDENT</th><th>TOTAL</th><th>AVG</th><th>SIGNED</th></tr></thead>
+                    <thead>
+                      <tr>
+                        <th>POS</th>
+                        <th>STUDENT</th>
+                        <th>TOTAL</th>
+                        <th>AVG</th>
+                        <th>SIGNED</th>
+                      </tr>
+                    </thead>
                     <tbody id="dos-reports-tbody"></tbody>
                   </table>
                 </div>
               </div>
               <div class="panel-card">
                 <h3 style="margin-bottom:12px; font-weight:900;">Absent Roll Call &amp; Teacher Notes</h3>
-                <div id="dos-missing-notes-box" style="display:flex; flex-direction:column; gap:10px; font-size:13px;"></div>
+                <div id="dos-missing-notes-box" style="display:flex; flex-direction:column; gap:10px; font-size:13px;">
+                </div>
               </div>
             </div>
 
@@ -1712,7 +2489,16 @@
               <h3 style="margin-bottom:12px; font-weight:900;">All Recorded Marks</h3>
               <div class="table-container">
                 <table class="student-table">
-                  <thead><tr><th>STUDENT</th><th>CLASS</th><th>SUBJECT</th><th>TERM</th><th>SCORE</th><th>GRADE</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>STUDENT</th>
+                      <th>CLASS</th>
+                      <th>SUBJECT</th>
+                      <th>TERM</th>
+                      <th>SCORE</th>
+                      <th>GRADE</th>
+                    </tr>
+                  </thead>
                   <tbody id="dos-marks-tbody"></tbody>
                 </table>
               </div>
@@ -1726,7 +2512,8 @@
                 <h3 style="margin-bottom:12px; font-weight:900;">Post News &amp; Reminder (Shown at Login)</h3>
                 <div style="display:flex; flex-direction:column; gap:10px;">
                   <input type="text" id="dos-notice-title" class="field-input" placeholder="Notice Title">
-                  <textarea id="dos-notice-body" class="field-input" style="height:90px; padding:10px;" placeholder="Message shown on login banner & toast stack..."></textarea>
+                  <textarea id="dos-notice-body" class="field-input" style="height:90px; padding:10px;"
+                    placeholder="Message shown on login banner & toast stack..."></textarea>
                   <button class="btn-primary" onclick="dosPostNotice()">Publish Login Notice</button>
                 </div>
               </div>
@@ -1735,7 +2522,8 @@
                 <h3 style="margin-bottom:12px; font-weight:900;">Send Direct SMS / Share School Link</h3>
                 <div style="display:flex; flex-direction:column; gap:10px;">
                   <input type="tel" id="dos-sms-to" class="field-input" placeholder="Recipient Phone (e.g. 0772123456)">
-                  <textarea id="dos-sms-msg" class="field-input" style="height:90px; padding:10px;" placeholder="Type parent message, visitation card link, or school notice..."></textarea>
+                  <textarea id="dos-sms-msg" class="field-input" style="height:90px; padding:10px;"
+                    placeholder="Type parent message, visitation card link, or school notice..."></textarea>
                   <div style="display:flex; gap:8px; flex-wrap:wrap;">
                     <button class="btn-emerald" onclick="dosSendCustomSms()">Send SMS Now</button>
                     <button class="btn-dark" onclick="loadSmsLogs()">Refresh SMS Logs</button>
@@ -1745,10 +2533,20 @@
             </div>
 
             <div class="panel-card" style="margin-top:16px;">
-              <h3 style="margin-bottom:10px; font-weight:900;">SMS Delivery Audit Log (OTPs, Notes, Links &amp; Cards)</h3>
+              <h3 style="margin-bottom:10px; font-weight:900;">SMS Delivery Audit Log (OTPs, Notes, Links &amp; Cards)
+              </h3>
               <div class="table-container">
                 <table class="student-table">
-                  <thead><tr><th>TIME</th><th>RECIPIENT</th><th>CATEGORY</th><th>PROVIDER</th><th>STATUS</th><th>MESSAGE</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>TIME</th>
+                      <th>RECIPIENT</th>
+                      <th>CATEGORY</th>
+                      <th>PROVIDER</th>
+                      <th>STATUS</th>
+                      <th>MESSAGE</th>
+                    </tr>
+                  </thead>
                   <tbody id="dos-sms-logs-tbody"></tbody>
                 </table>
               </div>
@@ -1760,20 +2558,34 @@
             <div class="two-col-grid">
               <div class="panel-card">
                 <h3 style="margin-bottom:6px; font-weight:900;">School Identity, Badge &amp; Education Levels</h3>
-                <p style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">Configure school name, badge, and supported education levels.</p>
+                <p style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">Configure school name, badge,
+                  and supported education levels.</p>
                 <div style="display:flex; flex-direction:column; gap:12px;">
                   <input type="text" id="ob-school-name" class="field-input" placeholder="e.g. St. Mary's High School">
                   <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-                    <img id="ob-badge-preview" src="" alt="Badge Preview" style="display:none; width:64px; height:64px; border-radius:14px; object-fit:cover;">
-                    <input type="file" id="ob-school-badge-file" class="field-input" style="padding:7px; flex:1;" accept="image/*" onchange="previewOnboardingBadge(this)">
+                    <img id="ob-badge-preview" src="" alt="Badge Preview"
+                      style="display:none; width:64px; height:64px; border-radius:14px; object-fit:cover;">
+                    <input type="file" id="ob-school-badge-file" class="field-input" style="padding:7px; flex:1;"
+                      accept="image/*" onchange="previewOnboardingBadge(this)">
                   </div>
-                  <input type="text" id="ob-school-badge-url" class="field-input" placeholder="Or School Badge Image URL">
+                  <input type="text" id="ob-school-badge-url" class="field-input"
+                    placeholder="Or School Badge Image URL">
                   <div style="display:flex; flex-wrap:wrap; gap:10px;">
-                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="ob_dos_level" value="Nursery"> Nursery</label>
-                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="ob_dos_level" value="Primary"> Primary</label>
-                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="ob_dos_level" value="Secondary O-Level"> Secondary O-Level</label>
-                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="ob_dos_level" value="Secondary A-Level"> Secondary A-Level</label>
-                    <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="ob_dos_level" value="University"> University</label>
+                    <label
+                      style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
+                        type="checkbox" name="ob_dos_level" value="Nursery"> Nursery</label>
+                    <label
+                      style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
+                        type="checkbox" name="ob_dos_level" value="Primary"> Primary</label>
+                    <label
+                      style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
+                        type="checkbox" name="ob_dos_level" value="Secondary O-Level"> Secondary O-Level</label>
+                    <label
+                      style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
+                        type="checkbox" name="ob_dos_level" value="Secondary A-Level"> Secondary A-Level</label>
+                    <label
+                      style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
+                        type="checkbox" name="ob_dos_level" value="University"> University</label>
                   </div>
                   <button class="btn-emerald" onclick="saveSchoolOnboarding()">Save School Onboarding Profile</button>
                 </div>
@@ -1785,13 +2597,20 @@
                   <input type="text" id="ob-book-title" class="field-input" placeholder="Book Title">
                   <div style="display:flex; gap:10px; flex-wrap:wrap;">
                     <select id="ob-book-cat" class="field-input" style="flex:1; min-width:130px;">
-                      <option value="TEXTBOOK">Textbook</option><option value="EBOOK">Ebook</option><option value="PAST_PAPER">Past Paper</option><option value="HOLIDAY_WORK">Holiday Work</option><option value="NOTES">Study Notes</option>
+                      <option value="TEXTBOOK">Textbook</option>
+                      <option value="EBOOK">Ebook</option>
+                      <option value="PAST_PAPER">Past Paper</option>
+                      <option value="HOLIDAY_WORK">Holiday Work</option>
+                      <option value="NOTES">Study Notes</option>
                     </select>
-                    <input type="text" id="ob-book-subject" class="field-input" style="flex:1; min-width:130px;" placeholder="Subject">
+                    <input type="text" id="ob-book-subject" class="field-input" style="flex:1; min-width:130px;"
+                      placeholder="Subject">
                     <select id="ob-book-class" class="field-input" style="flex:1; min-width:130px;"></select>
                   </div>
-                  <textarea id="ob-book-desc" class="field-input" style="height:68px; padding:10px;" placeholder="Book notes..."></textarea>
-                  <input type="file" id="ob-book-file" class="field-input" style="padding:7px;" accept=".pdf,.doc,.docx,.epub,.txt,.png,.jpg,.jpeg">
+                  <textarea id="ob-book-desc" class="field-input" style="height:68px; padding:10px;"
+                    placeholder="Book notes..."></textarea>
+                  <input type="file" id="ob-book-file" class="field-input" style="padding:7px;"
+                    accept=".pdf,.doc,.docx,.epub,.txt,.png,.jpg,.jpeg">
                   <input type="url" id="ob-book-url" class="field-input" placeholder="Or External PDF URL">
                   <button class="btn-primary" onclick="addOnboardingBook()">Add Book &amp; Generate Share Link</button>
                 </div>
@@ -1799,13 +2618,22 @@
             </div>
 
             <div class="panel-card" style="margin-top:16px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+              <div
+                style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
                 <h3 style="font-weight:900;">Onboarded Books &amp; Teacher Share Links</h3>
                 <button class="btn-dark btn-sm" onclick="loadOnboardingBooks()">Refresh Books</button>
               </div>
               <div class="table-container">
                 <table class="student-table">
-                  <thead><tr><th>BOOK TITLE</th><th>TYPE</th><th>SUBJECT</th><th>CLASS</th><th>SHARE BY LINK</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>BOOK TITLE</th>
+                      <th>TYPE</th>
+                      <th>SUBJECT</th>
+                      <th>CLASS</th>
+                      <th>SHARE BY LINK</th>
+                    </tr>
+                  </thead>
                   <tbody id="ob-books-tbody"></tbody>
                 </table>
               </div>
@@ -1834,7 +2662,8 @@
                   <input type="text" id="ob-poster-sub" class="field-input" placeholder="Subtitle / Dates">
                   <input type="file" id="ob-poster-file" class="field-input" style="padding:7px;" accept="image/*">
                   <input type="url" id="ob-poster-url" class="field-input" placeholder="Or Poster Image URL">
-                  <button class="btn-primary" onclick="publishSchoolPoster()">Upload &amp; Publish Banner Poster</button>
+                  <button class="btn-primary" onclick="publishSchoolPoster()">Upload &amp; Publish Banner
+                    Poster</button>
                 </div>
                 <div id="ob-posters-list" style="display:flex; flex-direction:column; gap:8px; margin-top:12px;"></div>
               </div>
@@ -1842,7 +2671,8 @@
 
             <div class="panel-card" style="margin-top:16px;">
               <h3 style="margin-bottom:6px; font-weight:900;">SMS Gateway Integration</h3>
-              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap:10px; margin-top:10px;">
+              <div
+                style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap:10px; margin-top:10px;">
                 <select id="ob-sms-provider" class="field-input">
                   <option value="log">Sandbox / Local SMS Log</option>
                   <option value="africastalking">Africa's Talking SMS API</option>
@@ -1854,7 +2684,8 @@
                 <input type="text" id="ob-sms-sender" class="field-input" placeholder="Sender ID">
                 <input type="url" id="ob-sms-url" class="field-input" placeholder="Custom HTTP URL">
               </div>
-              <button class="btn-emerald" style="margin-top:12px;" onclick="saveOnboardingSmsConfig()">Save SMS Gateway Settings</button>
+              <button class="btn-emerald" style="margin-top:12px;" onclick="saveOnboardingSmsConfig()">Save SMS Gateway
+                Settings</button>
             </div>
           </div>
         </div>
@@ -1865,7 +2696,8 @@
         <div class="p3-top-container">
           <div class="nav-btn-row-1">
             <span style="font-weight:900; font-size:17px;">Teacher Timetable, Roll Call &amp; Phone Notes</span>
-            <span style="font-size:11px; color:var(--text-muted); font-weight:700;">Swipe roll-call rows right for Present, left for Absent</span>
+            <span style="font-size:11px; color:var(--text-muted); font-weight:700;">Swipe roll-call rows right for
+              Present, left for Absent</span>
           </div>
         </div>
 
@@ -1878,20 +2710,33 @@
           </div>
 
           <div class="panel-card">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div
+              style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
               <h3 style="font-weight:900;">My Personal Timetable</h3>
               <button class="btn-dark btn-sm" onclick="loadTeacherTimetable()">Refresh Timetable</button>
             </div>
             <div class="table-container">
               <table class="student-table">
-                <thead><tr><th>DAY</th><th>TIME</th><th>STATUS</th><th>CLASS</th><th>SUBJECT</th><th>ROOM</th><th>ACTION</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>DAY</th>
+                    <th>TIME</th>
+                    <th>STATUS</th>
+                    <th>CLASS</th>
+                    <th>SUBJECT</th>
+                    <th>ROOM</th>
+                    <th>ACTION</th>
+                  </tr>
+                </thead>
                 <tbody id="teacher-timetable-tbody"></tbody>
               </table>
             </div>
           </div>
 
-          <div id="teacher-active-session" class="panel-card" style="display:none; border:2px solid var(--accent-orange);">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
+          <div id="teacher-active-session" class="panel-card"
+            style="display:none; border:2px solid var(--accent-orange);">
+            <div
+              style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
               <div>
                 <h3 id="teacher-session-title" style="font-weight:900; font-size:19px;">Active Class Session</h3>
                 <div id="rc-summary-counters" style="margin-top:6px; font-size:12px; font-weight:800;"></div>
@@ -1904,23 +2749,37 @@
 
             <div class="table-container">
               <table class="student-table">
-                <thead><tr><th>STUDENT NO.</th><th>STUDENT NAME</th><th>GENDER</th><th>ROLL CALL</th><th>MARK (0-100)</th><th>COMMENT FOR PARENT</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>STUDENT NO.</th>
+                    <th>STUDENT NAME</th>
+                    <th>GENDER</th>
+                    <th>ROLL CALL</th>
+                    <th>MARK (0-100)</th>
+                    <th>COMMENT FOR PARENT</th>
+                  </tr>
+                </thead>
                 <tbody id="teacher-rollcall-tbody"></tbody>
               </table>
             </div>
 
-            <div class="two-col-grid" style="margin-top:20px; padding-top:18px; border-top:1px solid var(--border-soft);">
+            <div class="two-col-grid"
+              style="margin-top:20px; padding-top:18px; border-top:1px solid var(--border-soft);">
               <div class="panel-card" style="background:var(--surface-inset);">
                 <h3 style="font-weight:900; margin-bottom:10px;">Class Lesson Notes &amp; Phone Link</h3>
                 <div style="display:flex; flex-direction:column; gap:10px;">
                   <input type="text" id="tn-title" class="field-input" placeholder="Lesson Topic / Note Title">
-                  <textarea id="tn-content" class="field-input" style="height:100px; padding:10px;" placeholder="Write lesson notes for students and parents..."></textarea>
-                  <input type="file" id="tn-file" class="field-input" style="padding:7px;" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg">
+                  <textarea id="tn-content" class="field-input" style="height:100px; padding:10px;"
+                    placeholder="Write lesson notes for students and parents..."></textarea>
+                  <input type="file" id="tn-file" class="field-input" style="padding:7px;"
+                    accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg">
                   <input type="url" id="tn-url" class="field-input" placeholder="Or External Notes / Video Link">
-                  <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:800; color:var(--accent-orange); cursor:pointer;">
+                  <label
+                    style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:800; color:var(--accent-orange); cursor:pointer;">
                     <input type="checkbox" id="tn-notify-sms" checked> Notify Class Parents via SMS with Phone Link
                   </label>
-                  <button class="btn-primary" onclick="saveTeacherLessonNote()">Save Notes &amp; Publish to Phone</button>
+                  <button class="btn-primary" onclick="saveTeacherLessonNote()">Save Notes &amp; Publish to
+                    Phone</button>
                 </div>
               </div>
 
@@ -1928,15 +2787,23 @@
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                   <div>
                     <h3 style="font-weight:900; color:#fff;">Access Notes on Any Phone</h3>
-                    <p style="font-size:12px; color:#a1a1aa;">Scan QR or SMS link directly to parent &amp; student phones.</p>
+                    <p style="font-size:12px; color:#a1a1aa;">Scan QR or SMS link directly to parent &amp; student
+                      phones.</p>
                   </div>
-                  <canvas id="teacher-notes-qr" width="88" height="88" style="background:#fff; padding:4px; border-radius:10px;"></canvas>
+                  <canvas id="teacher-notes-qr" width="88" height="88"
+                    style="background:#fff; padding:4px; border-radius:10px;"></canvas>
                 </div>
-                <input type="text" id="tn-phone-link-url" class="field-input" readonly style="background:#111115; color:#fb923c; font-size:12px;">
+                <input type="text" id="tn-phone-link-url" class="field-input" readonly
+                  style="background:#111115; color:#fb923c; font-size:12px;">
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                  <button class="btn-amber" onclick="copyShareLink(document.getElementById('tn-phone-link-url').value, this)">Copy Phone Link</button>
-                  <button class="btn-emerald" onclick="promptSmsShare(document.getElementById('tn-phone-link-url').value, 'Class Notes')">SMS Phone Link</button>
-                  <a id="tn-open-phone-btn" href="#" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none; display:inline-flex; align-items:center;">Open Reader</a>
+                  <button class="btn-amber"
+                    onclick="copyShareLink(document.getElementById('tn-phone-link-url').value, this)">Copy Phone
+                    Link</button>
+                  <button class="btn-emerald"
+                    onclick="promptSmsShare(document.getElementById('tn-phone-link-url').value, 'Class Notes')">SMS
+                    Phone Link</button>
+                  <a id="tn-open-phone-btn" href="#" target="_blank" rel="noopener" class="btn-primary"
+                    style="text-decoration:none; display:inline-flex; align-items:center;">Open Reader</a>
                 </div>
                 <div id="tn-notes-books-list" style="display:flex; flex-direction:column; gap:8px;"></div>
               </div>
@@ -1948,27 +2815,37 @@
       <!-- ==================== SCHOOL ATTENDANCE (QR / FINGERPRINT) ==================== -->
       <div id="page-attendance" class="page-view">
         <div class="p3-top-container">
-          <div class="nav-btn-row-1"><span style="font-weight:900; font-size:17px;">School Attendance · QR &amp; Fingerprint Scanner</span></div>
+          <div class="nav-btn-row-1"><span style="font-weight:900; font-size:17px;">School Attendance · QR &amp;
+              Fingerprint Scanner</span></div>
         </div>
         <div class="section-shell">
           <div class="two-col-grid">
             <div class="panel-card">
               <h3 style="margin-bottom:12px; font-weight:900;">QR &amp; Fingerprint Gate Scanner</h3>
               <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; align-items:center;">
-                <button class="pill-btn active-tab" id="scan-mode-qr" onclick="setAttendanceMethod('QR')">QR SCANNER</button>
-                <button class="pill-btn" id="scan-mode-fp" onclick="setAttendanceMethod('FINGERPRINT')">FINGERPRINT HARDWARE</button>
+                <button class="pill-btn active-tab" id="scan-mode-qr" onclick="setAttendanceMethod('QR')">QR
+                  SCANNER</button>
+                <button class="pill-btn" id="scan-mode-fp" onclick="setAttendanceMethod('FINGERPRINT')">FINGERPRINT
+                  HARDWARE</button>
                 <button class="btn-amber btn-sm" onclick="toggleGateQrCamera()">Camera QR</button>
-                <label style="display:flex; align-items:center; gap:5px; font-size:11px; font-weight:800; color:var(--accent-orange); background:var(--accent-orange-soft); padding:6px 10px; border-radius:999px; cursor:pointer;">
-                  <input type="checkbox" id="att-hw-wedge" checked onchange="toggleHardwareWedge('att')"> USB Hardware Scanner
+                <label
+                  style="display:flex; align-items:center; gap:5px; font-size:11px; font-weight:800; color:var(--accent-orange); background:var(--accent-orange-soft); padding:6px 10px; border-radius:999px; cursor:pointer;">
+                  <input type="checkbox" id="att-hw-wedge" checked onchange="toggleHardwareWedge('att')"> USB Hardware
+                  Scanner
                 </label>
               </div>
               <div id="att-qr-reader" style="display:none; max-width:340px; margin:10px auto;"></div>
-              <div id="fp-pad" style="display:none; background:var(--surface-dark); color:#34d399; border-radius:18px; padding:20px; text-align:center; margin-bottom:12px; cursor:pointer;" onclick="triggerBiometricFingerprint()">
+              <div id="fp-pad"
+                style="display:none; background:var(--surface-dark); color:#34d399; border-radius:18px; padding:20px; text-align:center; margin-bottom:12px; cursor:pointer;"
+                onclick="triggerBiometricFingerprint()">
                 <div style="font-weight:800; font-size:14px; color:#fff;">BIOMETRIC FINGERPRINT SENSOR READY</div>
-                <div style="font-size:11px; color:#a1a1aa; margin-top:4px;">Click to verify device biometric sensor</div>
+                <div style="font-size:11px; color:#a1a1aa; margin-top:4px;">Click to verify device biometric sensor
+                </div>
               </div>
               <div style="display:flex; gap:10px;">
-                <input type="text" id="att-scan-input" class="field-input" placeholder="Scan QR Hash, Fingerprint ID, or Student ID..." onkeydown="if(event.key==='Enter') submitAttendanceScan()">
+                <input type="text" id="att-scan-input" class="field-input"
+                  placeholder="Scan QR Hash, Fingerprint ID, or Student ID..."
+                  onkeydown="if(event.key==='Enter') submitAttendanceScan()">
                 <button class="btn-primary" onclick="submitAttendanceScan()">SCAN</button>
               </div>
               <div id="att-scan-result" style="margin-top:12px;"></div>
@@ -1986,7 +2863,15 @@
             <h3 style="margin-bottom:12px; font-weight:900;">Today's Gate Scans</h3>
             <div class="table-container">
               <table class="student-table">
-                <thead><tr><th>TIME</th><th>STUDENT</th><th>CLASS</th><th>METHOD</th><th>IN / OUT</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>TIME</th>
+                    <th>STUDENT</th>
+                    <th>CLASS</th>
+                    <th>METHOD</th>
+                    <th>IN / OUT</th>
+                  </tr>
+                </thead>
                 <tbody id="att-recent-tbody"></tbody>
               </table>
             </div>
@@ -1997,7 +2882,8 @@
       <!-- ==================== PARENT PORTAL ==================== -->
       <div id="page-parent" class="page-view">
         <div class="p3-top-container">
-          <div class="nav-btn-row-1"><span style="font-weight:900; font-size:17px;">Parent Portal · Children (Up to 20), Fees, Trips &amp; Visitor Cards</span></div>
+          <div class="nav-btn-row-1"><span style="font-weight:900; font-size:17px;">Parent Portal · Children (Up to 20),
+              Fees, Trips &amp; Visitor Cards</span></div>
         </div>
         <div class="section-shell">
           <div id="parent-children-switcher" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
@@ -2020,9 +2906,11 @@
                 <button class="btn-primary" onclick="generateVisitorCard()">Generate Barcode Visitor Card</button>
               </div>
             </div>
-            <div class="panel-card" style="display:flex; flex-direction:column; align-items:center; justify-content:center;">
+            <div class="panel-card"
+              style="display:flex; flex-direction:column; align-items:center; justify-content:center;">
               <h3 style="margin-bottom:12px; font-weight:900;">Generated Visitor Pass</h3>
-              <div id="visitor-card-preview" style="color:var(--text-muted); font-size:13px;">Generate a visitor card to preview &amp; download its barcode.</div>
+              <div id="visitor-card-preview" style="color:var(--text-muted); font-size:13px;">Generate a visitor card to
+                preview &amp; download its barcode.</div>
             </div>
           </div>
 
@@ -2030,7 +2918,17 @@
             <h3 style="margin-bottom:12px; font-weight:900;">My Issued Visitor Cards</h3>
             <div class="table-container">
               <table class="student-table">
-                <thead><tr><th>CARD CODE</th><th>VISITOR</th><th>STUDENT</th><th>VISIT DATE</th><th>STATUS</th><th>BARCODE</th><th>DOWNLOAD</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>CARD CODE</th>
+                    <th>VISITOR</th>
+                    <th>STUDENT</th>
+                    <th>VISIT DATE</th>
+                    <th>STATUS</th>
+                    <th>BARCODE</th>
+                    <th>DOWNLOAD</th>
+                  </tr>
+                </thead>
                 <tbody id="parent-visitors-tbody"></tbody>
               </table>
             </div>
@@ -2041,7 +2939,8 @@
       <!-- ==================== SECURITY PORTAL ==================== -->
       <div id="page-security" class="page-view">
         <div class="p3-top-container">
-          <div class="nav-btn-row-1"><span style="font-weight:900; font-size:17px;">Security Gate · Barcode Scanner &amp; Anti-Buddy-Punching</span></div>
+          <div class="nav-btn-row-1"><span style="font-weight:900; font-size:17px;">Security Gate · Barcode Scanner
+              &amp; Anti-Buddy-Punching</span></div>
         </div>
         <div class="section-shell">
           <div class="two-col-grid">
@@ -2049,16 +2948,22 @@
               <h3 style="margin-bottom:10px; font-weight:900;">Scan Student / Staff / Visitor Card Barcode</h3>
               <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; align-items:center;">
                 <select id="sec-gate-action" class="field-input" style="max-width:170px;">
-                  <option value="AUTO">Auto Toggle IN/OUT</option><option value="IN">Force Gate IN</option><option value="OUT">Force Gate OUT</option>
+                  <option value="AUTO">Auto Toggle IN/OUT</option>
+                  <option value="IN">Force Gate IN</option>
+                  <option value="OUT">Force Gate OUT</option>
                 </select>
                 <button class="btn-amber" onclick="toggleSecurityCamera()">Camera Barcode</button>
-                <label style="display:flex; align-items:center; gap:5px; font-size:11px; font-weight:800; color:var(--accent-orange); background:var(--accent-orange-soft); padding:7px 10px; border-radius:999px; cursor:pointer;">
-                  <input type="checkbox" id="sec-hw-wedge" checked onchange="toggleHardwareWedge('sec')"> USB Hardware Scanner
+                <label
+                  style="display:flex; align-items:center; gap:5px; font-size:11px; font-weight:800; color:var(--accent-orange); background:var(--accent-orange-soft); padding:7px 10px; border-radius:999px; cursor:pointer;">
+                  <input type="checkbox" id="sec-hw-wedge" checked onchange="toggleHardwareWedge('sec')"> USB Hardware
+                  Scanner
                 </label>
               </div>
               <div id="sec-qr-reader" style="display:none; max-width:340px; margin:10px auto;"></div>
               <div style="display:flex; gap:10px;">
-                <input type="text" id="sec-barcode-input" class="field-input" placeholder="Scan or type Barcode / QR / Fingerprint..." onkeydown="if(event.key==='Enter') submitSecurityBarcodeScan()">
+                <input type="text" id="sec-barcode-input" class="field-input"
+                  placeholder="Scan or type Barcode / QR / Fingerprint..."
+                  onkeydown="if(event.key==='Enter') submitSecurityBarcodeScan()">
                 <button class="btn-primary" onclick="submitSecurityBarcodeScan()">VERIFY</button>
               </div>
               <div id="sec-scan-result" style="margin-top:14px;"></div>
@@ -2068,11 +2973,14 @@
                 <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
                   <select id="sec-vis-student-id" class="field-input"></select>
                   <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <input type="text" id="sec-vis-name" class="field-input" style="flex:1; min-width:150px;" placeholder="Visitor Full Name">
-                    <input type="tel" id="sec-vis-phone" class="field-input" style="flex:1; min-width:140px;" placeholder="Visitor Phone">
+                    <input type="text" id="sec-vis-name" class="field-input" style="flex:1; min-width:150px;"
+                      placeholder="Visitor Full Name">
+                    <input type="tel" id="sec-vis-phone" class="field-input" style="flex:1; min-width:140px;"
+                      placeholder="Visitor Phone">
                   </div>
                   <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <input type="text" id="sec-vis-purpose" class="field-input" style="flex:2; min-width:160px;" placeholder="Purpose">
+                    <input type="text" id="sec-vis-purpose" class="field-input" style="flex:2; min-width:160px;"
+                      placeholder="Purpose">
                     <input type="date" id="sec-vis-date" class="field-input" style="flex:1; min-width:130px;">
                   </div>
                   <button class="btn-emerald" onclick="securityIssueVisitorCard()">Generate &amp; SMS Card</button>
@@ -2085,7 +2993,15 @@
               <h3 style="margin-bottom:12px; font-weight:900;">Issued Visitor Cards</h3>
               <div class="table-container">
                 <table class="student-table">
-                  <thead><tr><th>BARCODE</th><th>VISITOR</th><th>STUDENT</th><th>DATE</th><th>STATUS</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>BARCODE</th>
+                      <th>VISITOR</th>
+                      <th>STUDENT</th>
+                      <th>DATE</th>
+                      <th>STATUS</th>
+                    </tr>
+                  </thead>
                   <tbody id="sec-visitors-tbody"></tbody>
                 </table>
               </div>
@@ -2096,7 +3012,16 @@
             <h3 style="margin-bottom:12px; font-weight:900;">Security Gate Audit Log</h3>
             <div class="table-container">
               <table class="student-table">
-                <thead><tr><th>TIME</th><th>BARCODE</th><th>TYPE</th><th>NAME</th><th>RESULT</th><th>DETAILS</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>TIME</th>
+                    <th>BARCODE</th>
+                    <th>TYPE</th>
+                    <th>NAME</th>
+                    <th>RESULT</th>
+                    <th>DETAILS</th>
+                  </tr>
+                </thead>
                 <tbody id="sec-logs-tbody"></tbody>
               </table>
             </div>
@@ -2116,12 +3041,18 @@
           </div>
         </div>
         <div class="section-shell">
-          <div class="panel-card" style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;">
+          <div class="panel-card"
+            style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;">
             <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; flex:1;">
-              <input type="text" id="lib-search" class="field-input" style="max-width:280px;" placeholder="Search ebooks, past papers..." oninput="loadLibraryResources()">
-              <select id="lib-filter-class" class="field-input" style="max-width:190px;" onchange="loadLibraryResources()"><option value="ALL">All Classes</option></select>
+              <input type="text" id="lib-search" class="field-input" style="max-width:280px;"
+                placeholder="Search ebooks, past papers..." oninput="loadLibraryResources()">
+              <select id="lib-filter-class" class="field-input" style="max-width:190px;"
+                onchange="loadLibraryResources()">
+                <option value="ALL">All Classes</option>
+              </select>
             </div>
-            <button id="btn-lib-toggle-upload" class="btn-primary" style="display:none;" onclick="toggleLibraryUpload()">+ Upload Resource</button>
+            <button id="btn-lib-toggle-upload" class="btn-primary" style="display:none;"
+              onclick="toggleLibraryUpload()">+ Upload Resource</button>
           </div>
 
           <div id="lib-upload-panel" class="panel-card" style="display:none; border-color:var(--accent-orange);">
@@ -2130,14 +3061,22 @@
               <div style="display:flex; flex-direction:column; gap:10px;">
                 <input type="text" id="lib-up-title" class="field-input" placeholder="Title">
                 <select id="lib-up-cat" class="field-input">
-                  <option value="TEXTBOOK">Textbook</option><option value="EBOOK">Ebook</option><option value="PAST_PAPER">Past Paper</option><option value="HOLIDAY_WORK">Holiday Work</option><option value="NOTES">Study Notes</option>
+                  <option value="TEXTBOOK">Textbook</option>
+                  <option value="EBOOK">Ebook</option>
+                  <option value="PAST_PAPER">Past Paper</option>
+                  <option value="HOLIDAY_WORK">Holiday Work</option>
+                  <option value="NOTES">Study Notes</option>
                 </select>
                 <input type="text" id="lib-up-subject" class="field-input" placeholder="Subject">
-                <select id="lib-up-class" class="field-input"><option value="ALL">All Classes</option></select>
+                <select id="lib-up-class" class="field-input">
+                  <option value="ALL">All Classes</option>
+                </select>
               </div>
               <div style="display:flex; flex-direction:column; gap:10px;">
-                <textarea id="lib-up-desc" class="field-input" style="height:86px; padding:10px;" placeholder="Notes..."></textarea>
-                <input type="file" id="lib-up-file" class="field-input" style="padding:8px;" accept=".pdf,.doc,.docx,.epub,.txt,.png,.jpg,.jpeg">
+                <textarea id="lib-up-desc" class="field-input" style="height:86px; padding:10px;"
+                  placeholder="Notes..."></textarea>
+                <input type="file" id="lib-up-file" class="field-input" style="padding:8px;"
+                  accept=".pdf,.doc,.docx,.epub,.txt,.png,.jpg,.jpeg">
                 <input type="url" id="lib-up-url" class="field-input" placeholder="Or External URL">
                 <div style="display:flex; gap:10px;">
                   <button class="btn-emerald" onclick="uploadLibraryResource()">Publish</button>
@@ -2157,16 +3096,18 @@
   <nav class="mobile-liquid-dock" id="mobile-liquid-dock"></nav>
 
   <!-- MODAL (REMOTE ACCESS ANYWHERE LINK) -->
-  <div id="remote-access-modal" class="modal-overlay" onclick="if(event.target.id==='remote-access-modal') closeRemoteAccessModal()">
+  <div id="remote-access-modal" class="modal-overlay"
+    onclick="if(event.target.id==='remote-access-modal') closeRemoteAccessModal()">
     <div class="modal-drawer" id="remote-access-modal-body" style="max-width:660px;"></div>
   </div>
 
   <!-- MODAL (FINANCE) -->
-  <div id="finance-sub-modal" class="modal-overlay" onclick="if(event.target.id==='finance-sub-modal') closeFinanceSubModal()">
+  <div id="finance-sub-modal" class="modal-overlay"
+    onclick="if(event.target.id==='finance-sub-modal') closeFinanceSubModal()">
     <div class="modal-drawer" id="finance-sub-modal-body"></div>
   </div>
 
-  <script src="/app_architecture.js?v=11"></script>
+  <script src="/app_architecture.js?v=12"></script>
 </body>
 
 </html>

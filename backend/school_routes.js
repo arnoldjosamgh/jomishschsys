@@ -1709,7 +1709,9 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 if (children.length === 0) return res.status(404).json({ error: "No linked students found for this phone." });
 
                 const parentName = children[0].parent_name || acc.parent_name || "Parent / Guardian";
-                const prefix = db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public";
+                const prefix = (req.tenantPrefix && req.tenantPrefix !== "public")
+                    ? req.tenantPrefix.toLowerCase()
+                    : (db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public");
                 const permissions = { can_see_parent: 1 };
                 const token = jwt.sign(
                     {
@@ -1751,7 +1753,9 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                     if (children.length === 0) return res.status(404).json({ error: "No linked students found." });
 
                     const parentName = children[0].parent_name || "Parent / Guardian";
-                    const prefix = db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public";
+                    const prefix = (req.tenantPrefix && req.tenantPrefix !== "public")
+                        ? req.tenantPrefix.toLowerCase()
+                        : (db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public");
                     const permissions = { can_see_parent: 1 };
                     const token = jwt.sign(
                         {
