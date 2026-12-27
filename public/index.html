@@ -2524,6 +2524,19 @@
 
           <!-- DOS PERFORMANCE & REPORTS -->
           <div id="dos-tab-performance" style="display:none;">
+            <div class="panel-card" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div>
+                <h3 style="font-weight:900;">Marks Submission Deadline</h3>
+                <p style="font-size:12px; color:var(--text-muted); margin-top:2px;">After this deadline, teachers can no longer submit or edit marks. Only DOS / Admin can edit after the deadline.</p>
+                <div id="dos-deadline-status" style="font-size:12px; font-weight:800; margin-top:6px; color:var(--accent-orange);">Loading deadline status...</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <input type="datetime-local" id="dos-marks-deadline" class="field-input" style="max-width:230px;">
+                <button class="btn-primary" onclick="saveMarksDeadline()">Save Deadline</button>
+                <button class="btn-dark" onclick="clearMarksDeadline()">Unlock / Clear</button>
+              </div>
+            </div>
+
             <div class="two-col-grid">
               <div class="panel-card">
                 <h3 style="margin-bottom:12px; font-weight:900;">Term Exam Reports</h3>
@@ -3374,7 +3387,7 @@
     <div class="modal-drawer" id="finance-sub-modal-body"></div>
   </div>
 
-  <script src="/app_architecture.js?v=22"></script>
+  <script src="/app_architecture.js?v=23"></script>
 </body>
 
 </html>

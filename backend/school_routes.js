@@ -1364,30 +1364,77 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     // MARKS, NOTES, REPORTS & DOS OVERSIGHT
     // =====================================================
 
-    app.post("/api/school/marks", (req, res) => {
+    function getMarksDeadline(cb) {
+        getAppSetting("marks_deadline", (raw) => {
+            cb(raw ? String(raw).trim() : "");
+        });
+    }
+
+    function isDeadlinePassed(deadlineStr) {
+        if (!deadlineStr) return false;
+        const d = new Date(deadlineStr);
+        if (isNaN(d.getTime())) return false;
+        return Date.now() > d.getTime();
+    }
+
+    app.get("/api/school/marks-deadline", (req, res) => {
+        getMarksDeadline((deadline) => {
+            res.json({ deadline: deadline || "", locked: isDeadlinePassed(deadline) });
+        });
+    });
+
+    app.post("/api/school/marks-deadline", auth, (req, res) => {
+        const allowed = ["DOS", "Admin", "Headteacher", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) {
+            return res.status(403).json({ error: "Only DOS or School Admin can set the marks submission deadline." });
+        }
+        const raw = req.body && req.body.deadline !== undefined ? String(req.body.deadline).trim() : "";
+        db.run(
+            `INSERT INTO app_settings (setting_key, setting_value) VALUES ('marks_deadline', ?)
+             ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
+            [raw],
+            (err) => {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json({ success: true, deadline: raw, locked: isDeadlinePassed(raw) });
+            }
+        );
+    });
+
+    app.post("/api/school/marks", auth, (req, res) => {
         const { student_id, subject_id, class_id, teacher_id, term, year, score, grade, exam_photo_base64 } = req.body;
         if (!student_id || !subject_id || !term || !year || score === undefined)
             return res.status(400).json({ error: "Missing required fields: student_id, subject_id, term, year, score" });
 
-        let finalGrade = grade;
-        if (!finalGrade && score !== undefined) {
-            const s = parseFloat(score);
-            if (s >= 90) finalGrade = "A";
-            else if (s >= 80) finalGrade = "B";
-            else if (s >= 70) finalGrade = "C";
-            else if (s >= 60) finalGrade = "D";
-            else if (s >= 50) finalGrade = "E";
-            else finalGrade = "F";
-        }
-
-        db.run(
-            `INSERT INTO marks (student_id, subject_id, class_id, teacher_id, term, year, score, grade, exam_photo_base64) VALUES (?,?,?,?,?,?,?,?,?)`,
-            [student_id, subject_id, class_id || null, teacher_id || null, term, year, score, finalGrade, exam_photo_base64 || null],
-            function(err) {
-                if (err) return res.status(500).json({ error: err.message });
-                res.json({ success: true, mark_id: this.lastID, grade: finalGrade });
+        const canOverrideDeadline = ["DOS", "Admin", "Headteacher", "CEO", "System Technician", "Tech"].includes(req.user.role);
+        getMarksDeadline((deadline) => {
+            if (!canOverrideDeadline && isDeadlinePassed(deadline)) {
+                return res.status(403).json({
+                    error: `Submission deadline passed (${deadline}). Teachers can no longer submit or edit marks — only DOS can edit after the deadline.`,
+                    locked: true,
+                    deadline
+                });
             }
-        );
+
+            let finalGrade = grade;
+            if (!finalGrade && score !== undefined) {
+                const s = parseFloat(score);
+                if (s >= 90) finalGrade = "A";
+                else if (s >= 80) finalGrade = "B";
+                else if (s >= 70) finalGrade = "C";
+                else if (s >= 60) finalGrade = "D";
+                else if (s >= 50) finalGrade = "E";
+                else finalGrade = "F";
+            }
+
+            db.run(
+                `INSERT INTO marks (student_id, subject_id, class_id, teacher_id, term, year, score, grade, exam_photo_base64) VALUES (?,?,?,?,?,?,?,?,?)`,
+                [student_id, subject_id, class_id || null, teacher_id || req.user.id || null, term, year, score, finalGrade, exam_photo_base64 || null],
+                function(err) {
+                    if (err) return res.status(500).json({ error: err.message });
+                    res.json({ success: true, mark_id: this.lastID, grade: finalGrade });
+                }
+            );
+        });
     });
 
     app.get("/api/school/marks", (req, res) => {
@@ -1469,18 +1516,13 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         return "Weak, urgent improvement needed.";
     }
 
-    app.get("/api/school/reports/card", auth, (req, res) => {
-        const studentId = Number(req.query.student_id || 0);
-        const term = String(req.query.term || "Term 1");
-        const year = String(req.query.year || new Date().getFullYear());
-        if (!studentId) return res.status(400).json({ error: "student_id required" });
-
+    function buildStudentReportCardPayload(studentId, term, year, cb) {
         getSchoolProfile((school) => {
             db.get(
                 `SELECT s.*, c.name as class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE s.id = ?`,
                 [studentId],
                 (err, st) => {
-                    if (err || !st) return res.status(404).json({ error: "Student not found" });
+                    if (err || !st) return cb({ error: "Student not found", status: 404 });
 
                     db.all(
                         `SELECT ss.subject_id, ss.is_core, sub.name, sub.code
@@ -1516,7 +1558,6 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                                                                 `SELECT * FROM reports WHERE student_id = ? AND term = ? AND year = ? ORDER BY id DESC LIMIT 1`,
                                                                 [studentId, term, year],
                                                                 (e6, repRow) => {
-                                                                    // Merge all subjects the student does: student_subjects > class_subjects > marks
                                                                     const subjectMap = new Map();
                                                                     const baseList = (stuSubRows && stuSubRows.length > 0) ? stuSubRows : (clsSubRows || []);
                                                                     baseList.forEach(s => {
@@ -1588,7 +1629,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                                                                             : "Needs closer supervision and extra academic support next term.");
                                                                     const latestNote = (noteRows && noteRows[0] && noteRows[0].note_text) ? String(noteRows[0].note_text) : "";
 
-                                                                    res.json({
+                                                                    cb({
                                                                         school,
                                                                         student: {
                                                                             id: st.id,
@@ -1625,6 +1666,28 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                     );
                 }
             );
+        });
+    }
+
+    app.get("/api/school/reports/card", auth, (req, res) => {
+        const studentId = Number(req.query.student_id || 0);
+        const term = String(req.query.term || "Term 1");
+        const year = String(req.query.year || new Date().getFullYear());
+        if (!studentId) return res.status(400).json({ error: "student_id required" });
+        buildStudentReportCardPayload(studentId, term, year, (out) => {
+            if (out.error) return res.status(out.status || 404).json({ error: out.error });
+            res.json(out);
+        });
+    });
+
+    app.get("/api/school/public/report-card", (req, res) => {
+        const studentId = Number(req.query.student_id || 0);
+        const term = String(req.query.term || "Term 1");
+        const year = String(req.query.year || new Date().getFullYear());
+        if (!studentId) return res.status(400).json({ error: "student_id required" });
+        buildStudentReportCardPayload(studentId, term, year, (out) => {
+            if (out.error) return res.status(out.status || 404).json({ error: out.error });
+            res.json(out);
         });
     });
 

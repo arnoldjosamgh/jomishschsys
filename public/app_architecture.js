@@ -2579,6 +2579,7 @@ async function dosDeleteTimetable(id, rowEl) {
 
 async function dosLoadPerformanceAndNotes() {
   dosLoadReports();
+  loadMarksDeadline();
   const [mRes, missRes, nRes] = await Promise.all([
     apiFetch('/api/school/marks'),
     apiFetch('/api/school/class-attendance/missing'),
@@ -2718,6 +2719,7 @@ async function openStudentReportCardModal(studentId, termOverride, yearOverride)
     </div>
 
     <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end;">
+      <button class="btn-amber" onclick="copyShareLink(buildReportCardShareUrl(${st.id}, '${escapeHtml(d.term)}', '${escapeHtml(d.year)}'), this)">Copy Shareable Link (View Only)</button>
       <button class="btn-emerald" onclick="downloadStudentReportPdf()">Download PDF Report Card</button>
     </div>
   `;
@@ -2740,6 +2742,58 @@ async function fetchImageAsDataUrl(url) {
   } catch (e) {
     return null;
   }
+}
+
+async function loadMarksDeadline() {
+  const statusEl = document.getElementById('dos-deadline-status');
+  const inp = document.getElementById('dos-marks-deadline');
+  if (!statusEl) return;
+  try {
+    const res = await apiFetch('/api/school/marks-deadline');
+    if (!res.ok) return;
+    const d = await res.json();
+    if (inp && d.deadline) inp.value = String(d.deadline).slice(0, 16);
+    if (!d.deadline) {
+      statusEl.textContent = 'No deadline set — Teachers can submit and edit marks.';
+      statusEl.style.color = '#059669';
+    } else if (d.locked) {
+      statusEl.textContent = `LOCKED (Deadline passed: ${d.deadline.replace('T', ' ')}) — Only DOS / Admin can edit marks.`;
+      statusEl.style.color = '#e11d48';
+    } else {
+      statusEl.textContent = `OPEN until ${d.deadline.replace('T', ' ')}`;
+      statusEl.style.color = '#d97706';
+    }
+  } catch (e) {}
+}
+
+async function saveMarksDeadline() {
+  const val = (document.getElementById('dos-marks-deadline')?.value || '').trim();
+  if (!val) return alert('Pick a deadline date and time first.');
+  const res = await apiFetch('/api/school/marks-deadline', {
+    method: 'POST',
+    body: JSON.stringify({ deadline: val })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Could not save deadline.');
+  pushToastStack('Deadline Saved', `Marks submission deadline set to ${val.replace('T', ' ')}.`);
+  loadMarksDeadline();
+}
+
+async function clearMarksDeadline() {
+  const res = await apiFetch('/api/school/marks-deadline', {
+    method: 'POST',
+    body: JSON.stringify({ deadline: '' })
+  });
+  if (res.ok) {
+    const inp = document.getElementById('dos-marks-deadline');
+    if (inp) inp.value = '';
+    pushToastStack('Deadline Cleared', 'Teachers can submit marks again.');
+    loadMarksDeadline();
+  }
+}
+
+function buildReportCardShareUrl(studentId, term, year) {
+  return `${getAppOrigin()}/share.html?report_student=${encodeURIComponent(studentId)}&term=${encodeURIComponent(term)}&year=${encodeURIComponent(year)}&tenant=${encodeURIComponent(schoolTenantPrefix)}`;
 }
 
 async function downloadStudentReportPdf() {

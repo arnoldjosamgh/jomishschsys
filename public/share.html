@@ -155,10 +155,72 @@
       const cardCode = qs.get('card');
       const classId = qs.get('class_id');
       const noteId = qs.get('note_id');
+      const reportStudent = qs.get('report_student');
+      const reportTerm = qs.get('term') || 'Term 1';
+      const reportYear = qs.get('year') || String(new Date().getFullYear());
       const tenant = qs.get('tenant') || '';
       const area = document.getElementById('content-area');
 
       try {
+        if (reportStudent) {
+          const res = await fetch(`/api/school/public/report-card?student_id=${encodeURIComponent(reportStudent)}&term=${encodeURIComponent(reportTerm)}&year=${encodeURIComponent(reportYear)}&tenant=${encodeURIComponent(tenant)}`);
+          if (!res.ok) throw new Error('Report card not found.');
+          const d = await res.json();
+          applySchoolHeader(d.school);
+          const st = d.student || {};
+          const sc = d.school || {};
+          area.innerHTML = `
+            <div class="card" style="gap:14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:1px solid rgba(148,163,184,0.3); padding-bottom:12px;">
+                <div style="display:flex; align-items:center; gap:12px;">
+                  ${sc.school_badge ? `<img src="${esc(sc.school_badge)}" alt="Badge" style="width:52px; height:52px; border-radius:12px; object-fit:cover;">` : ''}
+                  <div>
+                    <div style="font-size:18px; font-weight:900;">${esc(sc.school_name || 'School OS')}</div>
+                    <div style="font-size:12px; color:#94a3b8;">Academic Report Card (View Only) · ${esc(d.term)} ${esc(d.year)}</div>
+                  </div>
+                </div>
+                ${st.photo_url ? `<img src="${esc(st.photo_url)}" alt="Student" style="width:56px; height:56px; border-radius:12px; object-fit:cover; border:2px solid #f97316;">` : ''}
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px; font-size:13px;">
+                <div><strong>Student:</strong> ${esc(st.full_name || '-')}</div>
+                <div><strong>Class:</strong> ${esc(st.class_name || '-')}</div>
+                <div><strong>LIN / ID:</strong> ${esc(st.lin || st.student_id || '-')}</div>
+                <div><strong>Total:</strong> ${esc(d.total_score)}</div>
+                <div><strong>Average:</strong> ${esc(d.average_score)}%</div>
+                <div><strong>Position:</strong> ${d.position ? '#' + esc(d.position) : '-'}</div>
+              </div>
+              <div style="overflow-x:auto;">
+                <table style="width:100%; border-collapse:collapse; font-size:13px;">
+                  <thead>
+                    <tr style="border-bottom:1px solid rgba(148,163,184,0.4); text-align:left;">
+                      <th style="padding:8px 6px;">Subject</th>
+                      <th style="padding:8px 6px;">Mark</th>
+                      <th style="padding:8px 6px;">Grade</th>
+                      <th style="padding:8px 6px;">Teacher</th>
+                      <th style="padding:8px 6px;">Comment</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${(d.subjects || []).map(s => `
+                      <tr style="border-bottom:1px solid rgba(148,163,184,0.18);">
+                        <td style="padding:8px 6px;"><strong>${esc(s.subject_name)}</strong></td>
+                        <td style="padding:8px 6px;"><strong>${s.score !== null && s.score !== undefined ? esc(s.score) : '-'}</strong></td>
+                        <td style="padding:8px 6px;">${esc(s.grade || '-')}</td>
+                        <td style="padding:8px 6px;">${esc(s.teacher_name || '-')}</td>
+                        <td style="padding:8px 6px;">${esc(s.teacher_comment || '')}</td>
+                      </tr>
+                    `).join('') || '<tr><td colspan="5" style="padding:10px;">No subjects or marks submitted yet.</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+              <div style="font-size:13px; display:flex; flex-direction:column; gap:6px; padding-top:8px; border-top:1px solid rgba(148,163,184,0.3);">
+                <div><strong>Class Teacher Comment:</strong> ${esc(d.class_teacher_comment || '-')}</div>
+                <div><strong>Headteacher (HM) Comment:</strong> ${esc(d.hm_comment || '-')}</div>
+              </div>
+            </div>
+          `;
+          return;
+        }
         if (cardCode) {
           const res = await fetch(`/api/school/public/visitor-card/${encodeURIComponent(cardCode)}?tenant=${encodeURIComponent(tenant)}`);
           if (!res.ok) throw new Error('Visitation card was not found.');
