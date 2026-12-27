@@ -175,6 +175,83 @@ app.use((req, res, next) => {
   next();
 });
 
+// Dynamic School Badge Favicon (/favicon.ico) — registered before express.static
+async function serveSchoolFavicon(req, res) {
+  try {
+    let prefix = (req.query && req.query.tenant) || req.headers["x-company-prefix"] || "";
+    const authHeader = req.headers["authorization"];
+    const token = authHeader && authHeader.split(" ")[1];
+    if (!prefix && token) {
+      try {
+        const u = jwt.verify(token, JWT_SECRET);
+        if (u && u.prefix) prefix = u.prefix;
+      } catch (e) {}
+    }
+    prefix = String(prefix || process.env.SCHOOL_PREFIX || "SCHA").replace(/[^a-zA-Z0-9_]/g, "").toUpperCase();
+    const schemaName = "t_" + prefix.toLowerCase();
+
+    const rows = await new Promise((resolve) => {
+      asyncLocalStorage.run(schemaName, () => {
+        db.all(
+          `SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('school_name', 'school_badge')`,
+          [],
+          (e, r) => resolve(e ? [] : (r || []))
+        );
+      });
+    });
+
+    const map = {};
+    rows.forEach((r) => { map[r.setting_key] = r.setting_value; });
+    const badge = String(map.school_badge || "").trim();
+    const schoolName = String(map.school_name || "School").trim();
+
+    if (badge.startsWith("/api/media/")) {
+      const m = badge.match(/^\/api\/media\/([^/]+)\/([^/?#]+)/);
+      if (m) {
+        const asset = await readSystemMedia({
+          db,
+          asyncLocalStorage,
+          tenantPrefix: decodeURIComponent(m[1]),
+          assetKey: decodeURIComponent(m[2])
+        });
+        if (asset && asset.buffer) {
+          res.setHeader("Content-Type", asset.mimeType || "image/png");
+          res.setHeader("Cache-Control", "public, max-age=300");
+          return res.send(asset.buffer);
+        }
+        if (asset && asset.redirectUrl) {
+          return res.redirect(asset.redirectUrl);
+        }
+      }
+    }
+
+    if (badge.startsWith("data:")) {
+      const dm = badge.match(/^data:([^;]+);base64,(.+)$/s);
+      if (dm) {
+        const buf = Buffer.from(dm[2], "base64");
+        res.setHeader("Content-Type", dm[1] || "image/png");
+        res.setHeader("Cache-Control", "public, max-age=300");
+        return res.send(buf);
+      }
+    }
+
+    if (badge.startsWith("http://") || badge.startsWith("https://")) {
+      return res.redirect(badge);
+    }
+
+    const initial = (schoolName.charAt(0) || "S").toUpperCase().replace(/[^A-Z0-9]/g, "S");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f97316"/><stop offset="100%" stop-color="#7c5dfa"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="#141519"/><rect x="4" y="4" width="56" height="56" rx="13" fill="none" stroke="url(#g)" stroke-width="3"/><text x="32" y="43" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="32" fill="#ffffff">${initial}</text></svg>`;
+    res.setHeader("Content-Type", "image/svg+xml");
+    res.setHeader("Cache-Control", "public, max-age=300");
+    return res.send(svg);
+  } catch (e) {
+    return res.status(204).end();
+  }
+}
+
+app.get("/favicon.ico", serveSchoolFavicon);
+app.get("/api/school/favicon", serveSchoolFavicon);
+
 // Serve Frontend (always load login.html at root / before role-based redirect on index.html)
 app.get("/", (req, res) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");

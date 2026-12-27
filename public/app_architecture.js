@@ -713,6 +713,17 @@ function copyShareLink(url, btnEl) {
   }
 }
 
+function applySchoolFavicon(badgeUrl, schoolName) {
+  const href = badgeUrl || `/favicon.ico?tenant=${encodeURIComponent(schoolTenantPrefix || 'SCHA')}&v=${Date.now()}`;
+  const fav = document.getElementById('app-favicon');
+  const apple = document.getElementById('app-apple-icon');
+  if (fav) fav.href = href;
+  if (apple) apple.href = href;
+  if (schoolName && schoolName !== 'School OS') {
+    document.title = `${schoolName} - School OS`;
+  }
+}
+
 async function loadSchoolProfile() {
   try {
     const res = await apiFetch('/api/school/profile');
@@ -720,6 +731,7 @@ async function loadSchoolProfile() {
     const p = await res.json();
     if (p.tenant_prefix) schoolTenantPrefix = p.tenant_prefix;
     const name = p.school_name || 'School OS';
+    applySchoolFavicon(p.school_badge || '', name);
     const topName = document.getElementById('top-school-name');
     if (topName) topName.textContent = name;
     const topBadge = document.getElementById('top-school-badge');
@@ -1602,6 +1614,7 @@ async function previewOnboardingBadge(input) {
     const finalUrl = (up.ok && ud.url) ? ud.url : dataUrl;
     if (urlEl) urlEl.value = finalUrl;
     if (prev) { prev.src = finalUrl; prev.style.display = 'block'; }
+    applySchoolFavicon(finalUrl, document.getElementById('ob-school-name')?.value || 'School OS');
   } catch (e) {
     if (urlEl) urlEl.value = dataUrl;
     if (prev) { prev.src = dataUrl; prev.style.display = 'block'; }

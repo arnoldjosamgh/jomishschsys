@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>School Shared Book &amp; Notes Reader</title>
+  <link id="app-favicon" rel="icon" href="/favicon.ico">
+  <link id="app-apple-icon" rel="apple-touch-icon" href="/favicon.ico">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800;900&display=swap" rel="stylesheet">
   <script src="/lib/JsBarcode.all.min.js"></script>
@@ -123,9 +125,16 @@
       if (!school) return;
       const nameEl = document.getElementById('school-name');
       const badgeEl = document.getElementById('badge-slot');
-      if (school.school_name) nameEl.textContent = school.school_name;
+      if (school.school_name) {
+        nameEl.textContent = school.school_name;
+        document.title = `${school.school_name} - Reader`;
+      }
       if (school.school_badge) {
         badgeEl.outerHTML = `<img id="badge-slot" class="school-badge" src="${esc(school.school_badge)}" alt="School Badge">`;
+        const fav = document.getElementById('app-favicon');
+        const apple = document.getElementById('app-apple-icon');
+        if (fav) fav.href = school.school_badge;
+        if (apple) apple.href = school.school_badge;
       } else if (school.school_name) {
         badgeEl.textContent = school.school_name.trim().charAt(0).toUpperCase() || 'S';
       }

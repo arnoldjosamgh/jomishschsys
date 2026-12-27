@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>School Management Systems - Sign In</title>
+  <link id="app-favicon" rel="icon" href="/favicon.ico">
+  <link id="app-apple-icon" rel="apple-touch-icon" href="/favicon.ico">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -871,12 +873,30 @@
       }
     }
 
+    function buildFallbackCrestSvg(name) {
+      const ch = (String(name || 'S').trim().charAt(0) || 'S').toUpperCase().replace(/[^A-Z0-9]/g, 'S');
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#141519"/><rect x="4" y="4" width="56" height="56" rx="13" fill="none" stroke="#f97316" stroke-width="3"/><text x="32" y="43" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="32" fill="#ffffff">${ch}</text></svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    function applySchoolFavicon(badgeUrl, schoolName, tenantPref) {
+      const href = badgeUrl || (tenantPref ? `${BASE}/favicon.ico?tenant=${encodeURIComponent(tenantPref)}` : buildFallbackCrestSvg(schoolName));
+      const fav = document.getElementById('app-favicon');
+      const apple = document.getElementById('app-apple-icon');
+      if (fav) fav.href = href;
+      if (apple) apple.href = href;
+      if (schoolName && schoolName !== 'School OS') {
+        document.title = `${schoolName} - Sign In`;
+      }
+    }
+
     async function loadSchoolBrandingOnLogin(overridePrefix) {
       try {
         const pref = overridePrefix || getSelectedSchoolPrefix() || '';
         const res = await fetch(`${BASE}/api/school/profile${pref ? `?tenant=${encodeURIComponent(pref)}` : ''}`);
         if (!res.ok) return;
         const p = await res.json();
+        applySchoolFavicon(p.school_badge || '', p.school_name || 'School OS', pref);
         if (p.school_name && p.school_name !== 'School OS') {
           document.getElementById('login-school-name').textContent = p.school_name;
           const mChip = document.getElementById('mobile-school-chip');
