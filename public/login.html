@@ -439,21 +439,50 @@
           </div>
         </form>
 
-        <!-- 2. PARENT LOGIN (EMAIL + PASSWORD — NO OTP) -->
+        <!-- 2. PARENT LOGIN (NUMBER + PASSWORD  OR  NUMBER + BOT OTP) -->
         <form class="auth-panel" id="parent-login-form">
-          <div class="neu-field-group">
-            <label class="neu-field-label" for="parent-email">Parent Email Address</label>
-            <input type="email" id="parent-email" class="neu-input" placeholder="e.g. parent@schoola.edu" required>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:4px; background:var(--neu-inset); border-radius:12px; width:100%;">
+            <button type="button" class="pill-tab active" id="p-mode-pass-btn" style="height:34px; font-size:11px;" onclick="setParentLoginMode('password')">Number + Password</button>
+            <button type="button" class="pill-tab" id="p-mode-otp-btn" style="height:34px; font-size:11px;" onclick="setParentLoginMode('otp')">Number + Bot OTP</button>
           </div>
 
-          <div class="neu-field-group">
-            <label class="neu-field-label" for="parent-password">Password</label>
-            <input type="password" id="parent-password" class="neu-input" placeholder="Your Parent Portal password" required>
+          <div id="parent-pass-section" style="display:flex; flex-direction:column; gap:12px; width:100%;">
+            <div class="neu-field-group">
+              <label class="neu-field-label" for="parent-email">Phone Number or Email</label>
+              <input type="text" id="parent-email" class="neu-input" placeholder="e.g. 0770112233 or parent@schoola.edu">
+            </div>
+
+            <div class="neu-field-group">
+              <label class="neu-field-label" for="parent-password">Password</label>
+              <input type="password" id="parent-password" class="neu-input" placeholder="Your Parent Portal password">
+            </div>
+
+            <button type="submit" class="btn-primary-pill" id="btn-parent-login">Sign In with Number &amp; Password</button>
           </div>
 
-          <button type="submit" class="btn-primary-pill" id="btn-parent-login">Sign In to Parent Portal</button>
+          <div id="parent-otp-section" style="display:none; flex-direction:column; gap:12px; width:100%;">
+            <div class="neu-field-group">
+              <label class="neu-field-label" for="parent-otp-phone">Registered Parent Phone Number</label>
+              <input type="tel" id="parent-otp-phone" class="neu-input" placeholder="e.g. 0770112233">
+            </div>
 
-          <button type="button" class="text-link-btn" onclick="openResendResetMode('PARENT')">Forgot Password? Reset via Resend Email</button>
+            <button type="button" class="btn-soft-pill" id="btn-parent-req-otp" style="width:100%; height:42px;" onclick="requestParentBotOtp()">Send 6-Digit OTP via WhatsApp Bot</button>
+
+            <div class="neu-field-group">
+              <label class="neu-field-label" for="parent-otp-code">6-Digit OTP from Bot</label>
+              <input type="text" id="parent-otp-code" class="neu-input" placeholder="Enter 6-digit Bot OTP" maxlength="6" inputmode="numeric">
+            </div>
+
+            <div id="parent-bot-connect-wrap" style="display:none; text-align:center;">
+              <a id="parent-bot-connect-link" href="#" target="_blank" rel="noopener" class="text-link-btn" style="text-decoration:none;">Open Telegram Bot to Link Your Phone</a>
+            </div>
+
+            <button type="button" class="btn-primary-pill" id="btn-parent-verify-otp" onclick="verifyParentBotOtp()">Verify Bot OTP &amp; Sign In</button>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; width:100%; flex-wrap:wrap; gap:8px;">
+            <button type="button" class="text-link-btn" onclick="openResendResetMode('PARENT', 'EMAIL')">Forgot Password? Reset via Email or Bot</button>
+          </div>
 
           <button type="button" class="btn-soft-pill" style="width:100%;" onclick="unlockWithPasskey()">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#7c5dfa" stroke-width="2.1" stroke-linecap="round"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
@@ -483,26 +512,36 @@
           </button>
         </form>
 
-        <!-- 4. RESEND PASSWORD RESET PANEL -->
+        <!-- 4. PASSWORD RESET PANEL (RESEND EMAIL OR BOT OTP FALLBACK) -->
         <form class="auth-panel" id="resend-reset-form">
           <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
-            <span style="font-size:13px; font-weight:900;">Reset Password via Resend Email</span>
+            <span style="font-size:13px; font-weight:900;">Reset Password (Email or Bot OTP)</span>
             <button type="button" class="text-link-btn" onclick="switchAuthMode('staff')">Back to Login</button>
           </div>
 
           <input type="hidden" id="reset-token-url" value="">
           <input type="hidden" id="reset-account-type" value="AUTO">
+          <input type="hidden" id="reset-delivery-mode" value="EMAIL">
 
-          <div class="neu-field-group" id="reset-email-group">
-            <label class="neu-field-label" for="reset-email">Account Email (or Student LIN)</label>
-            <input type="text" id="reset-email" class="neu-input" placeholder="e.g. parent@schoola.edu or LIN-SCHA-001">
+          <div id="reset-delivery-tabs" style="display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:4px; background:var(--neu-inset); border-radius:12px; width:100%;">
+            <button type="button" class="pill-tab active" id="rst-deliv-email" style="height:34px; font-size:11px;" onclick="setResetDelivery('EMAIL')">Resend Email</button>
+            <button type="button" class="pill-tab" id="rst-deliv-bot" style="height:34px; font-size:11px;" onclick="setResetDelivery('BOT')">WhatsApp Bot OTP</button>
           </div>
 
-          <button type="button" class="btn-soft-pill" id="btn-send-resend" style="width:100%; height:44px;" onclick="sendResendResetEmail()">Send Reset Link &amp; Code via Resend</button>
+          <div class="neu-field-group" id="reset-email-group">
+            <label class="neu-field-label" for="reset-email">Email, Phone Number, Username, or LIN</label>
+            <input type="text" id="reset-email" class="neu-input" placeholder="e.g. parent@schoola.edu, 0770112233, or LIN-SCHA-001">
+          </div>
+
+          <button type="button" class="btn-soft-pill" id="btn-send-resend" style="width:100%; height:44px;" onclick="sendResendResetEmail()">Send Reset Link &amp; Code via Email</button>
+
+          <div id="reset-bot-connect-wrap" style="display:none; text-align:center;">
+            <a id="reset-bot-connect-link" href="#" target="_blank" rel="noopener" class="text-link-btn" style="text-decoration:none;">Open Telegram Bot to Receive OTP</a>
+          </div>
 
           <div class="neu-field-group" id="reset-code-group">
-            <label class="neu-field-label" for="reset-code">6-Digit Code from Resend Email</label>
-            <input type="text" id="reset-code" class="neu-input" placeholder="Enter 6-digit code from email" maxlength="6">
+            <label class="neu-field-label" for="reset-code">6-Digit Code from Email / Bot</label>
+            <input type="text" id="reset-code" class="neu-input" placeholder="Enter 6-digit code" maxlength="6">
           </div>
 
           <div class="neu-field-group">
@@ -637,22 +676,45 @@
 
       const hints = {
         staff: 'Staff sign-in via Email (or Username) & Password or Passkey',
-        parent: 'Parent sign-in via Email & Password or Passkey (No OTP)',
+        parent: 'Parent sign-in via Number & Password, Number & Bot OTP, or Passkey',
         student: 'Students enter LIN & Password to access Library, Tests & Holiday Work',
-        reset: 'Reset your password using Resend Email'
+        reset: 'Reset password via Resend Email or OTP Bot'
       };
       setShieldState('idle', hints[mode] || '');
     }
 
-    function openResendResetMode(accountType) {
+    let currentParentLoginMode = 'password';
+    function setParentLoginMode(mode) {
+      currentParentLoginMode = mode === 'otp' ? 'otp' : 'password';
+      document.getElementById('p-mode-pass-btn').classList.toggle('active', currentParentLoginMode === 'password');
+      document.getElementById('p-mode-otp-btn').classList.toggle('active', currentParentLoginMode === 'otp');
+      document.getElementById('parent-pass-section').style.display = currentParentLoginMode === 'password' ? 'flex' : 'none';
+      document.getElementById('parent-otp-section').style.display = currentParentLoginMode === 'otp' ? 'flex' : 'none';
+      setShieldState('idle', currentParentLoginMode === 'otp'
+        ? 'Enter your Parent Phone Number to receive a Bot OTP'
+        : 'Enter your Parent Phone Number (or Email) & Password');
+    }
+
+    function setResetDelivery(delivery) {
+      const mode = delivery === 'BOT' ? 'BOT' : 'EMAIL';
+      document.getElementById('reset-delivery-mode').value = mode;
+      document.getElementById('rst-deliv-email').classList.toggle('active', mode === 'EMAIL');
+      document.getElementById('rst-deliv-bot').classList.toggle('active', mode === 'BOT');
+      const btn = document.getElementById('btn-send-resend');
+      if (btn) btn.textContent = mode === 'BOT' ? 'Send 6-Digit OTP via Bot' : 'Send Reset Link & Code via Email';
+    }
+
+    function openResendResetMode(accountType, defaultDelivery = 'EMAIL') {
       document.getElementById('reset-account-type').value = accountType || 'AUTO';
       document.getElementById('reset-token-url').value = '';
       document.getElementById('reset-email-group').style.display = 'flex';
       document.getElementById('reset-code-group').style.display = 'flex';
+      document.getElementById('reset-delivery-tabs').style.display = 'grid';
       document.getElementById('btn-send-resend').style.display = 'inline-flex';
+      setResetDelivery(defaultDelivery);
 
       const prefill = accountType === 'PARENT'
-        ? document.getElementById('parent-email')?.value.trim()
+        ? (document.getElementById('parent-otp-phone')?.value.trim() || document.getElementById('parent-email')?.value.trim())
         : accountType === 'STUDENT'
           ? document.getElementById('student-lin')?.value.trim()
           : document.getElementById('username')?.value.trim();
@@ -663,46 +725,56 @@
     async function sendResendResetEmail() {
       const val = document.getElementById('reset-email').value.trim();
       const accountType = document.getElementById('reset-account-type').value || 'AUTO';
-      if (!val) return showErr('Enter your account email or student LIN first.');
+      const delivery = document.getElementById('reset-delivery-mode').value || 'EMAIL';
+      if (!val) return showErr('Enter your Email, Phone Number, or Student LIN first.');
 
-      const payload = { account_type: accountType, prefix: getSelectedSchoolPrefix() };
-      if (accountType === 'STUDENT' && !val.includes('@')) payload.lin = val;
-      else payload.email = val;
+      const payload = { account_type: accountType, delivery, prefix: getSelectedSchoolPrefix() };
+      if (accountType === 'STUDENT' && !val.includes('@') && !/^\+?\d{7,}$/.test(val.replace(/[\s-]/g, ''))) payload.lin = val;
+      else if (val.includes('@')) payload.email = val;
+      else payload.phone = val;
 
       const btn = document.getElementById('btn-send-resend');
       btn.disabled = true;
-      btn.textContent = 'Sending via Resend...';
+      btn.textContent = delivery === 'BOT' ? 'Sending OTP via Bot...' : 'Sending via Resend...';
       try {
         const res = await fetch(`${BASE}/api/auth/forgot-password`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
         });
         const data = await res.json();
-        if (!res.ok) return showErr(data.error || 'Could not send reset email via Resend.');
-        if (data.email) document.getElementById('reset-email').value = data.email;
+        if (!res.ok) return showErr(data.error || 'Could not dispatch reset code.');
+        if (data.bot_connect_url) {
+          document.getElementById('reset-bot-connect-link').href = data.bot_connect_url;
+          document.getElementById('reset-bot-connect-wrap').style.display = 'block';
+        }
         if (data.dev_code) {
           document.getElementById('reset-code').value = data.dev_code;
-          pushLoginToast('Resend Reset Code', `Code ${data.dev_code} ready for ${data.email}`);
+          pushLoginToast('Reset Code', `Code ${data.dev_code} ready (${data.provider || delivery})`);
         } else {
-          pushLoginToast('Resend Email Sent', data.message);
+          pushLoginToast(delivery === 'BOT' ? 'Bot OTP Sent' : 'Reset Email Sent', data.message);
         }
         showInfo(data.message);
       } catch (e) {
         showErr('Network error contacting server.');
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Send Reset Link & Code via Resend';
+        setResetDelivery(delivery);
       }
     }
 
     async function submitResendPasswordReset() {
       const token = document.getElementById('reset-token-url').value.trim();
-      const email = document.getElementById('reset-email').value.trim();
+      const ident = document.getElementById('reset-email').value.trim();
       const code = document.getElementById('reset-code').value.trim();
       const new_password = document.getElementById('reset-new-password').value;
+      const body = { token, code, new_password, prefix: getSelectedSchoolPrefix() };
+      if (ident.includes('@')) body.email = ident;
+      else if (/^\+?\d{7,}$/.test(ident.replace(/[\s-]/g, ''))) body.phone = ident;
+      else if (ident) body.lin = ident;
+
       const res = await fetch(`${BASE}/api/auth/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, email, code, new_password, prefix: getSelectedSchoolPrefix() })
+        body: JSON.stringify(body)
       });
       const data = await res.json();
       if (!res.ok) return showErr(data.error || 'Password reset failed.');
@@ -862,10 +934,11 @@
       if (resetToken) {
         switchAuthMode('reset');
         document.getElementById('reset-token-url').value = resetToken;
+        document.getElementById('reset-delivery-tabs').style.display = 'none';
         document.getElementById('reset-email-group').style.display = 'none';
         document.getElementById('reset-code-group').style.display = 'none';
         document.getElementById('btn-send-resend').style.display = 'none';
-        showInfo('Enter your new password below to finish Resend reset.');
+        showInfo('Enter your new password below to finish email reset.');
       }
     })();
 
@@ -913,30 +986,94 @@
       }
     });
 
+    async function requestParentBotOtp() {
+      const phone = document.getElementById('parent-otp-phone').value.trim();
+      if (!phone) return showErr('Enter your registered Parent phone number first.');
+      const btn = document.getElementById('btn-parent-req-otp');
+      btn.disabled = true;
+      btn.textContent = 'Requesting Bot OTP...';
+      try {
+        const res = await fetch(`${BASE}/api/parent/request-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, prefix: getSelectedSchoolPrefix() })
+        });
+        const data = await res.json();
+        if (!res.ok) return showErr(data.error || 'Could not request Bot OTP.');
+        if (data.bot_connect_url) {
+          document.getElementById('parent-bot-connect-link').href = data.bot_connect_url;
+          document.getElementById('parent-bot-connect-wrap').style.display = 'block';
+        }
+        if (data.dev_otp) {
+          document.getElementById('parent-otp-code').value = data.dev_otp;
+          pushLoginToast('Bot OTP Ready', `OTP ${data.dev_otp} logged for ${phone}`);
+        } else {
+          pushLoginToast('Bot OTP Sent', data.message);
+        }
+        showInfo(data.message);
+      } catch (e) {
+        showErr('Unable to reach server.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send 6-Digit OTP via Bot';
+      }
+    }
+
+    async function verifyParentBotOtp() {
+      const phone = document.getElementById('parent-otp-phone').value.trim();
+      const otp = document.getElementById('parent-otp-code').value.trim();
+      if (!phone || !otp) return showErr('Enter your phone number and the 6-digit Bot OTP.');
+      const btn = document.getElementById('btn-parent-verify-otp');
+      btn.disabled = true;
+      btn.textContent = 'Verifying...';
+      try {
+        const res = await fetch(`${BASE}/api/parent/verify-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, otp, prefix: getSelectedSchoolPrefix() })
+        });
+        const data = await res.json();
+        if (res.ok) return saveSessionAndRedirect(data);
+        showErr(data.error || 'Invalid Bot OTP.');
+      } catch (e) {
+        showErr('Unable to reach server.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Verify Bot OTP & Sign In';
+      }
+    }
+
     document.getElementById('parent-login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const email = document.getElementById('parent-email').value.trim();
+      if (currentParentLoginMode === 'otp') {
+        return verifyParentBotOtp();
+      }
+      const identifier = document.getElementById('parent-email').value.trim();
       const password = document.getElementById('parent-password').value;
+      if (!identifier || !password) return showErr('Enter your Phone Number (or Email) and Password.');
       const btn = document.getElementById('btn-parent-login');
       btn.textContent = 'Signing in...';
       btn.disabled = true;
       try {
-        const res = await fetch(`${BASE}/api/parent/login-email`, {
+        const payload = { identifier, password, prefix: getSelectedSchoolPrefix() };
+        if (identifier.includes('@')) payload.email = identifier;
+        else payload.phone = identifier;
+        const res = await fetch(`${BASE}/api/parent/login-password`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password, prefix: getSelectedSchoolPrefix() })
+          body: JSON.stringify(payload)
         });
         const data = await res.json();
         if (res.ok) {
           saveSessionAndRedirect(data);
         } else {
-          showErr(data.error || 'Invalid parent email or password');
-          btn.textContent = 'Sign In to Parent Portal';
+          showErr(data.error || 'Invalid phone number/email or password');
+          btn.textContent = 'Sign In with Number & Password';
           btn.disabled = false;
         }
       } catch (err) {
         showErr('Unable to reach server.');
-        btn.textContent = 'Sign In to Parent Portal';
+        btn.textContent = 'Sign In with Number & Password';
         btn.disabled = false;
       }
     });

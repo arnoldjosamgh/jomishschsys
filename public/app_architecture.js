@@ -468,7 +468,7 @@ function renderRemoteAccessModal(st) {
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
         ${pub ? `<button type="button" class="btn-primary btn-sm" onclick="copyShareLink(${JSON.stringify(pub)}, this)">Copy Anywhere Link</button>` : ''}
         ${pub ? `<a class="btn-emerald btn-sm" style="text-decoration:none;" href="${escapeHtml(pub)}" target="_blank" rel="noopener">Open in New Tab</a>` : ''}
-        ${pub ? `<button type="button" class="btn-amber btn-sm" onclick="promptSmsShare(${JSON.stringify(pub)}, 'School System Anywhere Link')">SMS Link to Phone</button>` : ''}
+        ${pub ? `<button type="button" class="btn-amber btn-sm" onclick="promptSmsShare(${JSON.stringify(pub)}, 'School System Anywhere Link')">Send Link via Bot</button>` : ''}
         <button type="button" class="btn-dark btn-sm" onclick="openRemoteAccessModal()">Refresh Status</button>
       </div>
     </div>
@@ -666,9 +666,9 @@ function buildCardShareUrl(code) {
 }
 
 async function promptSmsShare(url, label = 'School Resource') {
-  const to = window.prompt(`Enter phone number to SMS this ${label} link:`, '');
+  const to = window.prompt(`Enter phone number or Chat ID to send this ${label} link via Bot:`, '');
   if (!to || !to.trim()) return;
-  const res = await apiFetch('/api/school/sms/send', {
+  const res = await apiFetch('/api/school/bot/send', {
     method: 'POST',
     body: JSON.stringify({
       to: to.trim(),
@@ -677,20 +677,20 @@ async function promptSmsShare(url, label = 'School Resource') {
     })
   });
   const data = await res.json();
-  if (!res.ok) return alert(data.error || 'SMS send failed.');
-  alert(`SMS dispatched to ${data.to || to} (${data.status || 'LOGGED'}).`);
+  if (!res.ok) return alert(data.error || 'Bot send failed.');
+  alert(`Link dispatched via Bot to ${data.to || to} (${data.status || 'LOGGED'}).`);
 }
 
 async function sendVisitorCardSms(cardId, defaultPhone) {
-  const to = window.prompt('Enter phone number to send Visitation Card SMS link:', defaultPhone || '');
+  const to = window.prompt('Enter phone number to send Visitation Card link via Bot:', defaultPhone || '');
   if (to === null) return;
   const res = await apiFetch(`/api/security/visitor-cards/${cardId}/send-sms`, {
     method: 'POST',
     body: JSON.stringify({ phone: to.trim() })
   });
   const data = await res.json();
-  if (!res.ok) return alert(data.error || 'Failed to SMS card link.');
-  alert(`Visitation card link sent by SMS (${data.sms?.status || 'LOGGED'})!\n${data.share_url}`);
+  if (!res.ok) return alert(data.error || 'Failed to dispatch card link via Bot.');
+  alert(`Visitation card link sent via Bot (${data.bot?.status || 'LOGGED'})!\n${data.share_url}`);
 }
 
 function copyShareLink(url, btnEl) {
@@ -1582,7 +1582,7 @@ function switchDosTab(tabName, btnEl) {
   } else if (tabName === 'performance') {
     dosLoadPerformanceAndNotes();
   } else if (tabName === 'notices') {
-    loadSmsLogs();
+    loadBotLogs();
   }
 }
 
@@ -1645,13 +1645,22 @@ async function loadSchoolOnboardingTab() {
     }
   } catch (e) {}
   try {
-    const smsRes = await apiFetch('/api/school/sms-config');
-    if (smsRes.ok) {
-      const sc = await smsRes.json();
-      if (document.getElementById('ob-sms-provider')) document.getElementById('ob-sms-provider').value = sc.provider || 'log';
-      if (document.getElementById('ob-sms-user')) document.getElementById('ob-sms-user').value = sc.username || '';
-      if (document.getElementById('ob-sms-sender')) document.getElementById('ob-sms-sender').value = sc.sender_id || '';
-      if (document.getElementById('ob-sms-url')) document.getElementById('ob-sms-url').value = sc.gateway_url || '';
+    const botRes = await apiFetch('/api/school/bot-config');
+    if (botRes.ok) {
+      const bc = await botRes.json();
+      if (document.getElementById('ob-wa-school-number')) document.getElementById('ob-wa-school-number').value = bc.school_whatsapp_number || '';
+      if (document.getElementById('ob-bot-provider')) document.getElementById('ob-bot-provider').value = bc.provider || 'whatsapp_web';
+      if (document.getElementById('ob-bot-username')) document.getElementById('ob-bot-username').value = bc.bot_username || '';
+      if (document.getElementById('ob-bot-chat-id')) document.getElementById('ob-bot-chat-id').value = bc.default_chat_id || '';
+      if (document.getElementById('ob-bot-phone-id')) document.getElementById('ob-bot-phone-id').value = bc.phone_number_id || '';
+      if (document.getElementById('ob-bot-webhook-url')) document.getElementById('ob-bot-webhook-url').value = bc.webhook_url || '';
+      updateWhatsAppPairingUI({
+        status: bc.wa_status,
+        connected: bc.wa_connected,
+        phone_number: bc.school_whatsapp_number,
+        pairing_code: bc.wa_pairing_code,
+        qr: bc.wa_qr
+      });
     }
   } catch (e) {}
   try {
@@ -1727,20 +1736,144 @@ async function saveOnboardingResendConfig() {
   alert('Resend Email Settings saved!');
 }
 
-async function saveOnboardingSmsConfig() {
-  const provider = document.getElementById('ob-sms-provider')?.value || 'log';
-  const username = document.getElementById('ob-sms-user')?.value.trim() || '';
-  const api_key = document.getElementById('ob-sms-key')?.value.trim() || '';
-  const sender_id = document.getElementById('ob-sms-sender')?.value.trim() || '';
-  const gateway_url = document.getElementById('ob-sms-url')?.value.trim() || '';
-  const res = await apiFetch('/api/school/sms-config', {
+let waPollTimer = null;
+
+function updateWhatsAppPairingUI(st) {
+  const statusEl = document.getElementById('ob-bot-status');
+  const box = document.getElementById('ob-wa-pairing-box');
+  const codeEl = document.getElementById('ob-wa-pairing-code');
+  const qrCanvas = document.getElementById('ob-wa-qr-canvas');
+  if (!st) return;
+
+  if (st.connected || st.status === 'CONNECTED') {
+    if (box) box.style.display = 'none';
+    if (statusEl) statusEl.textContent = `WhatsApp Bot CONNECTED on +${st.phone_number || ''} — Ready to send OTPs & Parent Links!`;
+    if (waPollTimer) { clearInterval(waPollTimer); waPollTimer = null; }
+    return;
+  }
+
+  if (st.pairing_code || st.qr) {
+    if (box) box.style.display = 'block';
+    if (codeEl) codeEl.textContent = st.pairing_code || 'SCAN QR ->';
+    if (qrCanvas && st.qr && typeof QRious !== 'undefined') {
+      qrCanvas.style.display = 'block';
+      new QRious({ element: qrCanvas, value: st.qr, size: 140 });
+    } else if (qrCanvas) {
+      qrCanvas.style.display = 'none';
+    }
+    if (statusEl) statusEl.textContent = st.last_error || `Awaiting pairing for +${st.phone_number || ''}...`;
+    return;
+  }
+
+  if (box) box.style.display = 'none';
+  if (statusEl) {
+    statusEl.textContent = st.last_error || (st.phone_number
+      ? `School WhatsApp Number (+${st.phone_number}) saved · Status: ${st.status || 'DISCONNECTED'}`
+      : 'Enter your School WhatsApp Number above and click Connect WhatsApp Number.');
+  }
+}
+
+async function pollWhatsAppBotStatus() {
+  try {
+    const res = await apiFetch('/api/school/whatsapp-bot/status');
+    if (res.ok) {
+      const st = await res.json();
+      updateWhatsAppPairingUI(st);
+    }
+  } catch (e) {}
+}
+
+async function connectSchoolWhatsAppNumber(resetSession = false) {
+  const phone_number = (document.getElementById('ob-wa-school-number')?.value || '').trim();
+  if (!phone_number) return alert('Enter your School WhatsApp Number first (e.g. 256770123456 or 0770123456).');
+  const statusEl = document.getElementById('ob-bot-status');
+  if (statusEl) statusEl.textContent = 'Connecting School WhatsApp Number... generating pairing code...';
+
+  const res = await apiFetch('/api/school/whatsapp-bot/connect', {
     method: 'POST',
-    body: JSON.stringify({ provider, username, api_key, sender_id, gateway_url })
+    body: JSON.stringify({ phone_number, reset_session: Boolean(resetSession) })
   });
   const data = await res.json();
-  if (!res.ok) return alert(data.error || 'Failed to save SMS configuration.');
-  if (document.getElementById('ob-sms-key')) document.getElementById('ob-sms-key').value = '';
-  alert(`SMS Gateway saved (${data.provider})!`);
+  if (!res.ok) {
+    if (statusEl) statusEl.textContent = data.error || 'Could not connect WhatsApp number.';
+    return alert(data.error || 'Could not connect WhatsApp number.');
+  }
+  if (document.getElementById('ob-bot-provider')) document.getElementById('ob-bot-provider').value = 'whatsapp_web';
+  updateWhatsAppPairingUI(data);
+  if (data.status !== 'CONNECTED') {
+    if (waPollTimer) clearInterval(waPollTimer);
+    waPollTimer = setInterval(pollWhatsAppBotStatus, 3000);
+  }
+}
+
+async function disconnectSchoolWhatsApp() {
+  if (!confirm('Disconnect the School WhatsApp Number?')) return;
+  if (waPollTimer) { clearInterval(waPollTimer); waPollTimer = null; }
+  const res = await apiFetch('/api/school/whatsapp-bot/disconnect', { method: 'POST', body: JSON.stringify({}) });
+  if (res.ok) {
+    updateWhatsAppPairingUI({ status: 'DISCONNECTED', connected: false, phone_number: '' });
+  }
+}
+
+async function saveOnboardingBotConfig() {
+  const provider = document.getElementById('ob-bot-provider')?.value || 'whatsapp_web';
+  const school_whatsapp_number = document.getElementById('ob-wa-school-number')?.value.trim() || '';
+  const bot_username = document.getElementById('ob-bot-username')?.value.trim() || '';
+  const bot_token = document.getElementById('ob-bot-token')?.value.trim() || '';
+  const default_chat_id = document.getElementById('ob-bot-chat-id')?.value.trim() || '';
+  const phone_number_id = document.getElementById('ob-bot-phone-id')?.value.trim() || '';
+  const webhook_url = document.getElementById('ob-bot-webhook-url')?.value.trim() || '';
+  const res = await apiFetch('/api/school/bot-config', {
+    method: 'POST',
+    body: JSON.stringify({ provider, school_whatsapp_number, bot_username, bot_token, default_chat_id, phone_number_id, webhook_url })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to save OTP Bot configuration.');
+  if (document.getElementById('ob-bot-token')) document.getElementById('ob-bot-token').value = '';
+  if (document.getElementById('ob-bot-status')) {
+    document.getElementById('ob-bot-status').textContent = `Saved! Active Bot: ${data.provider}`;
+  }
+  alert(`OTP Bot settings saved (${data.provider})!`);
+}
+
+async function testOnboardingBotConfig() {
+  const statusEl = document.getElementById('ob-bot-status');
+  if (statusEl) statusEl.textContent = 'Testing OTP Bot connection...';
+  const res = await apiFetch('/api/school/bot-test', {
+    method: 'POST',
+    body: JSON.stringify({
+      provider: document.getElementById('ob-bot-provider')?.value || 'whatsapp_web',
+      school_whatsapp_number: document.getElementById('ob-wa-school-number')?.value.trim() || '',
+      bot_username: document.getElementById('ob-bot-username')?.value.trim() || '',
+      bot_token: document.getElementById('ob-bot-token')?.value.trim() || '',
+      default_chat_id: document.getElementById('ob-bot-chat-id')?.value.trim() || '',
+      phone_number_id: document.getElementById('ob-bot-phone-id')?.value.trim() || '',
+      webhook_url: document.getElementById('ob-bot-webhook-url')?.value.trim() || ''
+    })
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    if (statusEl) statusEl.textContent = `Bot test failed: ${data.error || 'Error'}`;
+    return alert(`Bot test failed: ${data.error || 'Unknown error'}`);
+  }
+  if (data.bot_username && document.getElementById('ob-bot-username')) {
+    document.getElementById('ob-bot-username').value = data.bot_username;
+  }
+  if (statusEl) statusEl.textContent = data.message || 'Bot verified cleanly!';
+  alert(data.message || 'Bot connection verified!');
+}
+
+async function syncTelegramBotContacts() {
+  const statusEl = document.getElementById('ob-bot-status');
+  if (statusEl) statusEl.textContent = 'Checking Telegram bot /start messages...';
+  const res = await apiFetch('/api/bot/telegram/poll', { method: 'POST', body: JSON.stringify({}) });
+  const data = await res.json();
+  if (!res.ok) {
+    if (statusEl) statusEl.textContent = data.error || 'Sync failed';
+    return alert(data.error || 'Sync failed');
+  }
+  if (statusEl) statusEl.textContent = `Checked ${data.updates_checked} Telegram updates, linked ${data.contacts_linked} user/parent chats.`;
+  alert(`Synced Telegram contacts: ${data.contacts_linked} linked!`);
 }
 
 function autoFillR2Endpoint() {
@@ -1920,7 +2053,7 @@ async function loadOnboardingBooks() {
         <td>
           <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
             <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(shareUrl)}, this)">Copy Teacher Link</button>
-            <button class="btn-emerald btn-sm" onclick="promptSmsShare(${JSON.stringify(shareUrl)}, ${JSON.stringify(b.title)})">SMS Link</button>
+            <button class="btn-emerald btn-sm" onclick="promptSmsShare(${JSON.stringify(shareUrl)}, ${JSON.stringify(b.title)})">Send via Bot</button>
             <a class="btn-primary btn-sm" style="text-decoration:none;" href="${escapeHtml(shareUrl)}" target="_blank" rel="noopener">Open</a>
             <button class="btn-danger btn-sm" onclick="deleteOnboardingBook(${b.id}, this.closest('tr'))">Delete</button>
           </div>
@@ -2384,36 +2517,36 @@ async function dosPostNotice() {
   }
 }
 
-async function dosSendCustomSms() {
-  const to = document.getElementById('dos-sms-to')?.value.trim();
-  const message = document.getElementById('dos-sms-msg')?.value.trim();
-  if (!to || !message) return alert('Recipient phone and SMS message required.');
-  const res = await apiFetch('/api/school/sms/send', {
+async function dosSendBotMessage() {
+  const to = document.getElementById('dos-bot-to')?.value.trim();
+  const message = document.getElementById('dos-bot-msg')?.value.trim();
+  if (!to || !message) return alert('Recipient and message are required.');
+  const res = await apiFetch('/api/school/bot/send', {
     method: 'POST',
     body: JSON.stringify({ to, message, category: 'DOS_DISPATCH' })
   });
   const data = await res.json();
-  if (!res.ok) return alert(data.error || 'SMS dispatch failed.');
-  document.getElementById('dos-sms-msg').value = '';
-  loadSmsLogs();
-  alert(`SMS dispatched to ${data.to || to} (${data.status || 'LOGGED'}).`);
+  if (!res.ok) return alert(data.error || 'Bot dispatch failed.');
+  document.getElementById('dos-bot-msg').value = '';
+  loadBotLogs();
+  alert(`Message dispatched via Bot to ${data.to || to} (${data.status || 'LOGGED'}).`);
 }
 
-async function loadSmsLogs() {
-  const tbody = document.getElementById('dos-sms-logs-tbody');
+async function loadBotLogs() {
+  const tbody = document.getElementById('dos-bot-logs-tbody');
   if (!tbody) return;
-  const res = await apiFetch('/api/school/sms/logs');
+  const res = await apiFetch('/api/school/bot/logs');
   const rows = res.ok ? await res.json() : [];
   tbody.innerHTML = rows.map(r => `
     <tr>
       <td>${escapeHtml(String(r.created_at || '').slice(0, 16).replace('T', ' '))}</td>
-      <td><strong>${escapeHtml(r.recipient_phone)}</strong></td>
+      <td><strong>${escapeHtml(r.recipient)}</strong></td>
       <td><span class="badge-pill badge-info">${escapeHtml(r.category)}</span></td>
       <td>${escapeHtml(r.provider)}</td>
       <td><span class="badge-pill ${r.status === 'FAILED' ? 'badge-bad' : 'badge-good'}">${escapeHtml(r.status)}</span></td>
       <td style="text-align:left;">${escapeHtml(r.message)}</td>
     </tr>
-  `).join('') || '<tr><td colspan="6">No SMS messages logged yet.</td></tr>';
+  `).join('') || '<tr><td colspan="6">No Bot OTPs or messages logged yet.</td></tr>';
 }
 
 // ============================================================================
@@ -2629,7 +2762,7 @@ async function saveTeacherLessonNote() {
   document.getElementById('tn-url').value = '';
   if (fileEl) fileEl.value = '';
   loadActiveClassNotesAndBooks();
-  pushToastStack('Lesson Note Published', `${title} — ready for phone access & SMS.`);
+  pushToastStack('Lesson Note Published', `${title} — ready for phone access & Bot sharing.`);
 }
 
 async function loadActiveClassNotesAndBooks() {
@@ -3011,7 +3144,7 @@ async function loadParentDashboard() {
         <td>
           <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
             <button class="btn-emerald btn-sm" onclick="downloadVisitorCardPng(${safeV})">Download Card</button>
-            <button class="btn-amber btn-sm" onclick="sendVisitorCardSms(${v.id}, ${JSON.stringify(v.visitor_phone || v.parent_phone || '')})">SMS Link</button>
+            <button class="btn-amber btn-sm" onclick="sendVisitorCardSms(${v.id}, ${JSON.stringify(v.visitor_phone || v.parent_phone || '')})">Send via Bot</button>
           </div>
         </td>
       </tr>
@@ -3182,7 +3315,7 @@ async function securityIssueVisitorCard() {
       <div style="font-size:12px; margin-top:4px;">Visitor: ${escapeHtml(c.visitor_name)} · Barcode: <code>${escapeHtml(c.barcode)}</code></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
         <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(data.share_url || buildCardShareUrl(c.barcode))}, this)">Copy Card Link</button>
-        <button class="btn-emerald btn-sm" onclick="sendVisitorCardSms(${c.id}, ${JSON.stringify(c.visitor_phone || c.parent_phone || '')})">Send Link via SMS</button>
+        <button class="btn-emerald btn-sm" onclick="sendVisitorCardSms(${c.id}, ${JSON.stringify(c.visitor_phone || c.parent_phone || '')})">Send Link via Bot</button>
       </div>
     </div>
   `;
@@ -3276,7 +3409,7 @@ async function loadSecurityDashboard() {
       <td>${escapeHtml(v.valid_date)}</td>
       <td>
         <span class="badge-pill ${v.status === 'ACTIVE' ? 'badge-good' : (v.status === 'CHECKED_IN' ? 'badge-warn' : 'badge-bad')}">${escapeHtml(v.status)}</span>
-        <button class="btn-amber btn-sm" style="margin-left:6px;" onclick="sendVisitorCardSms(${v.id}, ${JSON.stringify(v.visitor_phone || v.parent_phone || '')})">SMS Link</button>
+        <button class="btn-amber btn-sm" style="margin-left:6px;" onclick="sendVisitorCardSms(${v.id}, ${JSON.stringify(v.visitor_phone || v.parent_phone || '')})">Send via Bot</button>
       </td>
     </tr>
   `).join('') || '<tr><td colspan="5">No visitor cards issued yet.</td></tr>';
@@ -3391,7 +3524,7 @@ async function loadLibraryResources() {
           <span style="font-size:11px; color:#64748b; font-weight:700;">By ${escapeHtml(r.uploaded_by || 'Staff')} · ${r.downloads || 0} downloads</span>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button class="btn-amber btn-sm" onclick="copyShareLink(${JSON.stringify(shareUrl)}, this)">Share Link</button>
-            <button class="btn-emerald btn-sm" onclick="promptSmsShare(${JSON.stringify(shareUrl)}, ${JSON.stringify(r.title)})">SMS Link</button>
+            <button class="btn-emerald btn-sm" onclick="promptSmsShare(${JSON.stringify(shareUrl)}, ${JSON.stringify(r.title)})">Send via Bot</button>
             <button class="btn-primary btn-sm" onclick="downloadLibraryResource(${r.id})">Open / Download</button>
             ${canDelete ? `<button class="btn-danger btn-sm" onclick="deleteLibraryResource(${r.id}, this.closest('.panel-card'))">Delete</button>` : ''}
           </div>

@@ -3,7 +3,8 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     const bcrypt = require("bcryptjs");
     const crypto = require("crypto");
     const { uploadMedia, deleteLocalCache, deleteRemoteMedia, resolveS3RuntimeConfig, testS3Connection } = require("./s3_storage.js");
-    const { sendSms } = require("./sms_service.js");
+    const { sendBotMessage, resolveBotConfig, testBotConnection, fetchTelegramBotUpdates } = require("./bot_service.js");
+    const { connectWhatsAppNumber, getWhatsAppStatus, disconnectWhatsAppBot, normalizeWhatsAppDigits } = require("./whatsapp_bot.js");
     const { sendPasswordResetEmail } = require("./resend_service.js");
     const onlineTunnel = require("./online_tunnel.js");
 
@@ -42,18 +43,20 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     }
 
-    function getSmsConfig(cb) {
-        getAppSetting("sms_config", (raw) => {
+    function getBotConfig(cb) {
+        getAppSetting("bot_config", (raw) => {
             let parsed = {};
             try { if (raw) parsed = JSON.parse(raw); } catch (e) {}
             cb(parsed);
         });
     }
 
-    function dispatchSchoolSms(to, message, category = "GENERAL") {
+    function dispatchSchoolBot({ tenantPrefix = "", recipient, chatId = "", code = "", message, category = "OTP", recipientName = "", schoolName = "" }) {
+        const store = (typeof asyncLocalStorage !== "undefined" ? asyncLocalStorage.getStore() : "") || "";
+        const resolvedTenant = String(tenantPrefix || (store && store !== "public" ? store.replace(/^t_/i, "") : "") || process.env.SCHOOL_PREFIX || "SCHA").toUpperCase();
         return new Promise((resolve) => {
-            getSmsConfig((cfg) => {
-                sendSms({ db, to, message, category, cfg }).then(resolve);
+            getBotConfig((cfg) => {
+                sendBotMessage({ db, asyncLocalStorage, tenantPrefix: resolvedTenant, recipient, chatId, code, message, category, recipientName, schoolName, cfg }).then(resolve);
             });
         });
     }
@@ -1204,14 +1207,19 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             const noteId = this.lastID;
             if (io) io.emit("dos_notification", { type: "new_note", student_id, note_id: noteId });
 
-            // Push teacher note to parent via SMS automatically
-            db.get(`SELECT first_name, last_name, parent_phone FROM students WHERE id = ?`, [student_id], async (e2, st) => {
-                let smsResult = null;
-                if (st && st.parent_phone) {
-                    const msg = `School Note (${st.first_name} ${st.last_name}): ${note_text} | Login: ${buildPublicBase(req)}/login.html`;
-                    smsResult = await dispatchSchoolSms(st.parent_phone, msg, "TEACHER_NOTE");
+            // Push teacher note notification to parent via Bot automatically
+            db.get(`SELECT first_name, last_name, parent_phone, parent_bot_chat_id FROM students WHERE id = ?`, [student_id], async (e2, st) => {
+                let botResult = null;
+                if (st && (st.parent_phone || st.parent_bot_chat_id)) {
+                    const msg = `School Note (${st.first_name} ${st.last_name}): ${note_text} | Portal: ${buildPublicBase(req)}/login.html`;
+                    botResult = await dispatchSchoolBot({
+                        recipient: st.parent_phone || st.parent_bot_chat_id,
+                        chatId: st.parent_bot_chat_id || "",
+                        message: msg,
+                        category: "TEACHER_NOTE"
+                    });
                 }
-                res.json({ success: true, note_id: noteId, sms_sent: Boolean(smsResult && smsResult.ok) });
+                res.json({ success: true, note_id: noteId, bot_sent: Boolean(botResult && botResult.ok) });
             });
         });
     });
@@ -1751,31 +1759,36 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     });
 
     // =====================================================
-    // PARENT EMAIL + PASSWORD LOGIN (NO OTP) & VISITOR CARDS
+    // PARENT PORTAL: NUMBER + PASSWORD | NUMBER + BOT OTP | EMAIL + PASSWORD
     // =====================================================
     function handleParentEmailOrPhoneLogin(req, res) {
         const emailRaw = String((req.body && req.body.email) || "").trim().toLowerCase();
-        const phoneRaw = String((req.body && req.body.phone) || "").trim();
+        const phoneInput = String((req.body && req.body.phone) || "").trim();
+        const identifierRaw = String((req.body && req.body.identifier) || "").trim();
         const password = String((req.body && req.body.password) || "");
-        if (!password || (!emailRaw && !phoneRaw)) {
-            return res.status(400).json({ error: "Parent email and password are required." });
+
+        const effectiveEmail = emailRaw || (identifierRaw.includes("@") ? identifierRaw.toLowerCase() : "");
+        const effectivePhoneRaw = phoneInput || (!identifierRaw.includes("@") ? identifierRaw : "");
+        const normPhone = normalizePhoneDigits(effectivePhoneRaw);
+
+        if (!password || (!effectiveEmail && !normPhone)) {
+            return res.status(400).json({ error: "Parent phone number (or email) and password are required." });
         }
 
-        const normPhone = normalizePhoneDigits(phoneRaw);
-        const query = emailRaw
+        const query = effectiveEmail
             ? `SELECT * FROM parent_accounts WHERE LOWER(email) = LOWER(?) LIMIT 1`
             : `SELECT * FROM parent_accounts WHERE phone = ? LIMIT 1`;
-        const param = emailRaw || normPhone;
+        const param = effectiveEmail || normPhone;
 
         db.get(query, [param], async (err, acc) => {
             if (err) return res.status(500).json({ error: err.message });
             if (!acc || !acc.password_hash) {
-                return res.status(401).json({ error: "Parent password not set yet. Use 'Reset Password via Resend' or ask School Admin to set your password." });
+                return res.status(401).json({ error: "Parent password not set yet. Sign in with Phone Number + Bot OTP, or use Password Reset." });
             }
             const ok = await bcrypt.compare(password, acc.password_hash);
-            if (!ok) return res.status(401).json({ error: "Incorrect email or password." });
+            if (!ok) return res.status(401).json({ error: "Incorrect phone number/email or password." });
 
-            const effEmail = (acc.email || emailRaw || "").toLowerCase();
+            const effEmail = (acc.email || effectiveEmail || "").toLowerCase();
             const effPhone = acc.phone || normPhone || "";
 
             db.all(`SELECT id, first_name, last_name, parent_name, parent_phone, parent_email, student_id, lin, grade FROM students WHERE status != 'REJECTED'`, [], (err2, rows) => {
@@ -1812,6 +1825,121 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
 
     app.post("/api/parent/login-email", handleParentEmailOrPhoneLogin);
     app.post("/api/parent/login-password", handleParentEmailOrPhoneLogin);
+
+    app.post("/api/parent/request-otp", (req, res) => {
+        const phoneRaw = String((req.body && req.body.phone) || "").trim();
+        const normPhone = normalizePhoneDigits(phoneRaw);
+        if (!normPhone) return res.status(400).json({ error: "Enter a valid registered Parent phone number." });
+
+        db.all(`SELECT id, first_name, last_name, parent_name, parent_phone, parent_email, parent_bot_chat_id FROM students WHERE status != 'REJECTED'`, [], (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            const matched = (rows || []).filter(r => normalizePhoneDigits(r.parent_phone) === normPhone);
+            if (matched.length === 0) {
+                return res.status(404).json({ error: "Phone number not linked to any enrolled student in this school." });
+            }
+
+            const code = String(Math.floor(100000 + Math.random() * 900000));
+            const token = crypto.randomBytes(16).toString("hex");
+            const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+            const parentName = matched[0].parent_name || "Parent / Guardian";
+            const parentEmail = matched[0].parent_email || "";
+
+            db.get(`SELECT bot_chat_id FROM parent_accounts WHERE phone = ? LIMIT 1`, [normPhone], (ePa, pa) => {
+                const knownChatId = (pa && pa.bot_chat_id) || matched[0].parent_bot_chat_id || "";
+                db.run(
+                    `INSERT INTO password_reset_tokens (account_type, email, phone, token, code, delivery_channel, expires_at, used)
+                     VALUES ('PARENT_OTP', ?, ?, ?, ?, 'BOT', ?, 0)`,
+                    [parentEmail || null, normPhone, token, code, expiresAt],
+                    function(eIns) {
+                        if (eIns) return res.status(500).json({ error: eIns.message });
+                        getSchoolProfile((school) => {
+                            const sName = school.school_name || "School OS";
+                            const msg = `${sName} Parent Login OTP: ${code}\nParent: ${parentName} (${phoneRaw})\nValid for 10 minutes.`;
+                            dispatchSchoolBot({
+                                recipient: phoneRaw,
+                                chatId: knownChatId,
+                                code,
+                                message: msg,
+                                category: "PARENT_LOGIN_OTP",
+                                recipientName: parentName,
+                                schoolName: sName
+                            }).then((botRes) => {
+                                res.json({
+                                    success: true,
+                                    phone: normPhone,
+                                    parent_name: parentName,
+                                    provider: botRes.provider,
+                                    status: botRes.status,
+                                    bot_connect_url: botRes.connectUrl || "",
+                                    message: botRes.deliveredLive
+                                        ? `6-digit OTP sent via ${botRes.provider} Bot for ${phoneRaw}.`
+                                        : `Bot OTP generated for ${phoneRaw} (check School Bot Log or link Telegram bot).`,
+                                    ...(botRes.deliveredLive ? {} : { dev_otp: code })
+                                });
+                            });
+                        });
+                    }
+                );
+            });
+        });
+    });
+
+    app.post("/api/parent/verify-otp", (req, res) => {
+        const phoneRaw = String((req.body && req.body.phone) || "").trim();
+        const otp = String((req.body && req.body.otp) || "").trim();
+        const normPhone = normalizePhoneDigits(phoneRaw);
+        if (!normPhone || !otp) return res.status(400).json({ error: "Parent phone number and 6-digit Bot OTP are required." });
+
+        db.get(
+            `SELECT * FROM password_reset_tokens
+             WHERE account_type = 'PARENT_OTP' AND phone = ? AND code = ? AND used = 0
+             ORDER BY id DESC LIMIT 1`,
+            [normPhone, otp],
+            (err, row) => {
+                if (err) return res.status(500).json({ error: err.message });
+                if (!row) return res.status(401).json({ error: "Invalid Bot OTP code." });
+                if (new Date(row.expires_at) < new Date()) return res.status(401).json({ error: "Bot OTP expired. Request a new code." });
+
+                db.run(`UPDATE password_reset_tokens SET used = 1 WHERE id = ?`, [row.id], () => {});
+
+                db.all(`SELECT id, first_name, last_name, parent_name, parent_phone, parent_email, student_id, lin, grade FROM students WHERE status != 'REJECTED'`, [], (err2, rows) => {
+                    if (err2) return res.status(500).json({ error: err2.message });
+                    const children = (rows || []).filter(r => normalizePhoneDigits(r.parent_phone) === normPhone);
+                    if (children.length === 0) return res.status(404).json({ error: "No linked students found for this phone number." });
+
+                    const parentName = children[0].parent_name || "Parent / Guardian";
+                    const effEmail = (children[0].parent_email || row.email || "").toLowerCase();
+
+                    // Ensure parent_accounts record exists cleanly for future logins
+                    db.get(`SELECT id FROM parent_accounts WHERE phone = ? LIMIT 1`, [normPhone], (eP, pa) => {
+                        if (!pa) {
+                            db.run(`INSERT INTO parent_accounts (email, phone, parent_name) VALUES (?, ?, ?)`, [effEmail || null, normPhone, parentName], () => {});
+                        }
+                    });
+
+                    const prefix = (req.tenantPrefix && req.tenantPrefix !== "public")
+                        ? req.tenantPrefix.toLowerCase()
+                        : (db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH").toLowerCase() : "public");
+                    const permissions = { can_see_parent: 1 };
+                    const token = jwt.sign(
+                        {
+                            id: children[0].id,
+                            role: "Parent",
+                            name: parentName,
+                            email: effEmail,
+                            phone: normPhone,
+                            student_ids: children.map(c => c.id),
+                            permissions,
+                            prefix
+                        },
+                        JWT_SECRET,
+                        { expiresIn: "8h" }
+                    );
+                    res.json({ success: true, token, role: "Parent", name: parentName, email: effEmail, phone: normPhone, children, prefix, permissions });
+                });
+            }
+        );
+    });
 
     app.get("/api/parent/dashboard", auth, (req, res) => {
         const normPhone = req.user.phone || normalizePhoneDigits(req.query.phone || "");
@@ -1990,10 +2118,10 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                     if (io) io.emit("db_updated", { module: "visitor_cards" });
                     const tenant = req.tenantPrefix || process.env.SCHOOL_PREFIX || "TSCH";
                     const shareUrl = `${buildPublicBase(req)}/share.html?card=${encodeURIComponent(barcode)}&tenant=${encodeURIComponent(tenant)}`;
-                    const smsTarget = visitor_phone || st.parent_phone || "";
-                    if (smsTarget) {
+                    const target = visitor_phone || st.parent_phone || "";
+                    if (target) {
                         const msg = `Visitation Card for ${st.first_name} ${st.last_name} (${dateStr}). Visitor: ${visitor_name.trim()}. Barcode: ${barcode}. Download link: ${shareUrl}`;
-                        await dispatchSchoolSms(smsTarget, msg, "VISITOR_CARD");
+                        await dispatchSchoolBot({ recipient: target, message: msg, category: "VISITOR_CARD" });
                     }
                     res.json({
                         success: true,
@@ -2058,61 +2186,256 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 const shareUrl = `${buildPublicBase(req)}/share.html?card=${encodeURIComponent(v.barcode)}&tenant=${encodeURIComponent(tenant)}`;
                 const stName = `${v.student_first || ""} ${v.student_last || ""}`.trim() || "Student";
                 const msg = `Visitation Card (${stName}, ${v.valid_date}): Visitor ${v.visitor_name}. Barcode: ${v.barcode}. Open & download: ${shareUrl}`;
-                const sms = await dispatchSchoolSms(target, msg, "VISITOR_CARD");
-                res.json({ success: true, share_url: shareUrl, sms });
+                const botResult = await dispatchSchoolBot({ recipient: target, message: msg, category: "VISITOR_CARD" });
+                res.json({ success: true, share_url: shareUrl, bot: botResult });
             }
         );
     });
 
-    // Multi-provider SMS Configuration & Dispatch Endpoints
-    app.get("/api/school/sms-config", auth, (req, res) => {
+    // School WhatsApp Number Direct Bot Pairing (Baileys Multi-Device — no Meta API or fees)
+    app.get("/api/school/whatsapp-bot/status", auth, (req, res) => {
         if (!isTechRole(req.user) && !["DOS", "Admin", "Headteacher", "CEO"].includes(req.user.role)) {
             return res.status(403).json({ error: "Forbidden" });
         }
-        getSmsConfig((cfg) => {
+        const tenant = resolveTenantPrefix(req);
+        getBotConfig((cfg) => {
+            const st = getWhatsAppStatus(tenant);
             res.json({
-                provider: cfg.provider || "log",
-                username: cfg.username || "",
-                sender_id: cfg.sender_id || "",
-                gateway_url: cfg.gateway_url || "",
-                api_key_set: Boolean(cfg.api_key)
+                ...st,
+                saved_number: cfg.school_whatsapp_number || st.phone_number || ""
             });
         });
     });
 
-    app.post("/api/school/sms-config", auth, (req, res) => {
+    app.post("/api/school/whatsapp-bot/connect", auth, async (req, res) => {
+        if (!isTechRole(req.user) && !["DOS", "Admin", "Headteacher", "CEO"].includes(req.user.role)) {
+            return res.status(403).json({ error: "Only Tech or School Admin can connect the School WhatsApp Number." });
+        }
+        const tenant = resolveTenantPrefix(req);
+        const rawPhone = String((req.body && (req.body.phone_number || req.body.school_whatsapp_number)) || "").trim();
+        const resetSession = Boolean(req.body && req.body.reset_session);
+        const normDigits = normalizeWhatsAppDigits(rawPhone);
+        if (!normDigits || normDigits.length < 9) {
+            return res.status(400).json({ error: "Enter a valid School WhatsApp Number (e.g. 256770123456 or 0770123456)." });
+        }
+
+        // Persist number & set whatsapp_web as active bot provider automatically
+        await new Promise((resolve) => {
+            getBotConfig((prev) => {
+                const nextCfg = {
+                    ...prev,
+                    provider: "whatsapp_web",
+                    school_whatsapp_number: normDigits
+                };
+                db.run(
+                    `INSERT INTO app_settings (setting_key, setting_value) VALUES ('bot_config', ?)
+                     ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
+                    [JSON.stringify(nextCfg)],
+                    () => resolve()
+                );
+            });
+        });
+
+        const result = await connectWhatsAppNumber({
+            tenantPrefix: tenant,
+            phoneNumber: normDigits,
+            db,
+            asyncLocalStorage,
+            resetSession
+        });
+        if (!result.ok && result.status === "ERROR") {
+            return res.status(500).json(result);
+        }
+        res.json(result);
+    });
+
+    app.post("/api/school/whatsapp-bot/disconnect", auth, async (req, res) => {
         if (!isTechRole(req.user) && !["DOS", "Admin", "Headteacher", "CEO"].includes(req.user.role)) {
             return res.status(403).json({ error: "Forbidden" });
         }
-        getSmsConfig((prev) => {
-            const nextCfg = {
-                provider: (req.body.provider || prev.provider || "log").trim().toLowerCase(),
-                username: (req.body.username ?? prev.username ?? "").trim(),
-                sender_id: (req.body.sender_id ?? prev.sender_id ?? "").trim(),
-                gateway_url: (req.body.gateway_url ?? prev.gateway_url ?? "").trim(),
-                api_key: (req.body.api_key && req.body.api_key.trim()) ? req.body.api_key.trim() : (prev.api_key || "")
-            };
+        const tenant = resolveTenantPrefix(req);
+        const out = await disconnectWhatsAppBot({ tenantPrefix: tenant, db, asyncLocalStorage });
+        res.json(out);
+    });
+
+    // School OTP & Notification Bot Configuration & Delivery Logs (Replaces carrier SMS verification)
+    app.get("/api/school/bot-config", auth, (req, res) => {
+        if (!isTechRole(req.user) && !["DOS", "Admin", "Headteacher", "CEO"].includes(req.user.role)) {
+            return res.status(403).json({ error: "Forbidden" });
+        }
+        const tenant = resolveTenantPrefix(req);
+        getBotConfig((cfg) => {
+            const eff = resolveBotConfig(cfg, tenant);
+            const wa = getWhatsAppStatus(tenant);
+            res.json({
+                provider: eff.provider,
+                configured: eff.configured,
+                school_whatsapp_number: eff.schoolWaNumber || cfg.school_whatsapp_number || "",
+                wa_connected: Boolean(wa.connected),
+                wa_status: wa.status,
+                wa_pairing_code: wa.pairing_code || "",
+                wa_qr: wa.qr || "",
+                bot_username: eff.botUsername || "",
+                default_chat_id: eff.defaultChatId || "",
+                webhook_url: eff.webhookUrl || "",
+                phone_number_id: eff.phoneNumberId || "",
+                connect_url: eff.connectUrl || "",
+                bot_token_set: Boolean(eff.botToken)
+            });
+        });
+    });
+
+    app.post("/api/school/bot-config", auth, (req, res) => {
+        if (!isTechRole(req.user) && !["DOS", "Admin", "Headteacher", "CEO"].includes(req.user.role)) {
+            return res.status(403).json({ error: "Forbidden" });
+        }
+        const tenant = resolveTenantPrefix(req);
+        getBotConfig((prev) => {
+            const clearAll = Boolean(req.body.clear);
+            const schoolWa = req.body.school_whatsapp_number !== undefined
+                ? normalizeWhatsAppDigits(req.body.school_whatsapp_number)
+                : (prev.school_whatsapp_number || "");
+            const nextCfg = clearAll
+                ? { provider: "console", school_whatsapp_number: "", bot_username: "", default_chat_id: "", webhook_url: "", phone_number_id: "", bot_token: "" }
+                : {
+                    provider: String(req.body.provider || prev.provider || "auto").trim().toLowerCase(),
+                    school_whatsapp_number: schoolWa,
+                    bot_username: String(req.body.bot_username ?? prev.bot_username ?? "").replace(/^@/, "").trim(),
+                    default_chat_id: String(req.body.default_chat_id ?? prev.default_chat_id ?? "").trim(),
+                    webhook_url: String(req.body.webhook_url ?? prev.webhook_url ?? "").trim(),
+                    phone_number_id: String(req.body.phone_number_id ?? prev.phone_number_id ?? "").trim(),
+                    bot_token: (req.body.bot_token && String(req.body.bot_token).trim()) ? String(req.body.bot_token).trim() : (prev.bot_token || "")
+                };
             db.run(
-                `INSERT INTO app_settings (setting_key, setting_value) VALUES ('sms_config', ?)
+                `INSERT INTO app_settings (setting_key, setting_value) VALUES ('bot_config', ?)
                  ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
                 [JSON.stringify(nextCfg)],
                 (err) => {
                     if (err) return res.status(500).json({ error: err.message });
-                    res.json({ success: true, provider: nextCfg.provider });
+                    const eff = resolveBotConfig(nextCfg, tenant);
+                    res.json({ success: true, provider: eff.provider, configured: eff.configured, connect_url: eff.connectUrl });
                 }
             );
         });
     });
 
-    app.post("/api/school/sms/send", auth, async (req, res) => {
-        const { to, message, category } = req.body;
-        if (!to || !message) return res.status(400).json({ error: "Recipient phone and message required." });
-        const result = await dispatchSchoolSms(to, message, category || "SHARE_LINK");
+    app.post("/api/school/bot-test", auth, (req, res) => {
+        if (!isTechRole(req.user) && !["DOS", "Admin", "Headteacher", "CEO"].includes(req.user.role)) {
+            return res.status(403).json({ error: "Forbidden" });
+        }
+        const tenant = resolveTenantPrefix(req);
+        getBotConfig(async (prev) => {
+            try {
+                const candidate = {
+                    provider: req.body.provider || prev.provider,
+                    school_whatsapp_number: req.body.school_whatsapp_number !== undefined ? req.body.school_whatsapp_number : prev.school_whatsapp_number,
+                    bot_username: req.body.bot_username !== undefined ? req.body.bot_username : prev.bot_username,
+                    default_chat_id: req.body.default_chat_id !== undefined ? req.body.default_chat_id : prev.default_chat_id,
+                    webhook_url: req.body.webhook_url !== undefined ? req.body.webhook_url : prev.webhook_url,
+                    phone_number_id: req.body.phone_number_id !== undefined ? req.body.phone_number_id : prev.phone_number_id,
+                    bot_token: (req.body.bot_token && String(req.body.bot_token).trim()) ? req.body.bot_token : prev.bot_token
+                };
+                const result = await testBotConnection({ cfg: candidate, testChatId: req.body.test_chat_id || "", tenantPrefix: tenant });
+                if (!result.ok) return res.status(400).json(result);
+                res.json(result);
+            } catch (err) {
+                res.status(400).json({ ok: false, error: err.message });
+            }
+        });
+    });
+
+    async function linkTelegramChatIdentifier(identifierRaw, chatId) {
+        const clean = String(identifierRaw || "").trim();
+        const chatStr = String(chatId || "").trim();
+        if (!clean || !chatStr) return 0;
+        let linked = 0;
+        if (clean.includes("@")) {
+            await new Promise((r) => db.run(`UPDATE users SET bot_chat_id = ? WHERE LOWER(email) = LOWER(?)`, [chatStr, clean], function() { linked += this.changes || 0; r(); }));
+            await new Promise((r) => db.run(`UPDATE parent_accounts SET bot_chat_id = ? WHERE LOWER(email) = LOWER(?)`, [chatStr, clean], function() { linked += this.changes || 0; r(); }));
+            await new Promise((r) => db.run(`UPDATE students SET parent_bot_chat_id = ? WHERE LOWER(parent_email) = LOWER(?)`, [chatStr, clean], function() { linked += this.changes || 0; r(); }));
+        } else {
+            const normPhone = normalizePhoneDigits(clean);
+            if (normPhone) {
+                await new Promise((r) => db.run(`UPDATE parent_accounts SET bot_chat_id = ? WHERE phone = ?`, [chatStr, normPhone], function() { linked += this.changes || 0; r(); }));
+                await new Promise((r) => db.all(`SELECT id, parent_phone FROM students WHERE parent_phone IS NOT NULL`, [], async (e, rows) => {
+                    for (const s of (rows || [])) {
+                        if (normalizePhoneDigits(s.parent_phone) === normPhone) {
+                            await new Promise((r2) => db.run(`UPDATE students SET parent_bot_chat_id = ? WHERE id = ?`, [chatStr, s.id], () => { linked += 1; r2(); }));
+                        }
+                    }
+                    r();
+                }));
+            }
+            await new Promise((r) => db.run(`UPDATE users SET bot_chat_id = ? WHERE LOWER(username) = LOWER(?)`, [chatStr, clean], function() { linked += this.changes || 0; r(); }));
+        }
+        return linked;
+    }
+
+    app.post("/api/bot/telegram/poll", auth, (req, res) => {
+        if (!isTechRole(req.user) && !["DOS", "Admin", "Headteacher", "CEO"].includes(req.user.role)) {
+            return res.status(403).json({ error: "Forbidden" });
+        }
+        getBotConfig(async (cfg) => {
+            const eff = resolveBotConfig(cfg);
+            if (!eff.botToken) return res.status(400).json({ error: "Configure your Telegram Bot Token first." });
+            try {
+                const updates = await fetchTelegramBotUpdates(eff.botToken);
+                let bound = 0;
+                for (const u of updates) {
+                    const msg = u.message || u.edited_message;
+                    if (!msg || !msg.text || !msg.chat) continue;
+                    const text = msg.text.trim();
+                    const chatId = String(msg.chat.id);
+                    const startMatch = text.match(/^\/start\s+(.+)$/i);
+                    const arg = startMatch ? startMatch[1].trim() : text;
+                    if (arg && (arg.includes("@") || /\d{7,}/.test(arg))) {
+                        bound += await linkTelegramChatIdentifier(arg, chatId);
+                    }
+                }
+                res.json({ success: true, updates_checked: updates.length, contacts_linked: bound });
+            } catch (err) {
+                res.status(500).json({ error: err.message });
+            }
+        });
+    });
+
+    app.post("/api/bot/telegram/webhook", async (req, res) => {
+        try {
+            const msg = req.body && (req.body.message || req.body.edited_message);
+            if (msg && msg.text && msg.chat) {
+                const text = String(msg.text).trim();
+                const chatId = String(msg.chat.id);
+                const startMatch = text.match(/^\/start\s+(.+)$/i);
+                const arg = startMatch ? startMatch[1].trim() : text;
+                if (arg && (arg.includes("@") || /\d{7,}/.test(arg))) {
+                    const count = await linkTelegramChatIdentifier(arg, chatId);
+                    getBotConfig((cfg) => {
+                        sendBotMessage({
+                            db,
+                            recipient: arg,
+                            chatId,
+                            message: count > 0
+                                ? `Linked your Telegram to ${arg}. You will now receive School OTP codes here.`
+                                : `Chat ID ${chatId} noted, but ${arg} was not matched in school records yet.`,
+                            category: "BOT_LINK",
+                            cfg
+                        });
+                    });
+                }
+            }
+        } catch (e) {}
+        res.json({ ok: true });
+    });
+
+    app.post("/api/school/bot/send", auth, async (req, res) => {
+        const { to, message, category, chat_id } = req.body;
+        if (!to || !message) return res.status(400).json({ error: "Recipient and message required." });
+        const result = await dispatchSchoolBot({ recipient: to, chatId: chat_id || "", message, category: category || "SHARE_LINK" });
         res.json({ success: result.ok, ...result });
     });
 
-    app.get("/api/school/sms/logs", auth, (req, res) => {
-        db.all(`SELECT * FROM sms_logs ORDER BY id DESC LIMIT 50`, [], (err, rows) => {
+    app.get("/api/school/bot/logs", auth, (req, res) => {
+        db.all(`SELECT * FROM bot_logs ORDER BY id DESC LIMIT 60`, [], (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
             res.json(rows || []);
         });
@@ -2249,7 +2572,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                             res.status(403).json({
                                 blocked: true,
                                 alert_type: "BUDDY_PUNCH",
-                                error: `ANTI-BUDDY-PUNCH BLOCKED: Visitor card ${vCard.card_code} was already used and checked OUT! A new OTP visitor card is required.`
+                                error: `ANTI-BUDDY-PUNCH BLOCKED: Visitor card ${vCard.card_code} was already used and checked OUT! A new visitor pass is required.`
                             });
                         });
                     }
@@ -2286,7 +2609,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
 
                     // Status is ACTIVE -> Check IN
                     db.run(`UPDATE visitor_cards SET status = 'CHECKED_IN', checked_in_at = CURRENT_TIMESTAMP, scanned_by_security = ? WHERE id = ?`, [req.user.id || 0, vCard.id], () => {
-                        logSecurityEvent("VISITOR", vCard.id, vCard.visitor_name, "IN", "OTP-verified visitor checked IN", () => {
+                        logSecurityEvent("VISITOR", vCard.id, vCard.visitor_name, "IN", "Verified visitor checked IN", () => {
                             res.json({
                                 success: true,
                                 action: "IN",
@@ -2697,10 +3020,13 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 const shareUrl = `${buildPublicBase(req)}/share.html?note_id=${noteId}&tenant=${encodeURIComponent(tenant)}`;
 
                 if (notify_parents && class_id) {
-                    db.all(`SELECT DISTINCT parent_phone, first_name FROM students WHERE status != 'REJECTED' AND class_id = ? AND parent_phone IS NOT NULL AND parent_phone != '' LIMIT 30`, [class_id], async (e2, parents) => {
+                    db.all(`SELECT DISTINCT parent_phone, parent_bot_chat_id, first_name FROM students WHERE status != 'REJECTED' AND class_id = ? AND (parent_phone IS NOT NULL OR parent_bot_chat_id IS NOT NULL) LIMIT 30`, [class_id], async (e2, parents) => {
                         if (Array.isArray(parents)) {
                             for (const p of parents) {
-                                await dispatchSchoolSms(p.parent_phone, `Class Notes Shared (${title.trim()}): Open on phone: ${shareUrl}`, "LESSON_NOTE");
+                                const rec = p.parent_phone || p.parent_bot_chat_id || "";
+                                if (rec) {
+                                    await dispatchSchoolBot({ recipient: rec, chatId: p.parent_bot_chat_id || "", message: `Class Notes Shared (${title.trim()}): Open on phone: ${shareUrl}`, category: "LESSON_NOTE" });
+                                }
                             }
                         }
                     });
@@ -2794,40 +3120,82 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
 
     app.post("/api/auth/forgot-password", async (req, res) => {
         const emailRaw = String((req.body && req.body.email) || "").trim().toLowerCase();
+        const phoneRaw = String((req.body && req.body.phone) || "").trim();
         const linRaw = String((req.body && req.body.lin) || "").trim();
         const reqType = String((req.body && req.body.account_type) || "AUTO").toUpperCase();
-        if (!emailRaw && !linRaw) {
-            return res.status(400).json({ error: "Enter your email address (or student LIN) to reset password via Resend." });
+        const delivery = String((req.body && req.body.delivery) || "EMAIL").toUpperCase() === "BOT" ? "BOT" : "EMAIL";
+        const lookupVal = emailRaw || phoneRaw || linRaw;
+
+        if (!lookupVal) {
+            return res.status(400).json({ error: "Enter your Email, Phone Number, Username, or Student LIN." });
         }
+
+        const normPhone = normalizePhoneDigits(phoneRaw || (!lookupVal.includes("@") ? lookupVal : ""));
 
         const findTarget = () => new Promise((resolve) => {
             if (reqType === "STUDENT" || linRaw) {
-                const sql = linRaw
-                    ? `SELECT id, first_name, last_name, email, parent_email, lin, student_id FROM students WHERE UPPER(lin) = UPPER(?) OR UPPER(student_id) = UPPER(?) LIMIT 1`
-                    : `SELECT id, first_name, last_name, email, parent_email, lin, student_id FROM students WHERE LOWER(email) = LOWER(?) LIMIT 1`;
-                return db.get(sql, linRaw ? [linRaw, linRaw] : [emailRaw], (e, st) => {
-                    if (st) return resolve({ account_type: "STUDENT", email: (st.email || st.parent_email || emailRaw || "").toLowerCase(), lin: st.lin || st.student_id, name: `${st.first_name} ${st.last_name}` });
+                const sql = linRaw || !lookupVal.includes("@")
+                    ? `SELECT id, first_name, last_name, email, phone, parent_email, parent_phone, parent_bot_chat_id, lin, student_id FROM students WHERE UPPER(lin) = UPPER(?) OR UPPER(student_id) = UPPER(?) LIMIT 1`
+                    : `SELECT id, first_name, last_name, email, phone, parent_email, parent_phone, parent_bot_chat_id, lin, student_id FROM students WHERE LOWER(email) = LOWER(?) LIMIT 1`;
+                return db.get(sql, linRaw || !lookupVal.includes("@") ? [linRaw || lookupVal, linRaw || lookupVal] : [emailRaw], (e, st) => {
+                    if (st) return resolve({
+                        account_type: "STUDENT",
+                        email: (st.email || st.parent_email || "").toLowerCase(),
+                        phone: normalizePhoneDigits(st.parent_phone || st.phone || ""),
+                        chatId: st.parent_bot_chat_id || "",
+                        lin: st.lin || st.student_id,
+                        name: `${st.first_name} ${st.last_name}`
+                    });
                     resolve(null);
                 });
             }
             if (reqType === "PARENT") {
-                return db.get(`SELECT * FROM parent_accounts WHERE LOWER(email) = LOWER(?) LIMIT 1`, [emailRaw], (e, pa) => {
-                    if (pa) return resolve({ account_type: "PARENT", email: emailRaw, lin: null, name: pa.parent_name || "Parent / Guardian" });
-                    db.get(`SELECT parent_name, parent_email FROM students WHERE LOWER(parent_email) = LOWER(?) LIMIT 1`, [emailRaw], (e2, st) => {
-                        if (st) return resolve({ account_type: "PARENT", email: emailRaw, lin: null, name: st.parent_name || "Parent / Guardian" });
+                const checkParentStudents = () => {
+                    db.all(`SELECT parent_name, parent_email, parent_phone, parent_bot_chat_id FROM students WHERE status != 'REJECTED'`, [], (e2, rows) => {
+                        const hit = (rows || []).find(r =>
+                            (emailRaw && r.parent_email && r.parent_email.toLowerCase() === emailRaw) ||
+                            (normPhone && normalizePhoneDigits(r.parent_phone) === normPhone)
+                        );
+                        if (hit) {
+                            return resolve({
+                                account_type: "PARENT",
+                                email: (hit.parent_email || emailRaw || "").toLowerCase(),
+                                phone: normalizePhoneDigits(hit.parent_phone || "") || normPhone,
+                                chatId: hit.parent_bot_chat_id || "",
+                                lin: null,
+                                name: hit.parent_name || "Parent / Guardian"
+                            });
+                        }
                         resolve(null);
                     });
-                });
+                };
+                if (emailRaw) {
+                    return db.get(`SELECT * FROM parent_accounts WHERE LOWER(email) = LOWER(?) LIMIT 1`, [emailRaw], (e, pa) => {
+                        if (pa) return resolve({ account_type: "PARENT", email: (pa.email || emailRaw).toLowerCase(), phone: pa.phone || normPhone, chatId: pa.bot_chat_id || "", lin: null, name: pa.parent_name || "Parent / Guardian" });
+                        checkParentStudents();
+                    });
+                }
+                if (normPhone) {
+                    return db.get(`SELECT * FROM parent_accounts WHERE phone = ? LIMIT 1`, [normPhone], (e, pa) => {
+                        if (pa) return resolve({ account_type: "PARENT", email: (pa.email || "").toLowerCase(), phone: pa.phone || normPhone, chatId: pa.bot_chat_id || "", lin: null, name: pa.parent_name || "Parent / Guardian" });
+                        checkParentStudents();
+                    });
+                }
+                return resolve(null);
             }
-            // STAFF or AUTO
-            db.get(`SELECT id, first_name, last_name, email FROM users WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1`, [emailRaw, emailRaw], (e, u) => {
-                if (u) return resolve({ account_type: "STAFF", email: (u.email || emailRaw).toLowerCase(), lin: null, name: `${u.first_name} ${u.last_name}` });
-                db.get(`SELECT * FROM parent_accounts WHERE LOWER(email) = LOWER(?) LIMIT 1`, [emailRaw], (e2, pa) => {
-                    if (pa) return resolve({ account_type: "PARENT", email: emailRaw, lin: null, name: pa.parent_name || "Parent / Guardian" });
-                    db.get(`SELECT parent_name, parent_email FROM students WHERE LOWER(parent_email) = LOWER(?) LIMIT 1`, [emailRaw], (e3, stP) => {
-                        if (stP) return resolve({ account_type: "PARENT", email: emailRaw, lin: null, name: stP.parent_name || "Parent / Guardian" });
-                        db.get(`SELECT first_name, last_name, email, lin, student_id FROM students WHERE LOWER(email) = LOWER(?) LIMIT 1`, [emailRaw], (e4, st) => {
-                            if (st) return resolve({ account_type: "STUDENT", email: emailRaw, lin: st.lin || st.student_id, name: `${st.first_name} ${st.last_name}` });
+            // STAFF or AUTO (check users by email/username/phone, then parents, then students)
+            db.get(`SELECT id, first_name, last_name, email, phone, bot_chat_id FROM users WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1`, [lookupVal, lookupVal], (e, u) => {
+                if (u) return resolve({ account_type: "STAFF", email: (u.email || "").toLowerCase(), phone: normalizePhoneDigits(u.phone || ""), chatId: u.bot_chat_id || "", lin: null, name: `${u.first_name} ${u.last_name}` });
+                db.all(`SELECT id, first_name, last_name, email, phone, bot_chat_id FROM users WHERE phone IS NOT NULL`, [], (eU2, uRows) => {
+                    const uPhoneHit = normPhone ? (uRows || []).find(r => normalizePhoneDigits(r.phone) === normPhone) : null;
+                    if (uPhoneHit) return resolve({ account_type: "STAFF", email: (uPhoneHit.email || "").toLowerCase(), phone: normPhone, chatId: uPhoneHit.bot_chat_id || "", lin: null, name: `${uPhoneHit.first_name} ${uPhoneHit.last_name}` });
+                    db.get(`SELECT * FROM parent_accounts WHERE LOWER(email) = LOWER(?) OR phone = ? LIMIT 1`, [emailRaw || "__none__", normPhone || "__none__"], (e2, pa) => {
+                        if (pa) return resolve({ account_type: "PARENT", email: (pa.email || emailRaw).toLowerCase(), phone: pa.phone || normPhone, chatId: pa.bot_chat_id || "", lin: null, name: pa.parent_name || "Parent / Guardian" });
+                        db.all(`SELECT first_name, last_name, email, parent_name, parent_email, parent_phone, parent_bot_chat_id, lin, student_id FROM students WHERE status != 'REJECTED'`, [], (e3, sRows) => {
+                            const pHit = (sRows || []).find(r => (emailRaw && r.parent_email?.toLowerCase() === emailRaw) || (normPhone && normalizePhoneDigits(r.parent_phone) === normPhone));
+                            if (pHit) return resolve({ account_type: "PARENT", email: (pHit.parent_email || emailRaw).toLowerCase(), phone: normalizePhoneDigits(pHit.parent_phone) || normPhone, chatId: pHit.parent_bot_chat_id || "", lin: null, name: pHit.parent_name || "Parent / Guardian" });
+                            const sHit = (sRows || []).find(r => (r.lin && r.lin.toUpperCase() === lookupVal.toUpperCase()) || (r.student_id && r.student_id.toUpperCase() === lookupVal.toUpperCase()) || (emailRaw && r.email?.toLowerCase() === emailRaw));
+                            if (sHit) return resolve({ account_type: "STUDENT", email: (sHit.email || sHit.parent_email || "").toLowerCase(), phone: normalizePhoneDigits(sHit.parent_phone || ""), chatId: sHit.parent_bot_chat_id || "", lin: sHit.lin || sHit.student_id, name: `${sHit.first_name} ${sHit.last_name}` });
                             resolve(null);
                         });
                     });
@@ -2839,9 +3207,6 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         if (!target) {
             return res.status(404).json({ error: "No matching Staff, Parent, or Student account found in this school." });
         }
-        if (!target.email || !target.email.includes("@")) {
-            return res.status(400).json({ error: "No email address is saved on this account. Ask your School Admin to set an email or change your password directly." });
-        }
 
         const token = crypto.randomBytes(24).toString("hex");
         const code = String(Math.floor(100000 + Math.random() * 900000));
@@ -2849,33 +3214,72 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         const tenant = req.tenantPrefix || process.env.SCHOOL_PREFIX || "SCHA";
         const resetLink = `${buildPublicBase(req)}/login.html?reset_token=${token}&tenant=${encodeURIComponent(tenant)}`;
 
+        if (delivery === "EMAIL" && (!target.email || !target.email.includes("@"))) {
+            return res.status(400).json({ error: "No email address saved on this account. Switch Reset Delivery to 'OTP Bot' or ask School Admin to change your password." });
+        }
+
         db.run(
-            `INSERT INTO password_reset_tokens (account_type, email, lin, token, code, expires_at, used) VALUES (?, ?, ?, ?, ?, ?, 0)`,
-            [target.account_type, target.email, target.lin || null, token, code, expiresAt],
+            `INSERT INTO password_reset_tokens (account_type, email, phone, lin, token, code, delivery_channel, expires_at, used) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+            [target.account_type, target.email || null, target.phone || null, target.lin || null, token, code, delivery, expiresAt],
             function(err) {
                 if (err) return res.status(500).json({ error: err.message });
-                getSchoolProfile((school) => {
+                getSchoolProfile(async (school) => {
+                    const sName = school.school_name || "School Management System";
+                    if (delivery === "BOT") {
+                        const recipientLabel = target.phone || target.email || target.lin || target.name;
+                        const msg = `${sName} Password Reset OTP: ${code}\nAccount: ${target.name} (${recipientLabel})\nExpires in 30 mins.`;
+                        const botRes = await dispatchSchoolBot({
+                            recipient: recipientLabel,
+                            chatId: target.chatId || "",
+                            code,
+                            message: msg,
+                            category: "PASSWORD_RESET_OTP",
+                            recipientName: target.name,
+                            schoolName: sName
+                        });
+                        if (!botRes.ok) {
+                            return res.status(502).json({ error: `OTP Bot delivery failed: ${botRes.error || botRes.status}` });
+                        }
+                        return res.json({
+                            success: true,
+                            delivery: "BOT",
+                            account_type: target.account_type,
+                            email: target.email || "",
+                            phone: target.phone || "",
+                            lin: target.lin || "",
+                            provider: botRes.provider,
+                            status: botRes.status,
+                            bot_connect_url: botRes.connectUrl || "",
+                            message: botRes.deliveredLive
+                                ? `Reset OTP sent via ${botRes.provider} Bot for ${recipientLabel}.`
+                                : `Bot Reset OTP generated (${botRes.status}) — view in School Bot Log or connect Telegram Bot.`,
+                            ...(botRes.deliveredLive ? {} : { dev_code: code })
+                        });
+                    }
+
                     getResendConfig(async (resendCfg) => {
                         const mail = await sendPasswordResetEmail({
                             to: target.email,
                             recipientName: target.name,
-                            schoolName: school.school_name || "School Management System",
+                            schoolName: sName,
                             resetLink,
                             resetCode: code,
                             cfg: resendCfg
                         });
                         if (!mail.ok) {
-                            return res.status(502).json({ error: `Resend email failed: ${mail.error || mail.status}` });
+                            return res.status(502).json({ error: `Resend email failed: ${mail.error || mail.status}. You can switch to 'OTP Bot' instead.` });
                         }
                         res.json({
                             success: true,
+                            delivery: "EMAIL",
                             account_type: target.account_type,
                             email: target.email,
+                            phone: target.phone || "",
                             provider: mail.provider,
                             status: mail.status,
                             message: mail.configured
                                 ? `Reset email sent via Resend to ${target.email}.`
-                                : `Resend reset code ready for ${target.email} (set RESEND_API_KEY for live email delivery).`,
+                                : `Resend reset code ready for ${target.email}.`,
                             ...(mail.configured ? {} : { dev_code: code, dev_reset_url: resetLink })
                         });
                     });
@@ -2885,23 +3289,30 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     });
 
     app.post("/api/auth/reset-password", async (req, res) => {
-        const { token, code, email, new_password } = req.body;
+        const { token, code, email, phone, lin, new_password } = req.body;
         if (!new_password || String(new_password).length < 4) {
             return res.status(400).json({ error: "New password must be at least 4 characters." });
         }
-        if (!token && (!code || !email)) {
-            return res.status(400).json({ error: "Provide reset link token OR your email + Resend 6-digit code." });
+        const identEmail = String(email || "").trim();
+        const identPhone = normalizePhoneDigits(phone || (!identEmail.includes("@") ? identEmail : ""));
+        const identLin = String(lin || (!identEmail.includes("@") ? identEmail : "")).trim();
+
+        if (!token && (!code || (!identEmail && !identPhone && !identLin))) {
+            return res.status(400).json({ error: "Provide reset link token OR your Email/Phone/LIN + 6-digit code." });
         }
 
         const sql = token
             ? `SELECT * FROM password_reset_tokens WHERE token = ? AND used = 0 ORDER BY id DESC LIMIT 1`
-            : `SELECT * FROM password_reset_tokens WHERE LOWER(email) = LOWER(?) AND code = ? AND used = 0 ORDER BY id DESC LIMIT 1`;
-        const params = token ? [String(token).trim()] : [String(email).trim(), String(code).trim()];
+            : `SELECT * FROM password_reset_tokens
+               WHERE code = ? AND used = 0
+                 AND (LOWER(COALESCE(email,'')) = LOWER(?) OR COALESCE(phone,'') = ? OR UPPER(COALESCE(lin,'')) = UPPER(?))
+               ORDER BY id DESC LIMIT 1`;
+        const params = token ? [String(token).trim()] : [String(code).trim(), identEmail || "__none__", identPhone || "__none__", identLin || "__none__"];
 
         db.get(sql, params, async (err, row) => {
             if (err) return res.status(500).json({ error: err.message });
             if (!row) return res.status(401).json({ error: "Invalid or already used password reset code/token." });
-            if (new Date(row.expires_at) < new Date()) return res.status(401).json({ error: "Reset token expired. Request a new email." });
+            if (new Date(row.expires_at) < new Date()) return res.status(401).json({ error: "Reset code/token expired. Request a new one." });
 
             const hash = await bcrypt.hash(String(new_password), 10);
             db.run(`UPDATE password_reset_tokens SET used = 1 WHERE id = ?`, [row.id], () => {});
@@ -2916,21 +3327,25 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                     }
                 );
             } else if (row.account_type === "PARENT") {
-                db.get(`SELECT id FROM parent_accounts WHERE LOWER(email) = LOWER(?) LIMIT 1`, [row.email], (eChk, pa) => {
+                const lookupWhere = row.email ? `LOWER(email) = LOWER(?)` : `phone = ?`;
+                const lookupVal = row.email || row.phone;
+                db.get(`SELECT id FROM parent_accounts WHERE ${lookupWhere} LIMIT 1`, [lookupVal], (eChk, pa) => {
                     if (pa) {
-                        db.run(`UPDATE parent_accounts SET password_hash = ?, updated_at = ${dbNowExpr} WHERE id = ?`, [hash, pa.id], (e2) => {
+                        db.run(`UPDATE parent_accounts SET password_hash = ?, email = COALESCE(email, ?), phone = COALESCE(phone, ?), updated_at = ${dbNowExpr} WHERE id = ?`, [hash, row.email || null, row.phone || null, pa.id], (e2) => {
                             if (e2) return res.status(500).json({ error: e2.message });
-                            res.json({ success: true, account_type: "PARENT", message: "Parent password updated! Sign in with your Email & new password." });
+                            res.json({ success: true, account_type: "PARENT", message: "Parent password updated! Sign in with your Number or Email & new password." });
                         });
                     } else {
-                        db.run(`INSERT INTO parent_accounts (email, password_hash, parent_name, updated_at) VALUES (?, ?, 'Parent', ${dbNowExpr})`, [row.email.toLowerCase(), hash], (e2) => {
+                        db.run(`INSERT INTO parent_accounts (email, phone, password_hash, parent_name, updated_at) VALUES (?, ?, ?, 'Parent', ${dbNowExpr})`, [row.email ? row.email.toLowerCase() : null, row.phone || null, hash], (e2) => {
                             if (e2) return res.status(500).json({ error: e2.message });
-                            res.json({ success: true, account_type: "PARENT", message: "Parent password saved! Sign in with your Email & password." });
+                            res.json({ success: true, account_type: "PARENT", message: "Parent password saved! Sign in with your Number or Email & password." });
                         });
                     }
                 });
             } else {
-                db.run(`UPDATE users SET password = ? WHERE LOWER(email) = LOWER(?)`, [hash, row.email], (e2) => {
+                const staffWhere = row.email ? `LOWER(email) = LOWER(?)` : `phone LIKE ?`;
+                const staffParam = row.email ? row.email : `%${row.phone}`;
+                db.run(`UPDATE users SET password = ? WHERE ${staffWhere}`, [hash, staffParam], (e2) => {
                     if (e2) return res.status(500).json({ error: e2.message });
                     res.json({ success: true, account_type: "STAFF", message: "Staff password updated! Sign in with your Email & new password." });
                 });

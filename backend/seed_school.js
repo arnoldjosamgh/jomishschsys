@@ -219,6 +219,24 @@ function runSchemaMigrations(db, asyncLocalStorage, schemaName, isPostgres, reso
                 tasks.push(cb => db.run("INSERT INTO system_info (key,value) VALUES ('version','216') ON CONFLICT (key) DO UPDATE SET value='216'", [], () => cb(null)));
             }
 
+            if (v < 217) {
+                const pkCol = isPostgres ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+                const tsCol = isPostgres ? 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : 'DATETIME DEFAULT CURRENT_TIMESTAMP';
+                [
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS bot_chat_id TEXT",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS parent_bot_chat_id TEXT",
+                    "ALTER TABLE parent_accounts ADD COLUMN IF NOT EXISTS bot_chat_id TEXT",
+                    "ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS phone TEXT",
+                    "ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS delivery_channel TEXT DEFAULT 'EMAIL'"
+                ].forEach(sql => tasks.push(cb => db.run(sql, [], () => cb(null))));
+                tasks.push(cb => db.run(
+                    `CREATE TABLE IF NOT EXISTS bot_logs (id ${pkCol}, recipient TEXT, channel TEXT DEFAULT 'bot-console', category TEXT DEFAULT 'OTP', code TEXT, message TEXT, provider TEXT, status TEXT, provider_response TEXT, created_at ${tsCol})`,
+                    [],
+                    () => cb(null)
+                ));
+                tasks.push(cb => db.run("INSERT INTO system_info (key,value) VALUES ('version','217') ON CONFLICT (key) DO UPDATE SET value='217'", [], () => cb(null)));
+            }
+
             if (tasks.length === 0) {
                 console.log(`[SEED] "${schemaName}" is fully migrated.`);
                 return resolve();

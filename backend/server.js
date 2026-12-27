@@ -240,7 +240,7 @@ app.use((req, res, next) => {
     prefix = String(req.query.tenant).trim().replace(/[^a-zA-Z0-9_]/g, "");
   } else if (req.body && req.body.prefix) {
     prefix = String(req.body.prefix).trim();
-  } else if (req.path.startsWith("/api/parent/") || req.path.startsWith("/api/student/") || req.path.startsWith("/api/auth/") || req.path.startsWith("/api/security/") || req.path.startsWith("/api/school/public/")) {
+  } else if (req.path.startsWith("/api/parent/") || req.path.startsWith("/api/student/") || req.path.startsWith("/api/auth/") || req.path.startsWith("/api/bot/") || req.path.startsWith("/api/security/") || req.path.startsWith("/api/school/public/")) {
     prefix = db.createCompanySchema ? (process.env.SCHOOL_PREFIX || "TSCH") : "public";
   }
 

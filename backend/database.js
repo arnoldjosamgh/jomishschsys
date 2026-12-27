@@ -68,7 +68,7 @@ if (process.env.DATABASE_URL) {
 }
 
 let db;
-const CURRENT_VERSION = 216;
+const CURRENT_VERSION = 217;
 
 if (config.dbType === 'postgres') {
     const poolConfig = { ...config.postgres, max: 100, idleTimeoutMillis: 30000 };
@@ -620,17 +620,32 @@ const schema = [
         phone TEXT,
         password_hash TEXT,
         parent_name TEXT,
+        bot_chat_id TEXT,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`,
     `CREATE TABLE IF NOT EXISTS password_reset_tokens (
         id SERIAL PRIMARY KEY,
         account_type TEXT,
         email TEXT,
+        phone TEXT,
         lin TEXT,
         token TEXT UNIQUE,
         code TEXT,
+        delivery_channel TEXT DEFAULT 'EMAIL',
         expires_at TEXT,
         used INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS bot_logs (
+        id SERIAL PRIMARY KEY,
+        recipient TEXT,
+        channel TEXT DEFAULT 'bot-console',
+        category TEXT DEFAULT 'OTP',
+        code TEXT,
+        message TEXT,
+        provider TEXT,
+        status TEXT,
+        provider_response TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`,
     `CREATE TABLE IF NOT EXISTS school_tests (
@@ -831,6 +846,18 @@ function runMigrations(fromVersion) {
         const tsCol = isPg ? 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : 'DATETIME DEFAULT CURRENT_TIMESTAMP';
         db.run(`CREATE TABLE IF NOT EXISTS media_assets (id ${pkCol}, asset_key TEXT UNIQUE NOT NULL, folder TEXT DEFAULT 'general', file_name TEXT, mime_type TEXT, size_bytes INTEGER DEFAULT 0, data_base64 TEXT, storage_provider TEXT DEFAULT 'system-db', external_url TEXT, uploaded_by TEXT, created_at ${tsCol})`, [], () => {});
         db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "216"]);
+    }
+    if (fromVersion < 217) {
+        const isPg = config.dbType === 'postgres';
+        const pkCol = isPg ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        const tsCol = isPg ? 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : 'DATETIME DEFAULT CURRENT_TIMESTAMP';
+        db.run('ALTER TABLE users ADD COLUMN bot_chat_id TEXT', [], () => {});
+        db.run('ALTER TABLE students ADD COLUMN parent_bot_chat_id TEXT', [], () => {});
+        db.run('ALTER TABLE parent_accounts ADD COLUMN bot_chat_id TEXT', [], () => {});
+        db.run('ALTER TABLE password_reset_tokens ADD COLUMN phone TEXT', [], () => {});
+        db.run('ALTER TABLE password_reset_tokens ADD COLUMN delivery_channel TEXT DEFAULT \'EMAIL\'', [], () => {});
+        db.run(`CREATE TABLE IF NOT EXISTS bot_logs (id ${pkCol}, recipient TEXT, channel TEXT DEFAULT 'bot-console', category TEXT DEFAULT 'OTP', code TEXT, message TEXT, provider TEXT, status TEXT, provider_response TEXT, created_at ${tsCol})`, [], () => {});
+        db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "217"]);
     }
 }
 

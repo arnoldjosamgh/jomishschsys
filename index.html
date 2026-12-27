@@ -2168,7 +2168,7 @@
                 onclick="switchDosTab('onboarding', this)">SCHOOL ONBOARDING (TECH)</button>
               <button class="pill-btn" onclick="switchDosTab('teachers', this)">TEACHERS &amp; TIMETABLE</button>
               <button class="pill-btn" onclick="switchDosTab('performance', this)">PERFORMANCE</button>
-              <button class="pill-btn" onclick="switchDosTab('notices', this)">NOTICES &amp; SMS</button>
+              <button class="pill-btn" onclick="switchDosTab('notices', this)">NOTICES &amp; BOT</button>
             </div>
           </div>
         </div>
@@ -2531,7 +2531,7 @@
             </div>
           </div>
 
-          <!-- DOS NOTICES & SMS DISPATCH -->
+          <!-- DOS NOTICES & BOT DISPATCH -->
           <div id="dos-tab-notices" style="display:none;">
             <div class="two-col-grid">
               <div class="panel-card">
@@ -2545,21 +2545,21 @@
               </div>
 
               <div class="panel-card">
-                <h3 style="margin-bottom:12px; font-weight:900;">Send Direct SMS / Share School Link</h3>
+                <h3 style="margin-bottom:12px; font-weight:900;">Send Message / Share Link via Bot</h3>
                 <div style="display:flex; flex-direction:column; gap:10px;">
-                  <input type="tel" id="dos-sms-to" class="field-input" placeholder="Recipient Phone (e.g. 0772123456)">
-                  <textarea id="dos-sms-msg" class="field-input" style="height:90px; padding:10px;"
+                  <input type="text" id="dos-bot-to" class="field-input" placeholder="Recipient Phone, Chat ID, or Label">
+                  <textarea id="dos-bot-msg" class="field-input" style="height:90px; padding:10px;"
                     placeholder="Type parent message, visitation card link, or school notice..."></textarea>
                   <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <button class="btn-emerald" onclick="dosSendCustomSms()">Send SMS Now</button>
-                    <button class="btn-dark" onclick="loadSmsLogs()">Refresh SMS Logs</button>
+                    <button class="btn-emerald" onclick="dosSendBotMessage()">Send via Bot</button>
+                    <button class="btn-dark" onclick="loadBotLogs()">Refresh Bot Logs</button>
                   </div>
                 </div>
               </div>
             </div>
 
             <div class="panel-card" style="margin-top:16px;">
-              <h3 style="margin-bottom:10px; font-weight:900;">SMS Delivery Audit Log (OTPs, Notes, Links &amp; Cards)
+              <h3 style="margin-bottom:10px; font-weight:900;">School OTP &amp; Notification Bot Delivery Log
               </h3>
               <div class="table-container">
                 <table class="student-table">
@@ -2573,7 +2573,7 @@
                       <th>MESSAGE</th>
                     </tr>
                   </thead>
-                  <tbody id="dos-sms-logs-tbody"></tbody>
+                  <tbody id="dos-bot-logs-tbody"></tbody>
                 </table>
               </div>
             </div>
@@ -2740,22 +2740,50 @@
             </div>
 
             <div class="panel-card" style="margin-top:16px;">
-              <h3 style="margin-bottom:6px; font-weight:900;">SMS Gateway Integration</h3>
-              <div
-                style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap:10px; margin-top:10px;">
-                <select id="ob-sms-provider" class="field-input">
-                  <option value="log">Sandbox / Local SMS Log</option>
-                  <option value="africastalking">Africa's Talking SMS API</option>
-                  <option value="twilio">Twilio Programmable SMS</option>
-                  <option value="http">Custom HTTP SMS Gateway URL</option>
-                </select>
-                <input type="text" id="ob-sms-user" class="field-input" placeholder="API Username / Twilio SID">
-                <input type="password" id="ob-sms-key" class="field-input" placeholder="API Key / Token">
-                <input type="text" id="ob-sms-sender" class="field-input" placeholder="Sender ID">
-                <input type="url" id="ob-sms-url" class="field-input" placeholder="Custom HTTP URL">
+              <h3 style="margin-bottom:4px; font-weight:900;">WhatsApp OTP Bot (Just Add Your School WhatsApp Number)</h3>
+              <p style="font-size:12px; color:var(--text-muted); margin-bottom:12px;">Enter the School WhatsApp Number below, click <strong>Connect WhatsApp Number</strong>, and enter the 8-digit pairing code (or scan QR) once in <strong>WhatsApp &rarr; Linked Devices</strong>. All Parent Login OTPs, Password Reset OTPs, and School Links will be sent automatically from that WhatsApp number.</p>
+
+              <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+                <input type="tel" id="ob-wa-school-number" class="field-input" style="flex:1; min-width:220px;" placeholder="School WhatsApp Number (e.g. 256770123456 or 0770123456)">
+                <button class="btn-emerald" onclick="connectSchoolWhatsAppNumber(false)">Connect WhatsApp Number</button>
+                <button class="btn-dark btn-sm" onclick="connectSchoolWhatsAppNumber(true)">New Code</button>
+                <button class="btn-danger btn-sm" onclick="disconnectSchoolWhatsApp()">Disconnect</button>
               </div>
-              <button class="btn-emerald" style="margin-top:12px;" onclick="saveOnboardingSmsConfig()">Save SMS Gateway
-                Settings</button>
+
+              <div id="ob-wa-pairing-box" style="display:none; background:var(--surface-inset); border:1px solid var(--border-soft); border-radius:14px; padding:14px; margin-bottom:14px;">
+                <div style="display:flex; gap:18px; align-items:center; flex-wrap:wrap;">
+                  <div style="flex:1; min-width:220px;">
+                    <div style="font-size:11px; font-weight:800; color:var(--accent-orange); text-transform:uppercase;">8-Digit WhatsApp Pairing Code</div>
+                    <div id="ob-wa-pairing-code" style="font-size:28px; font-weight:900; letter-spacing:4px; margin:6px 0; user-select:all;">---- ----</div>
+                    <div style="font-size:12px; color:var(--text-muted);">On the school phone: Open <strong>WhatsApp &rarr; Menu/Settings &rarr; Linked Devices &rarr; Link a Device &rarr; Link with phone number instead</strong> and enter this code.</div>
+                  </div>
+                  <canvas id="ob-wa-qr-canvas" width="140" height="140" style="display:none; background:#fff; padding:6px; border-radius:12px;"></canvas>
+                </div>
+              </div>
+
+              <details style="margin-top:8px;">
+                <summary style="cursor:pointer; font-size:12px; font-weight:800; color:var(--text-muted);">Advanced Bot Options (Telegram / Webhook / Console Fallback)</summary>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap:10px; margin-top:10px;">
+                  <select id="ob-bot-provider" class="field-input">
+                    <option value="whatsapp_web">School WhatsApp Number Bot (Recommended)</option>
+                    <option value="console">Built-in Bot Console Log</option>
+                    <option value="telegram">Telegram Bot API (@BotFather)</option>
+                    <option value="whatsapp">WhatsApp Cloud API (Meta Graph)</option>
+                    <option value="webhook">Custom Webhook Bot (n8n / Make)</option>
+                  </select>
+                  <input type="text" id="ob-bot-username" class="field-input" placeholder="Telegram Bot Username (optional)">
+                  <input type="password" id="ob-bot-token" class="field-input" placeholder="Bot Token / Meta Token (optional)">
+                  <input type="text" id="ob-bot-chat-id" class="field-input" placeholder="Default Admin Chat ID (optional)">
+                  <input type="text" id="ob-bot-phone-id" class="field-input" placeholder="Meta Phone Number ID (optional)">
+                  <input type="url" id="ob-bot-webhook-url" class="field-input" placeholder="Webhook URL (optional)">
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px;">
+                  <button class="btn-dark btn-sm" onclick="saveOnboardingBotConfig()">Save Advanced Bot Settings</button>
+                  <button class="btn-dark btn-sm" onclick="testOnboardingBotConfig()">Test Active Bot</button>
+                  <button class="btn-primary btn-sm" onclick="syncTelegramBotContacts()">Sync Telegram Users</button>
+                </div>
+              </details>
+              <div id="ob-bot-status" style="font-size:12px; font-weight:800; color:var(--text-muted); margin-top:10px;"></div>
             </div>
 
             <div class="panel-card" style="margin-top:16px;">
@@ -2860,7 +2888,7 @@
                   <input type="url" id="tn-url" class="field-input" placeholder="Or External Notes / Video Link">
                   <label
                     style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:800; color:var(--accent-orange); cursor:pointer;">
-                    <input type="checkbox" id="tn-notify-sms" checked> Notify Class Parents via SMS with Phone Link
+                    <input type="checkbox" id="tn-notify-sms" checked> Notify Class Parents via Bot with Phone Link
                   </label>
                   <button class="btn-primary" onclick="saveTeacherLessonNote()">Save Notes &amp; Publish to
                     Phone</button>
@@ -2884,8 +2912,7 @@
                     onclick="copyShareLink(document.getElementById('tn-phone-link-url').value, this)">Copy Phone
                     Link</button>
                   <button class="btn-emerald"
-                    onclick="promptSmsShare(document.getElementById('tn-phone-link-url').value, 'Class Notes')">SMS
-                    Phone Link</button>
+                    onclick="promptSmsShare(document.getElementById('tn-phone-link-url').value, 'Class Notes')">Send Link via Bot</button>
                   <a id="tn-open-phone-btn" href="#" target="_blank" rel="noopener" class="btn-primary"
                     style="text-decoration:none; display:inline-flex; align-items:center;">Open Reader</a>
                 </div>
@@ -3292,7 +3319,7 @@
     <div class="modal-drawer" id="finance-sub-modal-body"></div>
   </div>
 
-  <script src="/app_architecture.js?v=15"></script>
+  <script src="/app_architecture.js?v=17"></script>
 </body>
 
 </html>
