@@ -337,18 +337,30 @@ function saveBentoLayout(notify) {
   const board = document.getElementById('dos-bento-board');
   if (!board) return;
   const order = Array.from(board.querySelectorAll('.bento-widget')).map(w => w.getAttribute('data-bento-id'));
-  localStorage.setItem('jomish_pc_bento_order', JSON.stringify(order));
-  if (notify) pushToastStack('Layout Saved', 'Bento widget arrangement saved for desktop.');
+  try {
+    localStorage.setItem('jomish_pc_bento_order', JSON.stringify(order));
+  } catch (e) {}
+  if (notify) {
+    if (document.getElementById('page-dos') && !document.getElementById('page-dos').classList.contains('active')) {
+      navigateModule('page-dos', 'overview');
+    }
+    pushToastStack('Layout Saved', 'Bento widget arrangement saved for desktop.');
+  }
 }
 
 function resetBentoLayout() {
   const board = document.getElementById('dos-bento-board');
   if (!board) return;
-  localStorage.removeItem('jomish_pc_bento_order');
+  try {
+    localStorage.removeItem('jomish_pc_bento_order');
+  } catch (e) {}
   DEFAULT_BENTO_ORDER.forEach(id => {
     const w = board.querySelector(`[data-bento-id="${id}"]`);
     if (w) board.appendChild(w);
   });
+  if (document.getElementById('page-dos') && !document.getElementById('page-dos').classList.contains('active')) {
+    navigateModule('page-dos', 'overview');
+  }
   pushToastStack('Layout Reset', 'Desktop Bento cards restored to default.');
 }
 
@@ -359,28 +371,73 @@ function initBentoDragDrop() {
   applySavedBentoLayout();
 
   let draggedEl = null;
+
+  const clearTargets = () => {
+    board.querySelectorAll('.bento-widget.is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
+  };
+
+  const placeWidget = (targetWidget, clientX, clientY) => {
+    if (!draggedEl || draggedEl === targetWidget) return;
+    const rect = targetWidget.getBoundingClientRect();
+    const isSameRow = Math.abs((draggedEl.getBoundingClientRect().top) - rect.top) < 40;
+    const after = isSameRow
+      ? (clientX - rect.left) > rect.width / 2
+      : (clientY - rect.top) > rect.height / 2;
+    if (after) targetWidget.after(draggedEl);
+    else targetWidget.before(draggedEl);
+  };
+
   board.querySelectorAll('.bento-widget').forEach(widget => {
     const grip = widget.querySelector('.bento-grip');
     if (grip) {
+      grip.setAttribute('draggable', 'true');
+      grip.style.cursor = 'grab';
       grip.addEventListener('dragstart', (e) => {
         draggedEl = widget;
         widget.classList.add('is-dragging');
-        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          try { e.dataTransfer.setData('text/plain', widget.getAttribute('data-bento-id') || 'bento'); } catch (err) {}
+          try {
+            const wRect = widget.getBoundingClientRect();
+            e.dataTransfer.setDragImage(widget, Math.min(wRect.width / 2, 120), 24);
+          } catch (err) {}
+        }
       });
       grip.addEventListener('dragend', () => {
+        clearTargets();
         widget.classList.remove('is-dragging');
         draggedEl = null;
         saveBentoLayout(false);
       });
     }
+
     widget.addEventListener('dragover', (e) => {
-      e.preventDefault();
       if (!draggedEl || draggedEl === widget) return;
-      const rect = widget.getBoundingClientRect();
-      const after = (e.clientY - rect.top) > rect.height / 2;
-      if (after) widget.after(draggedEl);
-      else widget.before(draggedEl);
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      clearTargets();
+      widget.classList.add('is-drop-target');
     });
+
+    widget.addEventListener('dragleave', () => {
+      widget.classList.remove('is-drop-target');
+    });
+
+    widget.addEventListener('drop', (e) => {
+      if (!draggedEl || draggedEl === widget) return;
+      e.preventDefault();
+      placeWidget(widget, e.clientX, e.clientY);
+      clearTargets();
+      draggedEl.classList.remove('is-dragging');
+      draggedEl = null;
+      saveBentoLayout(false);
+      pushToastStack('Card Moved', 'Bento layout updated and saved.');
+    });
+  });
+
+  board.addEventListener('dragover', (e) => {
+    if (draggedEl) e.preventDefault();
   });
 }
 
@@ -1579,7 +1636,7 @@ function switchDosTab(tabName, btnEl) {
     alert('School Onboarding is restricted to System Tech only.');
     tabName = 'overview';
   }
-  ['overview', 'onboarding', 'teachers', 'performance', 'notices'].forEach(t => {
+  ['overview', 'onboarding', 'teachers', 'curriculum', 'performance', 'notices'].forEach(t => {
     const el = document.getElementById('dos-tab-' + t);
     if (el) el.style.display = t === tabName ? 'block' : 'none';
   });
@@ -1591,6 +1648,8 @@ function switchDosTab(tabName, btnEl) {
     loadSchoolOnboardingTab();
   } else if (tabName === 'teachers') {
     loadDosTeachersAndTimetable();
+  } else if (tabName === 'curriculum') {
+    loadDosCurriculumTab();
   } else if (tabName === 'performance') {
     dosLoadPerformanceAndNotes();
   } else if (tabName === 'notices') {
@@ -2684,7 +2743,7 @@ async function startTeacherClass(classId, subjectId, className, subjectName) {
   loadActiveClassNotesAndBooks();
   loadPublishedTests(classId);
 
-  const res = await apiFetch(`/api/school/teacher/class-students?class_id=${encodeURIComponent(classId)}`);
+  const res = await apiFetch(`/api/school/teacher/class-students?class_id=${encodeURIComponent(classId)}${subjectId ? `&subject_id=${encodeURIComponent(subjectId)}` : ''}`);
   const tbody = document.getElementById('teacher-rollcall-tbody');
   if (!res.ok) {
     const err = await res.json();
@@ -3966,5 +4025,170 @@ async function submitStudentTest(testId, qCount) {
   closeStudentTestModal();
   alert(`Submitted! Score: ${data.score} / ${data.max_score} (${data.status})`);
   loadStudentDashboard();
+}
+
+// ============================================================================
+// DOS CURRICULUM, CLASS SUBJECTS & STUDENT SUBJECT ENROLLMENT (MAX 10 / 8 CORE)
+// ============================================================================
+let curAllSubjects = [];
+let curClassOffered = [];
+let curClassStudents = [];
+
+async function seedCurriculumSubjects() {
+  const res = await apiFetch('/api/school/subjects/seed-curriculum', { method: 'POST', body: JSON.stringify({}) });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Could not seed curriculum subjects.');
+  pushToastStack('Curriculum Seeded', `Loaded ${data.total_curriculum} level subjects (${data.added} newly added).`);
+  await loadDosCurriculumTab();
+}
+
+async function loadDosCurriculumTab() {
+  const classSel = document.getElementById('cur-class-select');
+  if (!classSel) return;
+  const [cRes, sRes] = await Promise.all([
+    apiFetch('/api/school/classes'),
+    apiFetch('/api/school/subjects')
+  ]);
+  const classes = cRes.ok ? await cRes.json() : [];
+  curAllSubjects = sRes.ok ? await sRes.json() : [];
+  const prevVal = classSel.value;
+  classSel.innerHTML = classes.map(c => `<option value="${c.id}" data-level="${escapeHtml(c.level_category || '')}">${escapeHtml(c.name)}</option>`).join('');
+  if (prevVal && classes.some(c => String(c.id) === String(prevVal))) classSel.value = prevVal;
+  if (classes.length > 0) await loadCurriculumForClass();
+}
+
+async function loadCurriculumForClass() {
+  const classSel = document.getElementById('cur-class-select');
+  const box = document.getElementById('cur-class-subjects-list');
+  const stuSel = document.getElementById('cur-student-select');
+  if (!classSel || !box || !classSel.value) return;
+  const classId = classSel.value;
+  const levelCat = classSel.options[classSel.selectedIndex]?.getAttribute('data-level') || '';
+
+  const [csRes, stRes] = await Promise.all([
+    apiFetch(`/api/school/class-subjects?class_id=${encodeURIComponent(classId)}`),
+    apiFetch(`/api/school/students?class_id=${encodeURIComponent(classId)}`)
+  ]);
+  curClassOffered = csRes.ok ? await csRes.json() : [];
+  curClassStudents = stRes.ok ? await stRes.json() : [];
+
+  const offeredMap = new Map(curClassOffered.map(x => [Number(x.subject_id), Number(x.is_core) === 1]));
+  const relevant = curAllSubjects.filter(s => !s.level || !levelCat || s.level.toLowerCase() === levelCat.toLowerCase() || offeredMap.has(Number(s.id)));
+
+  box.innerHTML = relevant.map(s => {
+    const isOffered = offeredMap.has(Number(s.id));
+    const isCore = isOffered ? offeredMap.get(Number(s.id)) : Number(s.is_core) === 1;
+    return `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:var(--surface-inset); border-radius:10px; font-size:12px;">
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; flex:1;">
+          <input type="checkbox" class="cur-class-cb" value="${s.id}" ${isOffered ? 'checked' : ''} onchange="updateCurClassCount()">
+          <span><strong>${escapeHtml(s.name)}</strong> <span style="color:var(--text-muted);">(${escapeHtml(s.code || '-')})</span></span>
+        </label>
+        <label style="display:flex; align-items:center; gap:5px; font-size:11px; font-weight:800; color:var(--accent-orange); cursor:pointer;">
+          <input type="checkbox" class="cur-core-cb" data-sid="${s.id}" ${isCore ? 'checked' : ''}> Core
+        </label>
+      </div>
+    `;
+  }).join('') || '<div style="font-size:12px; color:var(--text-muted);">No subjects found for this level. Click "Seed Full Curriculum Subjects" above.</div>';
+  updateCurClassCount();
+
+  if (stuSel) {
+    stuSel.innerHTML = curClassStudents.map(st => `<option value="${st.id}">${escapeHtml(st.first_name)} ${escapeHtml(st.last_name)} (${escapeHtml(st.student_id || st.lin || '')})</option>`).join('') || '<option value="">No students in class</option>';
+    if (curClassStudents.length > 0) await loadCurriculumForStudent();
+    else {
+      const sBox = document.getElementById('cur-student-subjects-list');
+      if (sBox) sBox.innerHTML = '<div style="font-size:12px; color:var(--text-muted);">Enroll students in this class first.</div>';
+    }
+  }
+}
+
+function updateCurClassCount() {
+  const checked = document.querySelectorAll('.cur-class-cb:checked').length;
+  const el = document.getElementById('cur-class-count');
+  if (el) el.textContent = `${checked} subjects offered`;
+}
+
+async function saveClassCurriculumSubjects() {
+  const class_id = Number(document.getElementById('cur-class-select')?.value || 0);
+  if (!class_id) return alert('Select a class first.');
+  const subjects = [];
+  document.querySelectorAll('.cur-class-cb:checked').forEach(cb => {
+    const sid = Number(cb.value);
+    const coreEl = document.querySelector(`.cur-core-cb[data-sid="${sid}"]`);
+    subjects.push({ subject_id: sid, is_core: Boolean(coreEl && coreEl.checked) });
+  });
+  const res = await apiFetch('/api/school/class-subjects', {
+    method: 'POST',
+    body: JSON.stringify({ class_id, subjects })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to save class subjects.');
+  pushToastStack('Class Subjects Saved', `${data.saved} subjects configured for this class.`);
+  await loadCurriculumForClass();
+}
+
+async function loadCurriculumForStudent() {
+  const student_id = Number(document.getElementById('cur-student-select')?.value || 0);
+  const box = document.getElementById('cur-student-subjects-list');
+  if (!box) return;
+  if (!student_id) {
+    box.innerHTML = '<div style="font-size:12px; color:var(--text-muted);">Select a student to assign subjects.</div>';
+    return;
+  }
+  const res = await apiFetch(`/api/school/student-subjects?student_id=${encodeURIComponent(student_id)}`);
+  const enrolled = res.ok ? await res.json() : [];
+  const enrolledSet = new Set(enrolled.map(e => Number(e.subject_id)));
+  const hasSaved = enrolled.length > 0;
+
+  if (curClassOffered.length === 0) {
+    box.innerHTML = '<div style="font-size:12px; color:var(--text-muted);">Save Class Subjects on the left first, then assign student subjects here.</div>';
+    updateCurStudentCount();
+    return;
+  }
+
+  box.innerHTML = curClassOffered.map(s => {
+    const isCore = Number(s.is_core) === 1;
+    const isChecked = isCore || (hasSaved ? enrolledSet.has(Number(s.subject_id)) : false);
+    return `
+      <label style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:var(--surface-inset); border-radius:10px; font-size:12px; cursor:pointer;">
+        <span style="display:flex; align-items:center; gap:8px;">
+          <input type="checkbox" class="cur-stu-cb" value="${s.subject_id}" data-core="${isCore ? '1' : '0'}" ${isChecked ? 'checked' : ''} onchange="onCurStudentCbChange(this)">
+          <strong>${escapeHtml(s.name)}</strong>
+        </span>
+        <span class="badge-pill ${isCore ? 'badge-warn' : 'badge-info'}">${isCore ? 'CORE' : 'ELECTIVE'}</span>
+      </label>
+    `;
+  }).join('');
+  updateCurStudentCount();
+}
+
+function onCurStudentCbChange(cb) {
+  const max = 10;
+  const checked = document.querySelectorAll('.cur-stu-cb:checked');
+  if (checked.length > max) {
+    cb.checked = false;
+    alert(`Maximum ${max} subjects allowed per student.`);
+  }
+  updateCurStudentCount();
+}
+
+function updateCurStudentCount() {
+  const count = document.querySelectorAll('.cur-stu-cb:checked').length;
+  const el = document.getElementById('cur-student-count');
+  if (el) el.textContent = `${count} / 10 selected`;
+}
+
+async function saveStudentCurriculumSubjects() {
+  const student_id = Number(document.getElementById('cur-student-select')?.value || 0);
+  const class_id = Number(document.getElementById('cur-class-select')?.value || 0);
+  if (!student_id) return alert('Select a student first.');
+  const subject_ids = Array.from(document.querySelectorAll('.cur-stu-cb:checked')).map(cb => Number(cb.value));
+  const res = await apiFetch('/api/school/student-subjects', {
+    method: 'POST',
+    body: JSON.stringify({ student_id, class_id, subject_ids, max_subjects: 10 })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Could not save student subjects.');
+  pushToastStack('Student Subjects Saved', `Saved ${data.saved} / ${data.max_subjects} subjects for this student.`);
 }
 

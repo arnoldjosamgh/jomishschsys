@@ -237,6 +237,16 @@ function runSchemaMigrations(db, asyncLocalStorage, schemaName, isPostgres, reso
                 tasks.push(cb => db.run("INSERT INTO system_info (key,value) VALUES ('version','217') ON CONFLICT (key) DO UPDATE SET value='217'", [], () => cb(null)));
             }
 
+            if (v < 218) {
+                const pkCol = isPostgres ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+                [
+                    "ALTER TABLE subjects ADD COLUMN IF NOT EXISTS is_core INTEGER DEFAULT 0",
+                    `CREATE TABLE IF NOT EXISTS class_subjects (id ${pkCol}, class_id INTEGER NOT NULL, subject_id INTEGER NOT NULL, is_core INTEGER DEFAULT 0, UNIQUE(class_id, subject_id))`,
+                    `CREATE TABLE IF NOT EXISTS student_subjects (id ${pkCol}, student_id INTEGER NOT NULL, class_id INTEGER, subject_id INTEGER NOT NULL, is_core INTEGER DEFAULT 0, UNIQUE(student_id, subject_id))`
+                ].forEach(sql => tasks.push(cb => db.run(sql, [], () => cb(null))));
+                tasks.push(cb => db.run("INSERT INTO system_info (key,value) VALUES ('version','218') ON CONFLICT (key) DO UPDATE SET value='218'", [], () => cb(null)));
+            }
+
             if (tasks.length === 0) {
                 console.log(`[SEED] "${schemaName}" is fully migrated.`);
                 return resolve();

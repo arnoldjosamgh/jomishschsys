@@ -68,7 +68,7 @@ if (process.env.DATABASE_URL) {
 }
 
 let db;
-const CURRENT_VERSION = 217;
+const CURRENT_VERSION = 218;
 
 if (config.dbType === 'postgres') {
     const poolConfig = { ...config.postgres, max: 100, idleTimeoutMillis: 30000 };
@@ -648,6 +648,21 @@ const schema = [
         provider_response TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`,
+    `CREATE TABLE IF NOT EXISTS class_subjects (
+        id SERIAL PRIMARY KEY,
+        class_id INTEGER NOT NULL,
+        subject_id INTEGER NOT NULL,
+        is_core INTEGER DEFAULT 0,
+        UNIQUE(class_id, subject_id)
+    )`,
+    `CREATE TABLE IF NOT EXISTS student_subjects (
+        id SERIAL PRIMARY KEY,
+        student_id INTEGER NOT NULL,
+        class_id INTEGER,
+        subject_id INTEGER NOT NULL,
+        is_core INTEGER DEFAULT 0,
+        UNIQUE(student_id, subject_id)
+    )`,
     `CREATE TABLE IF NOT EXISTS school_tests (
         id SERIAL PRIMARY KEY,
         title TEXT NOT NULL,
@@ -858,6 +873,14 @@ function runMigrations(fromVersion) {
         db.run('ALTER TABLE password_reset_tokens ADD COLUMN delivery_channel TEXT DEFAULT \'EMAIL\'', [], () => {});
         db.run(`CREATE TABLE IF NOT EXISTS bot_logs (id ${pkCol}, recipient TEXT, channel TEXT DEFAULT 'bot-console', category TEXT DEFAULT 'OTP', code TEXT, message TEXT, provider TEXT, status TEXT, provider_response TEXT, created_at ${tsCol})`, [], () => {});
         db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "217"]);
+    }
+    if (fromVersion < 218) {
+        const isPg = config.dbType === 'postgres';
+        const pkCol = isPg ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        db.run('ALTER TABLE subjects ADD COLUMN is_core INTEGER DEFAULT 0', [], () => {});
+        db.run(`CREATE TABLE IF NOT EXISTS class_subjects (id ${pkCol}, class_id INTEGER NOT NULL, subject_id INTEGER NOT NULL, is_core INTEGER DEFAULT 0, UNIQUE(class_id, subject_id))`, [], () => {});
+        db.run(`CREATE TABLE IF NOT EXISTS student_subjects (id ${pkCol}, student_id INTEGER NOT NULL, class_id INTEGER, subject_id INTEGER NOT NULL, is_core INTEGER DEFAULT 0, UNIQUE(student_id, subject_id))`, [], () => {});
+        db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "218"]);
     }
 }
 

@@ -1212,6 +1212,11 @@
       border: 2px dashed var(--accent-orange);
     }
 
+    .bento-widget.is-drop-target {
+      outline: 2px dashed var(--accent-orange);
+      outline-offset: 3px;
+    }
+
     .bento-grip {
       font-size: 10px;
       font-weight: 800;
@@ -2169,6 +2174,7 @@
               <button class="pill-btn" id="btn-dos-onboarding-tab" style="display:none;"
                 onclick="switchDosTab('onboarding', this)">SCHOOL ONBOARDING (TECH)</button>
               <button class="pill-btn" onclick="switchDosTab('teachers', this)">TEACHERS &amp; TIMETABLE</button>
+              <button class="pill-btn" onclick="switchDosTab('curriculum', this)">SUBJECTS &amp; CURRICULUM</button>
               <button class="pill-btn" onclick="switchDosTab('performance', this)">PERFORMANCE</button>
               <button class="pill-btn" onclick="switchDosTab('notices', this)">NOTICES &amp; BOT</button>
             </div>
@@ -2338,6 +2344,45 @@
                   <div id="os-recent-messages" style="display:flex; flex-direction:column; gap:7px; flex:1;"></div>
                   <button class="btn-primary btn-sm" style="align-self:flex-start;"
                     onclick="switchDosTab('performance')">Review All Notes</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- DOS CURRICULUM & SUBJECT SELECTION (CLASS SUBJECTS + STUDENT MAX 10 / 8 CORE) -->
+          <div id="dos-tab-curriculum" style="display:none;">
+            <div class="panel-card" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div>
+                <h3 style="font-weight:900;">Curriculum Subjects by Level (Nursery, Primary, O-Level, A-Level &amp; University)</h3>
+                <p style="font-size:12px; color:var(--text-muted); margin-top:4px;">Seed all standard subjects, choose which subjects each class teaches, and assign up to 10 subjects per student (8 core compulsory at O-Level + electives like IRE vs CRE).</p>
+              </div>
+              <button class="btn-primary" onclick="seedCurriculumSubjects()">Seed Full Curriculum Subjects</button>
+            </div>
+
+            <div class="two-col-grid">
+              <div class="panel-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                  <h3 style="font-weight:900;">1. Class Subjects (School Offers)</h3>
+                  <select id="cur-class-select" class="field-input" style="max-width:200px;" onchange="loadCurriculumForClass()"></select>
+                </div>
+                <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Check the subjects this class takes. Toggle <strong>Core</strong> for compulsory subjects taken by all students in this class.</p>
+                <div id="cur-class-subjects-list" style="display:flex; flex-direction:column; gap:6px; max-height:360px; overflow-y:auto; padding-right:4px;"></div>
+                <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                  <button class="btn-emerald" onclick="saveClassCurriculumSubjects()">Save Class Subjects</button>
+                  <span id="cur-class-count" style="font-size:12px; font-weight:800; color:var(--text-muted);"></span>
+                </div>
+              </div>
+
+              <div class="panel-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                  <h3 style="font-weight:900;">2. Student Subjects (Max 10)</h3>
+                  <select id="cur-student-select" class="field-input" style="max-width:220px;" onchange="loadCurriculumForStudent()"></select>
+                </div>
+                <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Core subjects are auto-selected. Pick electives (e.g. Islam/IRE instead of CRE) up to the maximum limit of 10 subjects.</p>
+                <div id="cur-student-subjects-list" style="display:flex; flex-direction:column; gap:6px; max-height:360px; overflow-y:auto; padding-right:4px;"></div>
+                <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                  <button class="btn-primary" onclick="saveStudentCurriculumSubjects()">Save Student Subjects</button>
+                  <span id="cur-student-count" style="font-size:12px; font-weight:900; color:var(--accent-orange);">0 / 10 selected</span>
                 </div>
               </div>
             </div>
@@ -3321,7 +3366,7 @@
     <div class="modal-drawer" id="finance-sub-modal-body"></div>
   </div>
 
-  <script src="/app_architecture.js?v=18"></script>
+  <script src="/app_architecture.js?v=20"></script>
 </body>
 
 </html>

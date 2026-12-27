@@ -857,6 +857,196 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     });
 
     // =====================================================
+    // FULL CURRICULUM SUBJECTS, CLASS SUBJECTS & STUDENT SUBJECTS (MAX 10 / 8 CORE AT O-LEVEL)
+    // =====================================================
+    const FULL_CURRICULUM_SUBJECTS = [
+        // Nursery
+        { name: "Reading & Literacy", code: "LIT", level: "Nursery", is_core: 1 },
+        { name: "Numeracy", code: "NUM", level: "Nursery", is_core: 1 },
+        { name: "Health & Hygiene", code: "HLTH", level: "Nursery", is_core: 1 },
+        { name: "Creative Arts & Play", code: "CAP", level: "Nursery", is_core: 0 },
+        { name: "Music & Rhymes", code: "MURH", level: "Nursery", is_core: 0 },
+        // Primary
+        { name: "Mathematics", code: "MATH", level: "Primary", is_core: 1 },
+        { name: "English Language", code: "ENG", level: "Primary", is_core: 1 },
+        { name: "Integrated Science", code: "SCI", level: "Primary", is_core: 1 },
+        { name: "Social Studies", code: "SST", level: "Primary", is_core: 1 },
+        { name: "Christian Religious Education (CRE)", code: "CRE", level: "Primary", is_core: 0 },
+        { name: "Islamic Religious Education (IRE)", code: "IRE", level: "Primary", is_core: 0 },
+        { name: "Luganda", code: "LUG", level: "Primary", is_core: 0 },
+        { name: "Physical Education", code: "PE", level: "Primary", is_core: 0 },
+        { name: "Art & Crafts", code: "ART", level: "Primary", is_core: 0 },
+        { name: "Music, Dance & Drama", code: "MDD", level: "Primary", is_core: 0 },
+        // Secondary O-Level (8 Core Compulsory + Electives, Max 10 per student)
+        { name: "Mathematics", code: "MATH", level: "Secondary O-Level", is_core: 1 },
+        { name: "English Language", code: "ENG", level: "Secondary O-Level", is_core: 1 },
+        { name: "Biology", code: "BIO", level: "Secondary O-Level", is_core: 1 },
+        { name: "Chemistry", code: "CHEM", level: "Secondary O-Level", is_core: 1 },
+        { name: "Physics", code: "PHY", level: "Secondary O-Level", is_core: 1 },
+        { name: "Geography", code: "GEO", level: "Secondary O-Level", is_core: 1 },
+        { name: "History & Political Education", code: "HIST", level: "Secondary O-Level", is_core: 1 },
+        { name: "Entrepreneurship", code: "ENT", level: "Secondary O-Level", is_core: 1 },
+        { name: "Christian Religious Education (CRE)", code: "CRE", level: "Secondary O-Level", is_core: 0 },
+        { name: "Islamic Religious Education (IRE)", code: "IRE", level: "Secondary O-Level", is_core: 0 },
+        { name: "Agriculture", code: "AGRI", level: "Secondary O-Level", is_core: 0 },
+        { name: "Information & Comm. Technology (ICT)", code: "ICT", level: "Secondary O-Level", is_core: 0 },
+        { name: "Luganda", code: "LUG", level: "Secondary O-Level", is_core: 0 },
+        { name: "Kiswahili", code: "KISW", level: "Secondary O-Level", is_core: 0 },
+        { name: "French", code: "FREN", level: "Secondary O-Level", is_core: 0 },
+        { name: "Literature in English", code: "LITR", level: "Secondary O-Level", is_core: 0 },
+        { name: "Fine Art & Design", code: "ARTD", level: "Secondary O-Level", is_core: 0 },
+        { name: "Commerce", code: "COMM", level: "Secondary O-Level", is_core: 0 },
+        { name: "Physical Education", code: "PE", level: "Secondary O-Level", is_core: 0 },
+        { name: "Nutrition & Food Technology", code: "NFT", level: "Secondary O-Level", is_core: 0 },
+        { name: "Music", code: "MUS", level: "Secondary O-Level", is_core: 0 },
+        // Secondary A-Level
+        { name: "General Paper", code: "GP", level: "Secondary A-Level", is_core: 1 },
+        { name: "Subsidiary Mathematics", code: "SUBM", level: "Secondary A-Level", is_core: 0 },
+        { name: "Subsidiary ICT", code: "SUBI", level: "Secondary A-Level", is_core: 0 },
+        { name: "Pure Mathematics", code: "PMAT", level: "Secondary A-Level", is_core: 0 },
+        { name: "Physics", code: "PHY", level: "Secondary A-Level", is_core: 0 },
+        { name: "Chemistry", code: "CHEM", level: "Secondary A-Level", is_core: 0 },
+        { name: "Biology", code: "BIO", level: "Secondary A-Level", is_core: 0 },
+        { name: "Economics", code: "ECON", level: "Secondary A-Level", is_core: 0 },
+        { name: "History", code: "HIST", level: "Secondary A-Level", is_core: 0 },
+        { name: "Geography", code: "GEO", level: "Secondary A-Level", is_core: 0 },
+        { name: "Divinity (CRE)", code: "CRE", level: "Secondary A-Level", is_core: 0 },
+        { name: "Islamic Religious Education (IRE)", code: "IRE", level: "Secondary A-Level", is_core: 0 },
+        { name: "Entrepreneurship", code: "ENT", level: "Secondary A-Level", is_core: 0 },
+        { name: "Literature in English", code: "LITR", level: "Secondary A-Level", is_core: 0 },
+        { name: "Art & Design", code: "ARTD", level: "Secondary A-Level", is_core: 0 },
+        { name: "Agriculture", code: "AGRI", level: "Secondary A-Level", is_core: 0 },
+        // University
+        { name: "Communication Skills", code: "COMS", level: "University", is_core: 1 },
+        { name: "Research Methods", code: "RESM", level: "University", is_core: 1 },
+        { name: "Computer Applications", code: "COMP", level: "University", is_core: 1 },
+        { name: "Ethics & Integrity", code: "ETHC", level: "University", is_core: 0 },
+        { name: "Business Management", code: "BMGT", level: "University", is_core: 0 },
+        { name: "Software Engineering", code: "SWEG", level: "University", is_core: 0 }
+    ];
+
+    app.post("/api/school/subjects/seed-curriculum", auth, async (req, res) => {
+        const allowed = ["DOS", "Admin", "Headteacher", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Only DOS or Admin can seed curriculum subjects." });
+
+        let added = 0;
+        for (const item of FULL_CURRICULUM_SUBJECTS) {
+            await new Promise(resolve => {
+                db.get(
+                    `SELECT id FROM subjects WHERE LOWER(name) = LOWER(?) AND (LOWER(COALESCE(level,'')) = LOWER(?) OR level IS NULL) LIMIT 1`,
+                    [item.name, item.level],
+                    (err, row) => {
+                        if (row) {
+                            db.run(`UPDATE subjects SET level = ?, code = COALESCE(code, ?), is_core = ? WHERE id = ?`, [item.level, item.code, item.is_core, row.id], () => resolve());
+                        } else {
+                            db.run(
+                                `INSERT INTO subjects (name, code, level, is_core) VALUES (?, ?, ?, ?)`,
+                                [item.name, item.code, item.level, item.is_core],
+                                function(e2) {
+                                    if (!e2) added++;
+                                    resolve();
+                                }
+                            );
+                        }
+                    }
+                );
+            });
+        }
+        res.json({ success: true, total_curriculum: FULL_CURRICULUM_SUBJECTS.length, added });
+    });
+
+    app.get("/api/school/class-subjects", auth, (req, res) => {
+        const { class_id } = req.query;
+        if (!class_id) return res.status(400).json({ error: "class_id required" });
+        db.all(
+            `SELECT cs.id, cs.class_id, cs.subject_id, cs.is_core, s.name, s.code, s.level
+             FROM class_subjects cs
+             JOIN subjects s ON cs.subject_id = s.id
+             WHERE cs.class_id = ?
+             ORDER BY cs.is_core DESC, s.name`,
+            [class_id],
+            (err, rows) => {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json(rows || []);
+            }
+        );
+    });
+
+    app.post("/api/school/class-subjects", auth, async (req, res) => {
+        const allowed = ["DOS", "Admin", "Headteacher", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Only DOS or Admin can configure class subjects." });
+        const { class_id, subjects } = req.body; // subjects: [{ subject_id, is_core }]
+        if (!class_id || !Array.isArray(subjects)) {
+            return res.status(400).json({ error: "class_id and subjects array required." });
+        }
+
+        await new Promise(resolve => db.run(`DELETE FROM class_subjects WHERE class_id = ?`, [class_id], () => resolve()));
+        let saved = 0;
+        for (const s of subjects) {
+            const sid = Number(s.subject_id || s);
+            const isCore = s.is_core ? 1 : 0;
+            if (!sid) continue;
+            await new Promise(resolve => {
+                db.run(
+                    `INSERT INTO class_subjects (class_id, subject_id, is_core) VALUES (?, ?, ?)`,
+                    [class_id, sid, isCore],
+                    (e) => { if (!e) saved++; resolve(); }
+                );
+            });
+        }
+        res.json({ success: true, class_id: Number(class_id), saved });
+    });
+
+    app.get("/api/school/student-subjects", auth, (req, res) => {
+        const { student_id } = req.query;
+        if (!student_id) return res.status(400).json({ error: "student_id required" });
+        db.all(
+            `SELECT ss.id, ss.student_id, ss.class_id, ss.subject_id, ss.is_core, s.name, s.code, s.level
+             FROM student_subjects ss
+             JOIN subjects s ON ss.subject_id = s.id
+             WHERE ss.student_id = ?
+             ORDER BY ss.is_core DESC, s.name`,
+            [student_id],
+            (err, rows) => {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json(rows || []);
+            }
+        );
+    });
+
+    app.post("/api/school/student-subjects", auth, async (req, res) => {
+        const allowed = ["DOS", "Admin", "Headteacher", "CEO", "System Technician", "Tech"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Only DOS or Admin can assign student subjects." });
+        const { student_id, class_id, subject_ids, max_subjects = 10 } = req.body;
+        if (!student_id || !Array.isArray(subject_ids)) {
+            return res.status(400).json({ error: "student_id and subject_ids array required." });
+        }
+        const uniqueIds = Array.from(new Set(subject_ids.map(Number).filter(Boolean)));
+        const limit = Number(max_subjects) > 0 ? Number(max_subjects) : 10;
+        if (uniqueIds.length > limit) {
+            return res.status(400).json({ error: `A student can take at most ${limit} subjects (you selected ${uniqueIds.length}).` });
+        }
+
+        const coreRows = class_id
+            ? await new Promise(resolve => db.all(`SELECT subject_id FROM class_subjects WHERE class_id = ? AND is_core = 1`, [class_id], (e, r) => resolve(r || [])))
+            : [];
+        const coreSet = new Set(coreRows.map(r => Number(r.subject_id)));
+
+        await new Promise(resolve => db.run(`DELETE FROM student_subjects WHERE student_id = ?`, [student_id], () => resolve()));
+        let saved = 0;
+        for (const sid of uniqueIds) {
+            await new Promise(resolve => {
+                db.run(
+                    `INSERT INTO student_subjects (student_id, class_id, subject_id, is_core) VALUES (?, ?, ?, ?)`,
+                    [student_id, class_id || null, sid, coreSet.has(sid) ? 1 : 0],
+                    (e) => { if (!e) saved++; resolve(); }
+                );
+            });
+        }
+        res.json({ success: true, student_id: Number(student_id), saved, max_subjects: limit });
+    });
+
+    // =====================================================
     // TEACHER ASSIGNMENTS & TIMETABLE (Teacher sees ONLY their timetable)
     // =====================================================
 
@@ -975,7 +1165,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
 
     // Teacher Roll Call: ONLY students enrolled in that exact class
     app.get("/api/school/teacher/class-students", auth, (req, res) => {
-        const { class_id } = req.query;
+        const { class_id, subject_id } = req.query;
         if (!class_id) return res.status(400).json({ error: "class_id required" });
 
         const fetchExactClassStudents = () => {
@@ -989,7 +1179,26 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                     [cls.id, cls.name],
                     (err2, students) => {
                         if (err2) return res.status(500).json({ error: err2.message });
-                        res.json({ class: cls, students: students || [] });
+                        const allSt = students || [];
+                        if (!subject_id) {
+                            return res.json({ class: cls, students: allSt });
+                        }
+                        const stIds = allSt.map(s => s.id);
+                        if (stIds.length === 0) return res.json({ class: cls, students: [] });
+                        db.all(
+                            `SELECT student_id, subject_id FROM student_subjects WHERE student_id IN (${stIds.map(() => '?').join(',')})`,
+                            stIds,
+                            (err3, enrollRows) => {
+                                if (err3 || !enrollRows || enrollRows.length === 0) {
+                                    return res.json({ class: cls, students: allSt, filtered_by_subject: false });
+                                }
+                                const enrolledIds = new Set(enrollRows.map(r => Number(r.student_id)));
+                                const takingThis = new Set(enrollRows.filter(r => Number(r.subject_id) === Number(subject_id)).map(r => Number(r.student_id)));
+                                // Students who have customized subject lists only appear if they take this subject; students with no list yet appear by default
+                                const filtered = allSt.filter(s => !enrolledIds.has(Number(s.id)) || takingThis.has(Number(s.id)));
+                                res.json({ class: cls, students: filtered, filtered_by_subject: true });
+                            }
+                        );
                     }
                 );
             });
