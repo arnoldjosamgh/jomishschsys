@@ -195,6 +195,49 @@ function pushToastStack(title, body, opts = {}) {
   setTimeout(closeToast, ttl);
 }
 
+function openSwipeMoreOptions({ title = 'More Options', subtitle = '', actions = [] } = {}) {
+  let overlay = document.getElementById('swipe-options-overlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'swipe-options-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.52);display:flex;align-items:flex-end;justify-content:center;padding:14px;';
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) overlay.style.display = 'none';
+    });
+    document.body.appendChild(overlay);
+  }
+
+  overlay.innerHTML = `
+    <div style="width:100%;max-width:440px;background:var(--surface-card,#ffffff);color:var(--text-main,#18181b);border-radius:20px;padding:18px;box-shadow:0 18px 44px rgba(0,0,0,0.32);display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+        <div>
+          <div style="font-size:16px;font-weight:900;">${escapeHtml(title)}</div>
+          ${subtitle ? `<div style="font-size:12px;color:var(--text-muted,#71717a);margin-top:2px;">${escapeHtml(subtitle)}</div>` : ''}
+        </div>
+        <button type="button" class="btn-dark btn-sm" id="swipe-opt-close">Close</button>
+      </div>
+      <div id="swipe-opt-actions" style="display:flex;flex-direction:column;gap:8px;margin-top:4px;"></div>
+    </div>
+  `;
+
+  overlay.querySelector('#swipe-opt-close').onclick = () => { overlay.style.display = 'none'; };
+  const listEl = overlay.querySelector('#swipe-opt-actions');
+  actions.forEach(act => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `${act.cls || 'btn-dark'}`;
+    btn.style.cssText = 'width:100%;justify-content:center;padding:11px 14px;font-weight:800;';
+    btn.textContent = act.label;
+    btn.onclick = () => {
+      overlay.style.display = 'none';
+      if (typeof act.onClick === 'function') act.onClick();
+    };
+    listEl.appendChild(btn);
+  });
+
+  overlay.style.display = 'flex';
+}
+
 function attachSwipe(el, handlers = {}) {
   if (!el || el.dataset.swipeBound === '1') return;
   el.dataset.swipeBound = '1';
@@ -1081,7 +1124,16 @@ function renderClassTable(list) {
       </td>
     `;
     attachSwipe(tr, {
-      onSwipeLeft: () => deleteStudentById(s.id, s.full_name, tr),
+      onSwipeLeft: () => openSwipeMoreOptions({
+        title: s.full_name,
+        subtitle: `ID: ${s.student_id || '-'}${s.lin ? ' · LIN: ' + s.lin : ''}`,
+        actions: [
+          { label: 'Edit Student Profile', cls: 'btn-primary', onClick: () => editStudentById(s.id) },
+          { label: 'Parent Contact', cls: 'btn-emerald', onClick: () => appointParentPrompt(s.id, s.full_name, s.parent_name || '', s.parent_email || '', s.parent_phone || '') },
+          { label: 'Payment Report', cls: 'btn-dark', onClick: () => { navigateModule('page-finance'); lookupStudentPaymentReport(s.student_id); } },
+          { label: 'Delete Student', cls: 'btn-danger', onClick: () => deleteStudentById(s.id, s.full_name, tr) }
+        ]
+      }),
       onSwipeRight: () => editStudentById(s.id)
     });
     tbody.appendChild(tr);
@@ -1363,7 +1415,16 @@ async function loadFinanceLedger() {
       </td>
     `;
     attachSwipe(tr, {
-      onSwipeLeft: () => deleteStudentById(s.id, s.full_name, tr),
+      onSwipeLeft: () => openSwipeMoreOptions({
+        title: s.full_name,
+        subtitle: `Balance: ${fmtMoney(s.balance)} · Fees: ${s.percentage}%`,
+        actions: [
+          { label: 'View Payment Report', cls: 'btn-primary', onClick: () => lookupStudentPaymentReport(s.student_id) },
+          { label: 'Record Payment', cls: 'btn-emerald', onClick: () => openRecordPaymentModal(s.student_id, s.full_name) },
+          { label: 'Edit Student Profile', cls: 'btn-dark', onClick: () => editStudentById(s.id) },
+          { label: 'Delete Student', cls: 'btn-danger', onClick: () => deleteStudentById(s.id, s.full_name, tr) }
+        ]
+      }),
       onSwipeRight: () => lookupStudentPaymentReport(s.student_id)
     });
     tbody.appendChild(tr);
