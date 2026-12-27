@@ -1997,13 +1997,14 @@
         <div class="student-form">
           <input type="hidden" id="form-db-id">
           <div class="form-row">
-            <label>PROFILE PHOTO (S3)</label>
+            <label>PASSPORT PHOTO (SYSTEM STORAGE)</label>
             <div style="display:flex; align-items:center; gap:12px; width:100%; flex:1; flex-wrap:wrap;">
               <img id="form-photo-preview" src="" alt=""
-                style="display:none; width:54px; height:54px; border-radius:50%; object-fit:cover; border:2px solid var(--accent-orange);">
+                style="display:none; width:62px; height:62px; border-radius:14px; object-fit:cover; border:2px solid var(--accent-orange);">
               <input type="file" id="form-photo-file" class="field-input" style="padding:7px; flex:1;" accept="image/*"
                 onchange="uploadStudentPhoto(this)">
               <input type="hidden" id="form-photo-url">
+              <span id="form-photo-status" style="font-size:11px; font-weight:800; color:var(--text-muted);"></span>
             </div>
           </div>
           <div class="form-row"><label>FIRST NAME</label><input type="text" id="form-first-name" class="field-input"
@@ -2664,19 +2665,63 @@
               </div>
             </div>
 
+            <div class="panel-card" style="margin-top:16px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+                <div>
+                  <h3 style="font-weight:900;">System Media Storage Vault (Passports, Badges, Library PDFs &amp; Posters)</h3>
+                  <div id="ob-storage-summary" style="font-size:12px; font-weight:700; color:var(--text-muted); margin-top:4px;">Loading storage metrics...</div>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <select id="ob-storage-folder" class="field-input" style="max-width:170px;" onchange="loadSystemStorageOverview()">
+                    <option value="ALL">All Folders</option>
+                    <option value="passports">Student Passports</option>
+                    <option value="badges">School Badges</option>
+                    <option value="ebooks">Library PDFs &amp; Books</option>
+                    <option value="posters">Banner Posters</option>
+                    <option value="notes">Lesson Notes</option>
+                    <option value="tests">Tests &amp; Holiday Work</option>
+                  </select>
+                  <button class="btn-dark btn-sm" onclick="loadSystemStorageOverview()">Refresh Vault</button>
+                </div>
+              </div>
+              <div class="table-container">
+                <table class="student-table">
+                  <thead>
+                    <tr>
+                      <th>FOLDER</th>
+                      <th>FILE NAME</th>
+                      <th>TYPE</th>
+                      <th>SIZE</th>
+                      <th>STORAGE</th>
+                      <th>ACTION</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ob-storage-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
             <div class="two-col-grid" style="margin-top:16px;">
               <div class="panel-card">
-                <h3 style="margin-bottom:6px; font-weight:900;">Amazon S3 Cloud Storage Configuration</h3>
-                <div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
-                  <input type="text" id="ob-s3-bucket" class="field-input" placeholder="S3 Bucket Name">
+                <h3 style="margin-bottom:4px; font-weight:900;">Cloudflare R2 (Free 10 GB) / S3 Storage</h3>
+                <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Enter Cloudflare R2 Account ID, Bucket &amp; R2 API Token keys. Leave Public URL blank to keep your bucket private (streamed securely via `/api/media/...`).</p>
+                <div style="display:flex; flex-direction:column; gap:10px;">
                   <div style="display:flex; gap:10px;">
-                    <input type="text" id="ob-s3-region" class="field-input" placeholder="AWS Region (us-east-1)">
-                    <input type="text" id="ob-s3-public-url" class="field-input" placeholder="CDN/Public URL">
+                    <input type="text" id="ob-s3-account-id" class="field-input" placeholder="Cloudflare Account ID" oninput="autoFillR2Endpoint()">
+                    <input type="text" id="ob-s3-bucket" class="field-input" placeholder="R2 Bucket Name">
                   </div>
-                  <input type="text" id="ob-s3-access" class="field-input" placeholder="AWS Access Key ID">
-                  <input type="password" id="ob-s3-secret" class="field-input" placeholder="AWS Secret Key">
-                  <input type="text" id="ob-s3-endpoint" class="field-input" placeholder="Custom S3 Endpoint">
-                  <button class="btn-emerald" onclick="saveOnboardingS3Config()">Save Amazon S3 Credentials</button>
+                  <div style="display:flex; gap:10px;">
+                    <input type="text" id="ob-s3-region" class="field-input" value="auto" placeholder="Region (auto for R2)">
+                    <input type="text" id="ob-s3-public-url" class="field-input" placeholder="Optional r2.dev Public URL">
+                  </div>
+                  <input type="text" id="ob-s3-access" class="field-input" placeholder="R2 Access Key ID">
+                  <input type="password" id="ob-s3-secret" class="field-input" placeholder="R2 Secret Access Key">
+                  <input type="text" id="ob-s3-endpoint" class="field-input" placeholder="https://<account_id>.r2.cloudflarestorage.com">
+                  <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                    <button class="btn-emerald" onclick="saveOnboardingS3Config()">Save Cloudflare R2 Settings</button>
+                    <button class="btn-dark" onclick="testOnboardingR2Connection()">Test R2 Connection</button>
+                  </div>
+                  <div id="ob-s3-test-status" style="font-size:12px; font-weight:800; color:var(--text-muted);"></div>
                 </div>
               </div>
 
@@ -3247,7 +3292,7 @@
     <div class="modal-drawer" id="finance-sub-modal-body"></div>
   </div>
 
-  <script src="/app_architecture.js?v=13"></script>
+  <script src="/app_architecture.js?v=15"></script>
 </body>
 
 </html>

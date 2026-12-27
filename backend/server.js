@@ -23,6 +23,7 @@ const os = require("os");
 const { exec, spawn } = require("child_process");
 const { seedDemoTenant } = require("./seed_demo");
 const { seedSchoolTenant, seedDefaultClassesAndSubjects } = require("./seed_school");
+const { uploadMedia, readSystemMedia } = require("./s3_storage");
 
 // Expose asyncLocalStorage from the db module proxy so all existing references work
 const asyncLocalStorage = db.asyncLocalStorage;
@@ -196,6 +197,30 @@ function generateBarcodesFromId(productId, stock) {
   const base = productId * 100000;
   return { start: (base + 1).toString(), end: (base + stock).toString() };
 }
+
+// System Storage Public Media Streamer (Student Passports, School Badges, Library PDFs, Posters)
+app.get("/api/media/:tenant/:key", async (req, res) => {
+  try {
+    const asset = await readSystemMedia({
+      db,
+      asyncLocalStorage,
+      tenantPrefix: req.params.tenant,
+      assetKey: req.params.key
+    });
+    if (!asset) return res.status(404).send("Media asset not found.");
+    if (asset.redirectUrl) return res.redirect(asset.redirectUrl);
+    const mime = asset.mimeType || "application/octet-stream";
+    const fileName = String(asset.fileName || req.params.key).replace(/"/g, "");
+    const disposition = req.query.download === "1" ? `attachment; filename="${fileName}"` : `inline; filename="${fileName}"`;
+    res.setHeader("Content-Type", mime);
+    res.setHeader("Content-Length", asset.buffer.length);
+    res.setHeader("Content-Disposition", disposition);
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    return res.send(asset.buffer);
+  } catch (err) {
+    return res.status(500).send("Error streaming media asset.");
+  }
+});
 
 // Multi-Tenant Context Middleware
 app.use((req, res, next) => {
@@ -6384,6 +6409,21 @@ app.post("/api/students", authenticateToken, async (req, res) => {
   const rawPortalPass = String(password || portal_password || "Student@2026").trim();
   const portalHash = await bcrypt.hash(rawPortalPass, 10);
 
+  let resolvedPhotoUrl = photo_url || null;
+  if (resolvedPhotoUrl && String(resolvedPhotoUrl).startsWith("data:")) {
+    try {
+      const up = await uploadMedia({
+        dataUrl: resolvedPhotoUrl,
+        folder: "passports",
+        fileName: `${first_name}_${last_name}_passport.png`,
+        tenantPrefix: prefix,
+        db,
+        uploadedBy: req.user.name || req.user.role || "Staff"
+      });
+      resolvedPhotoUrl = up.url;
+    } catch (e) {}
+  }
+
   const insertWithClass = (resolvedClassId, resolvedGrade) => {
     db.get("SELECT COUNT(*) as count FROM students WHERE student_id LIKE ?", [`${prefix}-${dateStr}-%`], (err, row) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -6398,10 +6438,10 @@ app.post("/api/students", authenticateToken, async (req, res) => {
       db.run(
         `INSERT INTO students (first_name, last_name, email, phone, grade, class_id, gender, student_id, lin, password_hash, barcode, qr_hash, fingerprint_id, uniform_expected, parent_name, parent_phone, parent_email, photo_url, status)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
-        [first_name, last_name, email || null, phone || null, resolvedGrade || null, resolvedClassId || null, gender || 'M', studentId, studentLin, portalHash, studentBarcode, qrHash, fpId, parseFloat(uniform_expected) || 0, parent_name || null, parent_phone || null, parent_email || null, photo_url || null],
+        [first_name, last_name, email || null, phone || null, resolvedGrade || null, resolvedClassId || null, gender || 'M', studentId, studentLin, portalHash, studentBarcode, qrHash, fpId, parseFloat(uniform_expected) || 0, parent_name || null, parent_phone || null, parent_email || null, resolvedPhotoUrl],
         function (err) {
           if (err) return res.status(500).json({ error: err.message });
-          res.json({ success: true, id: this.lastID, student_id: studentId, lin: studentLin, barcode: studentBarcode, qr_hash: qrHash, fingerprint_id: fpId });
+          res.json({ success: true, id: this.lastID, student_id: studentId, lin: studentLin, barcode: studentBarcode, qr_hash: qrHash, fingerprint_id: fpId, photo_url: resolvedPhotoUrl });
         }
       );
     });

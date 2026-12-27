@@ -2,10 +2,37 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     const jwt = require("jsonwebtoken");
     const bcrypt = require("bcryptjs");
     const crypto = require("crypto");
-    const { uploadMedia } = require("./s3_storage.js");
+    const { uploadMedia, deleteLocalCache, deleteRemoteMedia, resolveS3RuntimeConfig, testS3Connection } = require("./s3_storage.js");
     const { sendSms } = require("./sms_service.js");
     const { sendPasswordResetEmail } = require("./resend_service.js");
     const onlineTunnel = require("./online_tunnel.js");
+
+    function resolveTenantPrefix(req) {
+        return String(
+            req.tenantPrefix ||
+            (req.user && req.user.prefix) ||
+            req.headers["x-company-prefix"] ||
+            (req.query && req.query.tenant) ||
+            process.env.SCHOOL_PREFIX ||
+            "TSCH"
+        ).replace(/[^a-zA-Z0-9_]/g, "").toUpperCase();
+    }
+
+    async function persistDataUrlToStorage({ dataUrl, folder, fileName, mimeType, req }) {
+        if (!dataUrl || !String(dataUrl).startsWith("data:")) return null;
+        const s3Cfg = await new Promise(resolve => getS3Config(resolve));
+        const tenant = resolveTenantPrefix(req);
+        return uploadMedia({
+            dataUrl,
+            folder: folder || "general",
+            fileName: fileName || "asset.bin",
+            mimeType,
+            s3Config: s3Cfg,
+            tenantPrefix: tenant,
+            db,
+            uploadedBy: (req.user && (req.user.name || req.user.role)) || "Staff"
+        });
+    }
 
     function getResendConfig(cb) {
         getAppSetting("resend_config", (raw) => {
@@ -206,7 +233,18 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             const nextFp = fingerprint_id !== undefined ? fingerprint_id : existing.fingerprint_id;
             const nextUniformExp = uniform_expected !== undefined ? parseFloat(uniform_expected) || 0 : (existing.uniform_expected || 0);
             const nextStatus = status !== undefined ? status : existing.status;
-            const nextPhotoUrl = photo_url !== undefined ? photo_url : (existing.photo_url || null);
+            let nextPhotoUrl = photo_url !== undefined ? photo_url : (existing.photo_url || null);
+            if (nextPhotoUrl && String(nextPhotoUrl).startsWith("data:")) {
+                try {
+                    const stored = await persistDataUrlToStorage({
+                        dataUrl: nextPhotoUrl,
+                        folder: "passports",
+                        fileName: `${nextFirst}_${nextLast}_passport.png`,
+                        req
+                    });
+                    if (stored && stored.url) nextPhotoUrl = stored.url;
+                } catch (e) {}
+            }
 
             db.run(
                 `UPDATE students SET first_name=?, last_name=?, grade=?, class_id=?, gender=?, parent_name=?, parent_phone=?, parent_email=?, phone=?, email=?, lin=?, password_hash=?, barcode=?, fingerprint_id=?, uniform_expected=?, status=?, photo_url=? WHERE id=?`,
@@ -485,11 +523,23 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 });
             }
             if (school_badge !== undefined) {
+                let badgeValue = String(school_badge || "");
+                if (badgeValue.startsWith("data:")) {
+                    try {
+                        const stored = await persistDataUrlToStorage({
+                            dataUrl: badgeValue,
+                            folder: "badges",
+                            fileName: "school_badge.png",
+                            req
+                        });
+                        if (stored && stored.url) badgeValue = stored.url;
+                    } catch (e) {}
+                }
                 await new Promise((resolve, reject) => {
                     db.run(
                         `INSERT INTO app_settings (setting_key, setting_value) VALUES ('school_badge', ?)
                          ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
-                        [String(school_badge || "")],
+                        [badgeValue],
                         (err) => err ? reject(err) : resolve()
                     );
                 });
@@ -505,32 +555,49 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         }
     });
 
-    // Tech-only Amazon S3 Storage Configuration
+    // Tech-only Cloudflare R2 / Amazon S3 Storage Configuration
     app.get("/api/school/s3-config", auth, (req, res) => {
         if (!isTechRole(req.user)) return res.status(403).json({ error: "Only Tech can view storage configuration." });
         getS3Config((cfg) => {
+            const eff = resolveS3RuntimeConfig(cfg);
             res.json({
-                bucket: cfg.bucket || "",
-                region: cfg.region || "us-east-1",
-                access_key: cfg.access_key || "",
-                secret_key_set: Boolean(cfg.secret_key),
-                endpoint: cfg.endpoint || "",
-                public_url: cfg.public_url || ""
+                account_id: cfg.account_id || eff.accountId || "",
+                bucket: cfg.bucket || eff.bucket || "",
+                region: cfg.region || eff.region || (eff.isR2 ? "auto" : "us-east-1"),
+                access_key: cfg.access_key || eff.accessKey || "",
+                secret_key_set: Boolean(cfg.secret_key || process.env.R2_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY),
+                endpoint: cfg.endpoint || eff.customEndpoint || "",
+                public_url: cfg.public_url || eff.publicBase || "",
+                active_provider: eff.configured ? eff.provider : "system-db",
+                is_r2: eff.isR2
             });
         });
     });
 
     app.post("/api/school/s3-config", auth, (req, res) => {
-        if (!isTechRole(req.user)) return res.status(403).json({ error: "Only Tech can update Amazon S3 storage settings." });
-        const { bucket, region, access_key, secret_key, endpoint, public_url } = req.body;
+        if (!isTechRole(req.user)) return res.status(403).json({ error: "Only Tech can update Cloudflare R2 / S3 storage settings." });
+        const { account_id, bucket, region, access_key, secret_key, endpoint, public_url } = req.body;
         getS3Config((prev) => {
+            const cleanAccount = String(account_id || "").trim();
+            let cleanEndpoint = String(endpoint || "").trim();
+            if (!cleanEndpoint && cleanAccount) {
+                cleanEndpoint = `https://${cleanAccount}.r2.cloudflarestorage.com`;
+            }
+            const isR2 = Boolean(cleanAccount || cleanEndpoint.includes("r2.cloudflarestorage.com"));
+            const cleanBucket = String(bucket || "").trim();
+            const cleanAccess = String(access_key || "").trim();
             const nextCfg = {
-                bucket: (bucket || "").trim(),
-                region: (region || "us-east-1").trim(),
-                access_key: (access_key || "").trim(),
-                secret_key: (secret_key && secret_key.trim()) ? secret_key.trim() : (prev.secret_key || ""),
-                endpoint: (endpoint || "").trim(),
-                public_url: (public_url || "").trim()
+                account_id: cleanAccount,
+                bucket: cleanBucket,
+                region: String(region || (isR2 ? "auto" : "us-east-1")).trim(),
+                access_key: cleanAccess,
+                secret_key: req.body.clear
+                    ? ""
+                    : ((secret_key && String(secret_key).trim())
+                        ? String(secret_key).trim()
+                        : ((cleanBucket || cleanAccess) ? (prev.secret_key || "") : "")),
+                endpoint: cleanEndpoint,
+                public_url: String(public_url || "").trim()
             };
             db.run(
                 `INSERT INTO app_settings (setting_key, setting_value) VALUES ('s3_config', ?)
@@ -538,13 +605,36 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 [JSON.stringify(nextCfg)],
                 (err) => {
                     if (err) return res.status(500).json({ error: err.message });
-                    res.json({ success: true, s3_configured: Boolean(nextCfg.bucket && nextCfg.access_key && nextCfg.secret_key) });
+                    const eff = resolveS3RuntimeConfig(nextCfg);
+                    res.json({ success: true, s3_configured: eff.configured, provider: eff.configured ? eff.provider : "system-db" });
                 }
             );
         });
     });
 
-    // Amazon S3 / Local Media Upload (Ebooks, Profile Pics, Badges, Banner Posters)
+    app.post("/api/school/s3-test", auth, async (req, res) => {
+        if (!isTechRole(req.user)) return res.status(403).json({ error: "Only Tech can test storage connection." });
+        getS3Config(async (prev) => {
+            try {
+                const candidate = {
+                    account_id: req.body.account_id !== undefined ? req.body.account_id : prev.account_id,
+                    bucket: req.body.bucket !== undefined ? req.body.bucket : prev.bucket,
+                    region: req.body.region !== undefined ? req.body.region : prev.region,
+                    access_key: req.body.access_key !== undefined ? req.body.access_key : prev.access_key,
+                    secret_key: (req.body.secret_key && String(req.body.secret_key).trim()) ? req.body.secret_key : prev.secret_key,
+                    endpoint: req.body.endpoint !== undefined ? req.body.endpoint : prev.endpoint,
+                    public_url: req.body.public_url !== undefined ? req.body.public_url : prev.public_url
+                };
+                const result = await testS3Connection({ s3Config: candidate });
+                if (!result.ok) return res.status(400).json(result);
+                res.json(result);
+            } catch (err) {
+                res.status(400).json({ ok: false, error: err.message });
+            }
+        });
+    });
+
+    // Unified System Storage + Optional Amazon S3 Media Upload (Ebooks, Passport Photos, Badges, Banner Posters)
     app.post("/api/school/media/upload", auth, async (req, res) => {
         const { data_url, folder, file_name, mime_type } = req.body;
         if (!data_url) return res.status(400).json({ error: "No file data provided." });
@@ -555,12 +645,68 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 folder: folder || "general",
                 fileName: file_name || "upload.bin",
                 mimeType: mime_type,
-                s3Config: s3Cfg
+                s3Config: s3Cfg,
+                tenantPrefix: resolveTenantPrefix(req),
+                db,
+                uploadedBy: req.user.name || req.user.role || "Staff"
             });
             res.json({ success: true, ...out });
         } catch (err) {
             res.status(500).json({ error: err.message });
         }
+    });
+
+    app.get("/api/school/storage/files", auth, (req, res) => {
+        const folder = (req.query.folder || "").trim();
+        let sql = `SELECT id, asset_key, folder, file_name, mime_type, size_bytes, storage_provider, external_url, uploaded_by, created_at FROM media_assets`;
+        const params = [];
+        if (folder && folder !== "ALL") {
+            sql += ` WHERE folder = ?`;
+            params.push(folder);
+        }
+        sql += ` ORDER BY id DESC LIMIT 120`;
+        db.all(sql, params, (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            const list = (rows || []).map(r => ({
+                ...r,
+                url: (r.external_url && (r.external_url.startsWith("http://") || r.external_url.startsWith("https://") || r.external_url.startsWith("/")))
+                    ? r.external_url
+                    : `/api/media/${encodeURIComponent(resolveTenantPrefix(req))}/${encodeURIComponent(r.asset_key)}`
+            }));
+            const totalBytes = list.reduce((sum, r) => sum + Number(r.size_bytes || 0), 0);
+            const byFolder = {};
+            list.forEach(r => {
+                const k = r.folder || "general";
+                if (!byFolder[k]) byFolder[k] = { count: 0, bytes: 0 };
+                byFolder[k].count += 1;
+                byFolder[k].bytes += Number(r.size_bytes || 0);
+            });
+            res.json({ files: list, total_files: list.length, total_bytes: totalBytes, by_folder: byFolder });
+        });
+    });
+
+    app.delete("/api/school/storage/files/:id", auth, (req, res) => {
+        const allowed = ["Tech", "System Technician", "DOS", "Admin", "Headteacher", "CEO"];
+        if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
+        db.get(`SELECT asset_key, external_url, storage_provider FROM media_assets WHERE id = ?`, [req.params.id], (e, row) => {
+            if (row && row.asset_key) {
+                deleteLocalCache(resolveTenantPrefix(req), row.asset_key);
+                if (row.storage_provider && !["system-db", "local-storage"].includes(row.storage_provider)) {
+                    getS3Config((s3Cfg) => {
+                        deleteRemoteMedia({
+                            s3Config: s3Cfg,
+                            assetKey: row.asset_key,
+                            externalUrl: row.external_url,
+                            storageProvider: row.storage_provider
+                        });
+                    });
+                }
+            }
+            db.run(`DELETE FROM media_assets WHERE id = ?`, [req.params.id], function(err) {
+                if (err) return res.status(500).json({ error: err.message });
+                res.json({ success: true });
+            });
+        });
     });
 
     // School Banner Posters
@@ -579,9 +725,13 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         let storedUrl = image_url || "";
         if (!storedUrl && image_data) {
             try {
-                const s3Cfg = await new Promise(resolve => getS3Config(resolve));
-                const up = await uploadMedia({ dataUrl: image_data, folder: "posters", fileName: `${title}.png`, s3Config: s3Cfg });
-                storedUrl = up.url;
+                const up = await persistDataUrlToStorage({
+                    dataUrl: image_data,
+                    folder: "posters",
+                    fileName: `${title}.png`,
+                    req
+                });
+                if (up && up.url) storedUrl = up.url;
             } catch (e) {}
         }
         db.run(
@@ -2372,7 +2522,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             db.all(
                 `SELECT id, title, category, subject, class_name, level_category, description,
                         file_name, file_mime, external_url, uploaded_by, downloads, share_code, created_at,
-                        (CASE WHEN file_data IS NOT NULL AND file_data != '' THEN 1 ELSE 0 END) as has_file
+                        (CASE WHEN (file_data IS NOT NULL AND file_data != '') OR (external_url IS NOT NULL AND external_url != '') THEN 1 ELSE 0 END) as has_file
                  FROM library_resources
                  ORDER BY id DESC`,
                 [],
@@ -2420,16 +2570,17 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         let storedFileData = file_data || null;
         if (file_data && !storedExternalUrl) {
             try {
-                const s3Cfg = await new Promise(resolve => getS3Config(resolve));
-                const uploaded = await uploadMedia({
+                const uploaded = await persistDataUrlToStorage({
                     dataUrl: file_data,
                     folder: "ebooks",
                     fileName: file_name || `${title}.pdf`,
                     mimeType: file_mime,
-                    s3Config: s3Cfg
+                    req
                 });
-                storedExternalUrl = uploaded.url;
-                if (uploaded.provider === "aws-s3") storedFileData = null;
+                if (uploaded && uploaded.url) {
+                    storedExternalUrl = uploaded.url;
+                    storedFileData = null;
+                }
             } catch (e) {}
         }
 
@@ -2510,17 +2661,35 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     });
 
-    app.post("/api/school/lesson-notes", auth, (req, res) => {
+    app.post("/api/school/lesson-notes", auth, async (req, res) => {
         const allowed = ["DOS", "Admin", "Teacher", "Headteacher", "CEO", "System Technician", "Tech"];
         if (!allowed.includes(req.user.role)) return res.status(403).json({ error: "Forbidden" });
         const { class_id, subject_id, title, content, attachment_name, attachment_mime, attachment_data, external_url, notify_parents } = req.body;
         if (!title) return res.status(400).json({ error: "Lesson note title required" });
         const shareCode = "NT" + Date.now().toString(36).toUpperCase();
 
+        let nextExternalUrl = external_url || null;
+        let nextAttachmentData = attachment_data || null;
+        if (attachment_data && !nextExternalUrl) {
+            try {
+                const stored = await persistDataUrlToStorage({
+                    dataUrl: attachment_data,
+                    folder: "notes",
+                    fileName: attachment_name || `${title}.pdf`,
+                    mimeType: attachment_mime,
+                    req
+                });
+                if (stored && stored.url) {
+                    nextExternalUrl = stored.url;
+                    nextAttachmentData = null;
+                }
+            } catch (e) {}
+        }
+
         db.run(
             `INSERT INTO lesson_notes (class_id, subject_id, teacher_id, title, content, attachment_name, attachment_mime, attachment_data, external_url, share_code)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [class_id || null, subject_id || null, req.user.id || null, title.trim(), content || "", attachment_name || null, attachment_mime || null, attachment_data || null, external_url || null, shareCode],
+            [class_id || null, subject_id || null, req.user.id || null, title.trim(), content || "", attachment_name || null, attachment_mime || null, nextAttachmentData, nextExternalUrl, shareCode],
             async function(err) {
                 if (err) return res.status(500).json({ error: err.message });
                 const noteId = this.lastID;
@@ -2942,6 +3111,24 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         }
         const questionsJson = Array.isArray(questions) ? JSON.stringify(questions) : (typeof questions === "string" ? questions : "[]");
 
+        let nextTestUrl = external_url || null;
+        let nextTestData = file_data || null;
+        if (file_data && !nextTestUrl) {
+            try {
+                const stored = await persistDataUrlToStorage({
+                    dataUrl: file_data,
+                    folder: "tests",
+                    fileName: file_name || `${title}.pdf`,
+                    mimeType: file_mime,
+                    req
+                });
+                if (stored && stored.url) {
+                    nextTestUrl = stored.url;
+                    nextTestData = null;
+                }
+            } catch (e) {}
+        }
+
         db.run(
             `INSERT INTO school_tests (title, subject, class_id, class_name, category, instructions, questions_json, file_name, file_mime, file_data, external_url, due_date, duration_minutes, created_by)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -2955,8 +3142,8 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 questionsJson,
                 file_name || null,
                 file_mime || null,
-                file_data || null,
-                external_url || null,
+                nextTestData,
+                nextTestUrl,
                 due_date || null,
                 parseInt(duration_minutes, 10) || 45,
                 req.user.name || req.user.role
@@ -2986,7 +3173,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
 
                 db.all(
                     `SELECT id, title, category, subject, class_name, description, file_name, file_mime, external_url, uploaded_by, downloads, created_at,
-                            (CASE WHEN file_data IS NOT NULL AND file_data != '' THEN 1 ELSE 0 END) as has_file
+                            (CASE WHEN (file_data IS NOT NULL AND file_data != '') OR (external_url IS NOT NULL AND external_url != '') THEN 1 ELSE 0 END) as has_file
                      FROM library_resources ORDER BY id DESC LIMIT 100`,
                     [],
                     (e1, libRows) => {

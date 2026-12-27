@@ -68,7 +68,7 @@ if (process.env.DATABASE_URL) {
 }
 
 let db;
-const CURRENT_VERSION = 215;
+const CURRENT_VERSION = 216;
 
 if (config.dbType === 'postgres') {
     const poolConfig = { ...config.postgres, max: 100, idleTimeoutMillis: 30000 };
@@ -661,6 +661,19 @@ const schema = [
         status TEXT DEFAULT 'SUBMITTED',
         teacher_feedback TEXT,
         submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS media_assets (
+        id SERIAL PRIMARY KEY,
+        asset_key TEXT UNIQUE NOT NULL,
+        folder TEXT DEFAULT 'general',
+        file_name TEXT,
+        mime_type TEXT,
+        size_bytes INTEGER DEFAULT 0,
+        data_base64 TEXT,
+        storage_provider TEXT DEFAULT 'system-db',
+        external_url TEXT,
+        uploaded_by TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`
 ];
 
@@ -811,6 +824,13 @@ function runMigrations(fromVersion) {
         db.run(`CREATE TABLE IF NOT EXISTS school_tests (id ${pkCol}, title TEXT NOT NULL, subject TEXT, class_id INTEGER, class_name TEXT DEFAULT 'ALL', category TEXT DEFAULT 'TEST', instructions TEXT, questions_json TEXT, file_name TEXT, file_mime TEXT, file_data TEXT, external_url TEXT, due_date TEXT, duration_minutes INTEGER DEFAULT 45, created_by TEXT, created_at ${tsCol})`, [], () => {});
         db.run(`CREATE TABLE IF NOT EXISTS test_submissions (id ${pkCol}, test_id INTEGER NOT NULL, student_id INTEGER NOT NULL, answers_json TEXT, score REAL, max_score REAL, status TEXT DEFAULT 'SUBMITTED', teacher_feedback TEXT, submitted_at ${tsCol})`, [], () => {});
         db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "215"]);
+    }
+    if (fromVersion < 216) {
+        const isPg = config.dbType === 'postgres';
+        const pkCol = isPg ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        const tsCol = isPg ? 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : 'DATETIME DEFAULT CURRENT_TIMESTAMP';
+        db.run(`CREATE TABLE IF NOT EXISTS media_assets (id ${pkCol}, asset_key TEXT UNIQUE NOT NULL, folder TEXT DEFAULT 'general', file_name TEXT, mime_type TEXT, size_bytes INTEGER DEFAULT 0, data_base64 TEXT, storage_provider TEXT DEFAULT 'system-db', external_url TEXT, uploaded_by TEXT, created_at ${tsCol})`, [], () => {});
+        db.run('INSERT INTO system_info (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ["version", "216"]);
     }
 }
 

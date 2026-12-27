@@ -208,6 +208,17 @@ function runSchemaMigrations(db, asyncLocalStorage, schemaName, isPostgres, reso
                 tasks.push(cb => db.run("INSERT INTO system_info (key,value) VALUES ('version','215') ON CONFLICT (key) DO UPDATE SET value='215'", [], () => cb(null)));
             }
 
+            if (v < 216) {
+                const pkCol = isPostgres ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+                const tsCol = isPostgres ? 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : 'DATETIME DEFAULT CURRENT_TIMESTAMP';
+                tasks.push(cb => db.run(
+                    `CREATE TABLE IF NOT EXISTS media_assets (id ${pkCol}, asset_key TEXT UNIQUE NOT NULL, folder TEXT DEFAULT 'general', file_name TEXT, mime_type TEXT, size_bytes INTEGER DEFAULT 0, data_base64 TEXT, storage_provider TEXT DEFAULT 'system-db', external_url TEXT, uploaded_by TEXT, created_at ${tsCol})`,
+                    [],
+                    () => cb(null)
+                ));
+                tasks.push(cb => db.run("INSERT INTO system_info (key,value) VALUES ('version','216') ON CONFLICT (key) DO UPDATE SET value='216'", [], () => cb(null)));
+            }
+
             if (tasks.length === 0) {
                 console.log(`[SEED] "${schemaName}" is fully migrated.`);
                 return resolve();

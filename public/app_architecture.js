@@ -988,10 +988,14 @@ function renderClassTable(list) {
     tr.setAttribute('data-swipeable', '1');
     const feeBadge = s.percentage >= 100 ? 'badge-good' : (s.percentage >= 50 ? 'badge-warn' : 'badge-bad');
     const uniBadge = s.uniform_status === 'PAID' ? 'badge-good' : (s.uniform_status === 'PARTIAL' ? 'badge-warn' : 'badge-bad');
+    const avatar = s.photo_url || s.photo_base64 || '';
+    const avatarHtml = avatar
+      ? `<img src="${escapeHtml(avatar)}" alt="" style="width:32px; height:32px; border-radius:9px; object-fit:cover; border:1px solid #cbd5e1; flex-shrink:0;">`
+      : `<div style="width:32px; height:32px; border-radius:9px; background:#2563eb; color:#fff; font-weight:900; font-size:12px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">${escapeHtml((s.first_name || s.full_name || 'S')[0])}</div>`;
     tr.innerHTML = `
       <td><strong>${escapeHtml(s.student_id)}</strong></td>
       <td><code>${escapeHtml(s.lin || '-')}</code></td>
-      <td style="text-align:left;">${escapeHtml(s.full_name)}</td>
+      <td style="text-align:left;"><div style="display:flex; align-items:center; gap:9px;">${avatarHtml}<span>${escapeHtml(s.full_name)}</span></div></td>
       <td>${escapeHtml(s.gender)}</td>
       <td><code>${escapeHtml(s.barcode || '-')}</code></td>
       <td>
@@ -1049,26 +1053,31 @@ function filterClassTableStudents() {
 async function uploadStudentPhoto(input) {
   const file = input && input.files && input.files[0];
   if (!file) return;
-  if (file.size > 5 * 1024 * 1024) return alert('Photo must be under 5MB.');
+  if (file.size > 10 * 1024 * 1024) return alert('Passport photo must be under 10MB.');
   const dataUrl = await readFileAsDataUrl(file);
   const prev = document.getElementById('form-photo-preview');
+  const statusEl = document.getElementById('form-photo-status');
   if (prev) {
     prev.src = dataUrl;
     prev.style.display = 'block';
   }
+  if (statusEl) statusEl.textContent = 'Uploading passport to System Storage...';
   try {
     const res = await apiFetch('/api/school/media/upload', {
       method: 'POST',
-      body: JSON.stringify({ data_url: dataUrl, folder: 'profiles', file_name: file.name, mime_type: file.type })
+      body: JSON.stringify({ data_url: dataUrl, folder: 'passports', file_name: file.name, mime_type: file.type })
     });
     const d = await res.json();
     if (res.ok && d.url) {
       document.getElementById('form-photo-url').value = d.url;
+      if (statusEl) statusEl.textContent = `Stored (${d.provider === 'aws-s3' ? 'Amazon S3' : 'System Storage'})`;
     } else {
       document.getElementById('form-photo-url').value = dataUrl;
+      if (statusEl) statusEl.textContent = 'Inline fallback ready';
     }
   } catch (e) {
     document.getElementById('form-photo-url').value = dataUrl;
+    if (statusEl) statusEl.textContent = 'Inline fallback ready';
   }
 }
 
@@ -1090,6 +1099,7 @@ function openAddStudent() {
   if (document.getElementById('form-photo-url')) document.getElementById('form-photo-url').value = '';
   if (document.getElementById('form-photo-preview')) document.getElementById('form-photo-preview').style.display = 'none';
   if (document.getElementById('form-photo-file')) document.getElementById('form-photo-file').value = '';
+  if (document.getElementById('form-photo-status')) document.getElementById('form-photo-status').textContent = '';
   document.getElementById('btn-delete-student').style.display = 'none';
   if (document.getElementById('btn-admin-reset-student-pass')) document.getElementById('btn-admin-reset-student-pass').style.display = 'none';
   if (currentClassObj) {
@@ -1126,6 +1136,9 @@ async function editStudentById(dbId) {
   if (pPrev) {
     pPrev.src = pUrl;
     pPrev.style.display = pUrl ? 'block' : 'none';
+  }
+  if (document.getElementById('form-photo-status')) {
+    document.getElementById('form-photo-status').textContent = pUrl ? 'Passport loaded from System Storage' : '';
   }
   document.getElementById('btn-delete-student').style.display = 'inline-block';
   if (document.getElementById('btn-admin-reset-student-pass')) {
@@ -1620,11 +1633,15 @@ async function loadSchoolOnboardingTab() {
     const s3Res = await apiFetch('/api/school/s3-config');
     if (s3Res.ok) {
       const s3 = await s3Res.json();
+      if (document.getElementById('ob-s3-account-id')) document.getElementById('ob-s3-account-id').value = s3.account_id || '';
       if (document.getElementById('ob-s3-bucket')) document.getElementById('ob-s3-bucket').value = s3.bucket || '';
-      if (document.getElementById('ob-s3-region')) document.getElementById('ob-s3-region').value = s3.region || 'us-east-1';
+      if (document.getElementById('ob-s3-region')) document.getElementById('ob-s3-region').value = s3.region || 'auto';
       if (document.getElementById('ob-s3-public-url')) document.getElementById('ob-s3-public-url').value = s3.public_url || '';
       if (document.getElementById('ob-s3-access')) document.getElementById('ob-s3-access').value = s3.access_key || '';
       if (document.getElementById('ob-s3-endpoint')) document.getElementById('ob-s3-endpoint').value = s3.endpoint || '';
+      if (document.getElementById('ob-s3-test-status')) {
+        document.getElementById('ob-s3-test-status').textContent = `Active storage mode: ${s3.active_provider === 'cloudflare-r2' ? 'Cloudflare R2' : (s3.active_provider === 'aws-s3' ? 'Amazon S3' : 'Built-in System Storage (Postgres + Cache)')}`;
+      }
     }
   } catch (e) {}
   try {
@@ -1650,6 +1667,49 @@ async function loadSchoolOnboardingTab() {
   } catch (e) {}
   loadOnboardingBooks();
   loadOnboardingPosters();
+  loadSystemStorageOverview();
+}
+
+async function loadSystemStorageOverview() {
+  const sumEl = document.getElementById('ob-storage-summary');
+  const tbody = document.getElementById('ob-storage-tbody');
+  if (!tbody) return;
+  const folder = document.getElementById('ob-storage-folder')?.value || 'ALL';
+  try {
+    const res = await apiFetch(`/api/school/storage/files?folder=${encodeURIComponent(folder)}`);
+    if (!res.ok) return;
+    const d = await res.json();
+    const mb = (Number(d.total_bytes || 0) / (1024 * 1024)).toFixed(2);
+    const fCounts = Object.entries(d.by_folder || {}).map(([k, v]) => `${k}: ${v.count}`).join(' | ');
+    if (sumEl) {
+      sumEl.textContent = `Active Files: ${d.total_files || 0} (${mb} MB)${fCounts ? ' · ' + fCounts : ''}`;
+    }
+    const rows = d.files || [];
+    tbody.innerHTML = rows.map(f => {
+      const kb = Math.max(1, Math.round(Number(f.size_bytes || 0) / 1024));
+      return `
+        <tr>
+          <td><span class="badge-pill badge-info">${escapeHtml(f.folder || 'general')}</span></td>
+          <td style="text-align:left;"><strong>${escapeHtml(f.file_name || f.asset_key)}</strong></td>
+          <td><code>${escapeHtml(f.mime_type || '-')}</code></td>
+          <td>${kb} KB</td>
+          <td><span class="badge-pill badge-good">${escapeHtml(f.storage_provider || 'system-db')}</span></td>
+          <td>
+            <div style="display:flex; gap:6px; justify-content:center;">
+              <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener" class="btn-primary btn-sm" style="text-decoration:none;">Open</a>
+              <button class="btn-danger btn-sm" onclick="deleteStorageAsset(${f.id})">Delete</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('') || '<tr><td colspan="6" style="padding:16px; color:#64748b;">No files stored in this folder yet.</td></tr>';
+  } catch (e) {}
+}
+
+async function deleteStorageAsset(id) {
+  if (!confirm('Remove this file from System Storage?')) return;
+  const res = await apiFetch(`/api/school/storage/files/${id}`, { method: 'DELETE' });
+  if (res.ok) loadSystemStorageOverview();
 }
 
 async function saveOnboardingResendConfig() {
@@ -1683,21 +1743,59 @@ async function saveOnboardingSmsConfig() {
   alert(`SMS Gateway saved (${data.provider})!`);
 }
 
+function autoFillR2Endpoint() {
+  const acc = (document.getElementById('ob-s3-account-id')?.value || '').trim();
+  const epEl = document.getElementById('ob-s3-endpoint');
+  const regEl = document.getElementById('ob-s3-region');
+  if (acc && epEl && (!epEl.value || epEl.value.includes('.r2.cloudflarestorage.com'))) {
+    epEl.value = `https://${acc}.r2.cloudflarestorage.com`;
+  }
+  if (acc && regEl && (!regEl.value || regEl.value === 'us-east-1')) {
+    regEl.value = 'auto';
+  }
+}
+
 async function saveOnboardingS3Config() {
+  const account_id = (document.getElementById('ob-s3-account-id')?.value || '').trim();
   const bucket = document.getElementById('ob-s3-bucket').value.trim();
-  const region = document.getElementById('ob-s3-region').value.trim() || 'us-east-1';
+  const region = document.getElementById('ob-s3-region').value.trim() || (account_id ? 'auto' : 'us-east-1');
   const public_url = document.getElementById('ob-s3-public-url').value.trim();
   const access_key = document.getElementById('ob-s3-access').value.trim();
   const secret_key = document.getElementById('ob-s3-secret').value.trim();
   const endpoint = document.getElementById('ob-s3-endpoint').value.trim();
   const res = await apiFetch('/api/school/s3-config', {
     method: 'POST',
-    body: JSON.stringify({ bucket, region, public_url, access_key, secret_key, endpoint })
+    body: JSON.stringify({ account_id, bucket, region, public_url, access_key, secret_key, endpoint })
   });
   const data = await res.json();
-  if (!res.ok) return alert(data.error || 'Failed to save S3 settings.');
+  if (!res.ok) return alert(data.error || 'Failed to save R2/S3 settings.');
   document.getElementById('ob-s3-secret').value = '';
-  alert('Amazon S3 Storage configuration saved!');
+  if (document.getElementById('ob-s3-test-status')) {
+    document.getElementById('ob-s3-test-status').textContent = `Saved! Active mode: ${data.provider || 'system-db'}`;
+  }
+  alert('Cloudflare R2 / Object Storage configuration saved!');
+}
+
+async function testOnboardingR2Connection() {
+  const statusEl = document.getElementById('ob-s3-test-status');
+  if (statusEl) statusEl.textContent = 'Testing Cloudflare R2 connection...';
+  const payload = {
+    account_id: (document.getElementById('ob-s3-account-id')?.value || '').trim(),
+    bucket: (document.getElementById('ob-s3-bucket')?.value || '').trim(),
+    region: (document.getElementById('ob-s3-region')?.value || 'auto').trim(),
+    public_url: (document.getElementById('ob-s3-public-url')?.value || '').trim(),
+    access_key: (document.getElementById('ob-s3-access')?.value || '').trim(),
+    secret_key: (document.getElementById('ob-s3-secret')?.value || '').trim(),
+    endpoint: (document.getElementById('ob-s3-endpoint')?.value || '').trim()
+  };
+  const res = await apiFetch('/api/school/s3-test', { method: 'POST', body: JSON.stringify(payload) });
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    if (statusEl) statusEl.textContent = `Connection failed: ${data.error || 'Unknown error'}`;
+    return alert(`Connection failed: ${data.error || 'Unknown error'}`);
+  }
+  if (statusEl) statusEl.textContent = `Connected cleanly to ${data.provider} (${data.bucket} · ${data.public_mode})`;
+  alert(`Cloudflare R2 Connected! Bucket: ${data.bucket} | Mode: ${data.public_mode}`);
 }
 
 async function publishSchoolPoster() {
@@ -3307,15 +3405,15 @@ async function downloadLibraryResource(id) {
   const res = await apiFetch(`/api/school/library/${id}/download`);
   if (!res.ok) return alert('Could not open resource.');
   const r = await res.json();
-  if (r.file_data) {
+  if (r.external_url) {
+    window.open(r.external_url, '_blank', 'noopener');
+  } else if (r.file_data) {
     const a = document.createElement('a');
     a.href = r.file_data;
     a.download = r.file_name || `${r.title}.pdf`;
     document.body.appendChild(a);
     a.click();
     a.remove();
-  } else if (r.external_url) {
-    window.open(r.external_url, '_blank', 'noopener');
   } else {
     alert('No file or link attached to this resource.');
   }
