@@ -1129,6 +1129,7 @@ function renderClassTable(list) {
         subtitle: `ID: ${s.student_id || '-'}${s.lin ? ' · LIN: ' + s.lin : ''}`,
         actions: [
           { label: 'Edit Student Profile', cls: 'btn-primary', onClick: () => editStudentById(s.id) },
+          { label: 'Report Card PDF', cls: 'btn-amber', onClick: () => openStudentReportCardModal(s.id) },
           { label: 'Parent Contact', cls: 'btn-emerald', onClick: () => appointParentPrompt(s.id, s.full_name, s.parent_name || '', s.parent_email || '', s.parent_phone || '') },
           { label: 'Payment Report', cls: 'btn-dark', onClick: () => { navigateModule('page-finance'); lookupStudentPaymentReport(s.student_id); } },
           { label: 'Delete Student', cls: 'btn-danger', onClick: () => deleteStudentById(s.id, s.full_name, tr) }
@@ -2629,8 +2630,216 @@ async function dosLoadReports() {
       <td>${Math.round(r.total_score || 0)}</td>
       <td>${Math.round((r.average_score || 0) * 10) / 10}%</td>
       <td>${r.signed_by_dos ? '<span class="badge-pill badge-good">Signed</span>' : `<button class="btn-primary btn-sm" onclick="dosSignReport(${r.id})">Sign</button>`}</td>
+      <td><button class="btn-emerald btn-sm" onclick="openStudentReportCardModal(${r.student_id}, '${escapeHtml(term)}', '${escapeHtml(year)}')">Report PDF</button></td>
     </tr>
-  `).join('') || '<tr><td colspan="5">No reports generated yet for this term.</td></tr>';
+  `).join('') || '<tr><td colspan="6">No reports generated yet for this term.</td></tr>';
+}
+
+let activeReportCardData = null;
+
+function closeStudentReportModal() {
+  const m = document.getElementById('student-report-modal');
+  if (m) m.style.display = 'none';
+}
+
+async function openStudentReportCardModal(studentId, termOverride, yearOverride) {
+  const term = termOverride || document.getElementById('dos-rep-term')?.value || 'Term 1';
+  const year = yearOverride || document.getElementById('dos-rep-year')?.value || String(new Date().getFullYear());
+  const res = await apiFetch(`/api/school/reports/card?student_id=${encodeURIComponent(studentId)}&term=${encodeURIComponent(term)}&year=${encodeURIComponent(year)}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    return alert(err.error || 'Could not load student report card.');
+  }
+  const d = await res.json();
+  activeReportCardData = d;
+  const st = d.student || {};
+  const sc = d.school || {};
+
+  const body = document.getElementById('student-report-modal-body');
+  if (!body) return;
+  body.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:12px;">
+        ${sc.school_badge ? `<img src="${escapeHtml(sc.school_badge)}" alt="Badge" style="width:54px; height:54px; border-radius:12px; object-fit:cover; border:1px solid var(--border-soft);">` : `<div style="width:54px; height:54px; border-radius:12px; background:#141519; color:#fff; font-weight:900; font-size:20px; display:flex; align-items:center; justify-content:center;">${escapeHtml((sc.school_name || 'S')[0])}</div>`}
+        <div>
+          <div style="font-size:18px; font-weight:900;">${escapeHtml(sc.school_name || 'School OS')}</div>
+          <div style="font-size:12px; color:var(--text-muted); font-weight:700;">Student Term Report Card · ${escapeHtml(d.term)} ${escapeHtml(d.year)}</div>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        ${st.photo_url ? `<img src="${escapeHtml(st.photo_url)}" alt="Student" style="width:54px; height:54px; border-radius:12px; object-fit:cover; border:2px solid var(--accent-orange);">` : ''}
+        <button class="btn-dark btn-sm" onclick="closeStudentReportModal()">Close</button>
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px; background:var(--surface-inset); border-radius:12px; padding:12px; margin-bottom:14px; font-size:12px;">
+      <div><strong>Student:</strong> ${escapeHtml(st.full_name || '-')}</div>
+      <div><strong>Class:</strong> ${escapeHtml(st.class_name || '-')}</div>
+      <div><strong>LIN / ID:</strong> ${escapeHtml(st.lin || st.student_id || '-')}</div>
+      <div><strong>Total:</strong> ${d.total_score}</div>
+      <div><strong>Average:</strong> ${d.average_score}%</div>
+      <div><strong>Position:</strong> ${d.position ? '#' + d.position : '-'}</div>
+    </div>
+
+    <div class="table-container" style="margin-bottom:14px;">
+      <table class="student-table">
+        <thead>
+          <tr>
+            <th>SUBJECT</th>
+            <th>MAX MARK</th>
+            <th>GRADE</th>
+            <th>SUBJECT TEACHER</th>
+            <th>COMMENT</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${(d.subjects || []).map(s => `
+            <tr>
+              <td style="text-align:left;"><strong>${escapeHtml(s.subject_name)}</strong>${s.is_core ? ' <span class="badge-pill badge-warn">CORE</span>' : ''}</td>
+              <td><strong>${s.score !== null && s.score !== undefined ? s.score : '-'}</strong></td>
+              <td><span class="badge-pill badge-info">${escapeHtml(s.grade || '-')}</span></td>
+              <td>${escapeHtml(s.teacher_name || '-')}</td>
+              <td style="text-align:left; font-size:12px;">${escapeHtml(s.teacher_comment || '')}</td>
+            </tr>
+          `).join('') || '<tr><td colspan="5">No subjects assigned or marks submitted yet.</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;">
+      <div>
+        <label style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--text-muted);">Class Teacher Comment</label>
+        <textarea id="rep-class-teacher-comment" class="field-input" style="height:64px; padding:8px; margin-top:4px;">${escapeHtml(d.class_teacher_comment || '')}</textarea>
+      </div>
+      <div>
+        <label style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--text-muted);">Headteacher (HM) Comment</label>
+        <textarea id="rep-hm-comment" class="field-input" style="height:64px; padding:8px; margin-top:4px;">${escapeHtml(d.hm_comment || '')}</textarea>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end;">
+      <button class="btn-emerald" onclick="downloadStudentReportPdf()">Download PDF Report Card</button>
+    </div>
+  `;
+  document.getElementById('student-report-modal').style.display = 'flex';
+}
+
+async function fetchImageAsDataUrl(url) {
+  if (!url) return null;
+  if (String(url).startsWith('data:image/')) return url;
+  try {
+    const resp = await fetch(url);
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    return await new Promise((resolve) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.onerror = () => resolve(null);
+      fr.readAsDataURL(blob);
+    });
+  } catch (e) {
+    return null;
+  }
+}
+
+async function downloadStudentReportPdf() {
+  const d = activeReportCardData;
+  if (!d) return alert('Open a student report card first.');
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    return alert('PDF library not loaded yet. Please refresh the page.');
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const sc = d.school || {};
+  const st = d.student || {};
+
+  // Top-left: School Badge
+  const badgeData = await fetchImageAsDataUrl(sc.school_badge);
+  if (badgeData) {
+    try { doc.addImage(badgeData, 14, 10, 24, 24); } catch (e) {}
+  }
+
+  // Top-right: Student Photo
+  const photoData = await fetchImageAsDataUrl(st.photo_url);
+  if (photoData) {
+    try { doc.addImage(photoData, 172, 10, 24, 24); } catch (e) {}
+  }
+
+  // Center Header: School Name & Title
+  doc.setFontSize(16);
+  doc.setFont(undefined, 'bold');
+  doc.text(String(sc.school_name || 'SCHOOL MANAGEMENT SYSTEM').toUpperCase(), 105, 18, { align: 'center' });
+  doc.setFontSize(11);
+  doc.setFont(undefined, 'normal');
+  doc.text(`ACADEMIC REPORT CARD · ${d.term} ${d.year}`, 105, 26, { align: 'center' });
+
+  doc.setDrawColor(24, 24, 27);
+  doc.setLineWidth(0.5);
+  doc.line(14, 38, 196, 38);
+
+  // Student Details Block
+  doc.setFontSize(10);
+  doc.setFont(undefined, 'bold');
+  doc.text(`Student Name: ${st.full_name || '-'}`, 14, 46);
+  doc.text(`Class: ${st.class_name || '-'}`, 115, 46);
+  doc.setFont(undefined, 'normal');
+  doc.text(`Student ID / LIN: ${st.lin || st.student_id || '-'}`, 14, 52);
+  doc.text(`Gender: ${st.gender || '-'}`, 115, 52);
+  doc.text(`Subjects Taken: ${d.submitted_count}/${d.subjects_count}`, 14, 58);
+  doc.text(`Position: ${d.position ? '#' + d.position : '-'}`, 115, 58);
+
+  const tableRows = (d.subjects || []).map(s => [
+    s.subject_name + (s.is_core ? ' (Core)' : ''),
+    s.score !== null && s.score !== undefined ? String(s.score) : '-',
+    s.grade || '-',
+    s.teacher_name || '-',
+    s.teacher_comment || ''
+  ]);
+
+  if (typeof doc.autoTable === 'function') {
+    doc.autoTable({
+      startY: 64,
+      head: [['Subject', 'Max Mark', 'Grade', 'Subject Teacher', 'Comment']],
+      body: tableRows,
+      styles: { fontSize: 9, cellPadding: 3 },
+      headStyles: { fillColor: [20, 21, 25], textColor: [255, 255, 255] },
+      columnStyles: {
+        0: { cellWidth: 46 },
+        1: { halign: 'center', cellWidth: 20 },
+        2: { halign: 'center', cellWidth: 16 },
+        3: { cellWidth: 36 },
+        4: { cellWidth: 64 }
+      }
+    });
+  }
+
+  let y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : 130) + 10;
+  doc.setFontSize(11);
+  doc.setFont(undefined, 'bold');
+  doc.text(`Total Marks: ${d.total_score}`, 14, y);
+  doc.text(`Average Mark: ${d.average_score}%`, 90, y);
+
+  y += 12;
+  const ctComment = document.getElementById('rep-class-teacher-comment')?.value || d.class_teacher_comment || '';
+  const hmComment = document.getElementById('rep-hm-comment')?.value || d.hm_comment || '';
+
+  doc.setFontSize(10);
+  doc.setFont(undefined, 'bold');
+  doc.text('Class Teacher Comment:', 14, y);
+  doc.setFont(undefined, 'normal');
+  const ctLines = doc.splitTextToSize(ctComment, 180);
+  doc.text(ctLines, 14, y + 6);
+  y += 8 + ctLines.length * 5;
+
+  doc.setFont(undefined, 'bold');
+  doc.text('Headteacher (HM) Comment:', 14, y + 4);
+  doc.setFont(undefined, 'normal');
+  const hmLines = doc.splitTextToSize(hmComment, 180);
+  doc.text(hmLines, 14, y + 10);
+
+  const safeName = String(st.full_name || 'Student').replace(/[^a-zA-Z0-9_-]+/g, '_');
+  doc.save(`${safeName}_${d.term}_${d.year}_Report.pdf`.replace(/\s+/g, '_'));
 }
 
 async function dosSignReport(id) {

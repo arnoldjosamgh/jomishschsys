@@ -23,6 +23,8 @@
   <script src="/lib/JsBarcode.all.min.js"></script>
   <script src="/lib/qrious.min.js"></script>
   <script src="/lib/html5-qrcode.min.js"></script>
+  <script src="/lib/jspdf.umd.min.js"></script>
+  <script src="/lib/jspdf.plugin.autotable.min.js"></script>
   <style>
     :root {
       /* Exact Phone Liquid Colors applied across Phone & PC */
@@ -2544,6 +2546,7 @@
                         <th>TOTAL</th>
                         <th>AVG</th>
                         <th>SIGNED</th>
+                        <th>PDF</th>
                       </tr>
                     </thead>
                     <tbody id="dos-reports-tbody"></tbody>
@@ -3359,13 +3362,19 @@
     <div class="modal-drawer" id="student-test-modal-body" style="max-width:700px;"></div>
   </div>
 
+  <!-- MODAL (STUDENT REPORT CARD PDF) -->
+  <div id="student-report-modal" class="modal-overlay"
+    onclick="if(event.target.id==='student-report-modal') closeStudentReportModal()">
+    <div class="modal-drawer" id="student-report-modal-body" style="max-width:780px;"></div>
+  </div>
+
   <!-- MODAL (FINANCE) -->
   <div id="finance-sub-modal" class="modal-overlay"
     onclick="if(event.target.id==='finance-sub-modal') closeFinanceSubModal()">
     <div class="modal-drawer" id="finance-sub-modal-body"></div>
   </div>
 
-  <script src="/app_architecture.js?v=21"></script>
+  <script src="/app_architecture.js?v=22"></script>
 </body>
 
 </html>

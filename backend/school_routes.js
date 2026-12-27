@@ -1444,19 +1444,223 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     });
 
+    function computeReportGrade(score) {
+        if (score === null || score === undefined || isNaN(Number(score))) return "-";
+        const n = Number(score);
+        if (n >= 80) return "D1";
+        if (n >= 75) return "D2";
+        if (n >= 70) return "C3";
+        if (n >= 65) return "C4";
+        if (n >= 60) return "C5";
+        if (n >= 50) return "C6";
+        if (n >= 45) return "P7";
+        if (n >= 35) return "P8";
+        return "F9";
+    }
+
+    function autoSubjectRemark(score) {
+        if (score === null || score === undefined || isNaN(Number(score))) return "Pending submission";
+        const n = Number(score);
+        if (n >= 80) return "Excellent performance, keep it up.";
+        if (n >= 70) return "Very good work.";
+        if (n >= 60) return "Good effort, aim higher.";
+        if (n >= 50) return "Fair, more revision needed.";
+        if (n >= 35) return "Below average, needs support.";
+        return "Weak, urgent improvement needed.";
+    }
+
+    app.get("/api/school/reports/card", auth, (req, res) => {
+        const studentId = Number(req.query.student_id || 0);
+        const term = String(req.query.term || "Term 1");
+        const year = String(req.query.year || new Date().getFullYear());
+        if (!studentId) return res.status(400).json({ error: "student_id required" });
+
+        getSchoolProfile((school) => {
+            db.get(
+                `SELECT s.*, c.name as class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE s.id = ?`,
+                [studentId],
+                (err, st) => {
+                    if (err || !st) return res.status(404).json({ error: "Student not found" });
+
+                    db.all(
+                        `SELECT ss.subject_id, ss.is_core, sub.name, sub.code
+                         FROM student_subjects ss JOIN subjects sub ON ss.subject_id = sub.id
+                         WHERE ss.student_id = ?`,
+                        [studentId],
+                        (e1, stuSubRows) => {
+                            db.all(
+                                `SELECT cs.subject_id, cs.is_core, sub.name, sub.code
+                                 FROM class_subjects cs JOIN subjects sub ON cs.subject_id = sub.id
+                                 WHERE cs.class_id = ?`,
+                                [st.class_id || 0],
+                                (e2, clsSubRows) => {
+                                    db.all(
+                                        `SELECT m.*, sub.name as subject_name, sub.code as subject_code
+                                         FROM marks m LEFT JOIN subjects sub ON m.subject_id = sub.id
+                                         WHERE m.student_id = ? AND m.term = ? AND m.year = ?`,
+                                        [studentId, term, year],
+                                        (e3, markRows) => {
+                                            db.all(
+                                                `SELECT ta.subject_id, u.id as teacher_id, u.first_name, u.last_name
+                                                 FROM teacher_assignments ta JOIN users u ON ta.teacher_id = u.id
+                                                 WHERE ta.class_id = ?`,
+                                                [st.class_id || 0],
+                                                (e4, taRows) => {
+                                                    db.all(
+                                                        `SELECT n.*, u.first_name, u.last_name
+                                                         FROM student_notes n LEFT JOIN users u ON n.teacher_id = u.id
+                                                         WHERE n.student_id = ? ORDER BY n.created_at DESC`,
+                                                        [studentId],
+                                                        (e5, noteRows) => {
+                                                            db.get(
+                                                                `SELECT * FROM reports WHERE student_id = ? AND term = ? AND year = ? ORDER BY id DESC LIMIT 1`,
+                                                                [studentId, term, year],
+                                                                (e6, repRow) => {
+                                                                    // Merge all subjects the student does: student_subjects > class_subjects > marks
+                                                                    const subjectMap = new Map();
+                                                                    const baseList = (stuSubRows && stuSubRows.length > 0) ? stuSubRows : (clsSubRows || []);
+                                                                    baseList.forEach(s => {
+                                                                        subjectMap.set(Number(s.subject_id), {
+                                                                            subject_id: Number(s.subject_id),
+                                                                            subject_name: s.name,
+                                                                            code: s.code || "",
+                                                                            is_core: Number(s.is_core) === 1,
+                                                                            max_score: null
+                                                                        });
+                                                                    });
+                                                                    (markRows || []).forEach(m => {
+                                                                        const sid = Number(m.subject_id);
+                                                                        if (!subjectMap.has(sid)) {
+                                                                            subjectMap.set(sid, {
+                                                                                subject_id: sid,
+                                                                                subject_name: m.subject_name || `Subject #${sid}`,
+                                                                                code: m.subject_code || "",
+                                                                                is_core: false,
+                                                                                max_score: null
+                                                                            });
+                                                                        }
+                                                                        const entry = subjectMap.get(sid);
+                                                                        const sc = parseFloat(m.score);
+                                                                        if (!isNaN(sc) && (entry.max_score === null || sc > entry.max_score)) {
+                                                                            entry.max_score = sc;
+                                                                        }
+                                                                    });
+
+                                                                    const teacherBySub = new Map();
+                                                                    (taRows || []).forEach(t => {
+                                                                        teacherBySub.set(Number(t.subject_id), {
+                                                                            teacher_id: Number(t.teacher_id),
+                                                                            name: `${t.first_name || ""} ${t.last_name || ""}`.trim() || "Subject Teacher"
+                                                                        });
+                                                                    });
+
+                                                                    const noteByTeacher = new Map();
+                                                                    (noteRows || []).forEach(n => {
+                                                                        const tid = Number(n.teacher_id || 0);
+                                                                        if (tid && !noteByTeacher.has(tid) && n.note_text) {
+                                                                            noteByTeacher.set(tid, String(n.note_text));
+                                                                        }
+                                                                    });
+
+                                                                    const subjects = Array.from(subjectMap.values()).map(s => {
+                                                                        const tInfo = teacherBySub.get(s.subject_id);
+                                                                        const tComment = (tInfo && noteByTeacher.get(tInfo.teacher_id)) || autoSubjectRemark(s.max_score);
+                                                                        return {
+                                                                            subject_id: s.subject_id,
+                                                                            subject_name: s.subject_name,
+                                                                            code: s.code,
+                                                                            is_core: s.is_core,
+                                                                            score: s.max_score,
+                                                                            grade: computeReportGrade(s.max_score),
+                                                                            teacher_name: tInfo ? tInfo.name : "-",
+                                                                            teacher_comment: tComment
+                                                                        };
+                                                                    }).sort((a, b) => (b.is_core ? 1 : 0) - (a.is_core ? 1 : 0) || a.subject_name.localeCompare(b.subject_name));
+
+                                                                    const submitted = subjects.filter(s => s.score !== null && !isNaN(s.score));
+                                                                    const totalScore = submitted.reduce((sum, s) => sum + Number(s.score || 0), 0);
+                                                                    const avgScore = submitted.length > 0 ? Math.round((totalScore / submitted.length) * 10) / 10 : 0;
+
+                                                                    const defaultHm = avgScore >= 75
+                                                                        ? "Commendable academic performance. Keep striving for excellence."
+                                                                        : (avgScore >= 50
+                                                                            ? "Promising performance. More focus and revision will yield even better results."
+                                                                            : "Needs closer supervision and extra academic support next term.");
+                                                                    const latestNote = (noteRows && noteRows[0] && noteRows[0].note_text) ? String(noteRows[0].note_text) : "";
+
+                                                                    res.json({
+                                                                        school,
+                                                                        student: {
+                                                                            id: st.id,
+                                                                            student_id: st.student_id || "",
+                                                                            lin: st.lin || st.student_id || "",
+                                                                            full_name: `${st.first_name || ""} ${st.last_name || ""}`.trim(),
+                                                                            gender: st.gender || "-",
+                                                                            grade: st.grade || st.class_name || "-",
+                                                                            class_name: st.class_name || st.grade || "-",
+                                                                            photo_url: st.photo_url || st.photo_base64 || ""
+                                                                        },
+                                                                        term,
+                                                                        year,
+                                                                        position: repRow ? repRow.position : null,
+                                                                        total_score: Math.round(totalScore * 10) / 10,
+                                                                        average_score: avgScore,
+                                                                        subjects_count: subjects.length,
+                                                                        submitted_count: submitted.length,
+                                                                        subjects,
+                                                                        class_teacher_comment: latestNote || autoSubjectRemark(avgScore),
+                                                                        hm_comment: defaultHm
+                                                                    });
+                                                                }
+                                                            );
+                                                        }
+                                                    );
+                                                }
+                                            );
+                                        }
+                                    );
+                                }
+                            );
+                        }
+                    );
+                }
+            );
+        });
+    });
+
     app.post("/api/school/reports/generate", (req, res) => {
         const { term, year } = req.body;
-        db.all(`SELECT student_id, SUM(score) as total_score, AVG(score) as average_score FROM marks WHERE term = ? AND year = ? GROUP BY student_id ORDER BY total_score DESC`, [term, year], (err, rows) => {
-            if (err) return res.status(500).json({ error: err.message });
-            let pos = 1;
-            db.serialize(() => {
-                (rows || []).forEach(r => {
-                    db.run(`INSERT INTO reports (student_id, term, year, total_score, average_score, position) VALUES (?,?,?,?,?,?)`, [r.student_id, term, year, r.total_score, r.average_score, pos]);
-                    pos++;
+        db.all(
+            `SELECT student_id, subject_id, MAX(score) as max_score
+             FROM marks WHERE term = ? AND year = ?
+             GROUP BY student_id, subject_id`,
+            [term, year],
+            (err, markRows) => {
+                if (err) return res.status(500).json({ error: err.message });
+                const byStudent = new Map();
+                (markRows || []).forEach(r => {
+                    const sid = Number(r.student_id);
+                    if (!byStudent.has(sid)) byStudent.set(sid, []);
+                    byStudent.get(sid).push(Number(r.max_score || 0));
                 });
-                res.json({ success: true, message: `Generated reports for ${(rows || []).length} students.` });
-            });
-        });
+                const ranked = Array.from(byStudent.entries()).map(([student_id, scores]) => {
+                    const total_score = scores.reduce((a, b) => a + b, 0);
+                    const average_score = scores.length > 0 ? total_score / scores.length : 0;
+                    return { student_id, total_score, average_score };
+                }).sort((a, b) => b.average_score - a.average_score || b.total_score - a.total_score);
+
+                db.serialize(() => {
+                    db.run(`DELETE FROM reports WHERE term = ? AND year = ?`, [term, year]);
+                    ranked.forEach((r, idx) => {
+                        db.run(
+                            `INSERT INTO reports (student_id, term, year, total_score, average_score, position) VALUES (?,?,?,?,?,?)`,
+                            [r.student_id, term, year, r.total_score, r.average_score, idx + 1]
+                        );
+                    });
+                    res.json({ success: true, message: `Generated reports for ${ranked.length} students using max submitted marks per subject.` });
+                });
+            }
+        );
     });
 
     app.get("/api/school/reports", (req, res) => {
