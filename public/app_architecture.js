@@ -830,14 +830,16 @@ async function loadSchoolProfile() {
     if (!res.ok) return null;
     const p = await res.json();
     if (p.tenant_prefix) schoolTenantPrefix = p.tenant_prefix;
-    const name = p.school_name || 'School OS';
-    applySchoolFavicon(p.school_badge || '', name);
+    const useDefaultSystemBranding = (typeof IS_TECH_USER !== 'undefined' && IS_TECH_USER);
+    const name = useDefaultSystemBranding ? 'School OS' : (p.school_name || 'School OS');
+    const badge = useDefaultSystemBranding ? '' : (p.school_badge || '');
+    applySchoolFavicon(badge, name);
     const topName = document.getElementById('top-school-name');
     if (topName) topName.textContent = name;
     const topBadge = document.getElementById('top-school-badge');
     if (topBadge) {
-      if (p.school_badge) {
-        topBadge.src = p.school_badge;
+      if (badge) {
+        topBadge.src = badge;
         topBadge.style.display = 'inline-block';
       } else {
         topBadge.style.display = 'none';
@@ -849,8 +851,8 @@ async function loadSchoolProfile() {
     if (sideName) sideName.textContent = name;
     const osDot = document.getElementById('os-brand-dot');
     const sideDot = document.getElementById('sidebar-brand-dot');
-    const dotHtml = p.school_badge
-      ? `<img src="${escapeHtml(p.school_badge)}" alt="" style="width:100%; height:100%; object-fit:cover; border-radius:8px;">`
+    const dotHtml = badge
+      ? `<img src="${escapeHtml(badge)}" alt="" style="width:100%; height:100%; object-fit:cover; border-radius:8px;">`
       : (name.trim().charAt(0) || 'S').toUpperCase();
     if (osDot) osDot.innerHTML = dotHtml;
     if (sideDot) sideDot.innerHTML = dotHtml;
