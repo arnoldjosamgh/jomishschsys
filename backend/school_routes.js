@@ -4171,6 +4171,56 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     }
 
     // =========================================================================
+    // ACADEMIC CALENDAR (EXAMS, MARKING, NO-LESSONS) & RESULTS SUBMISSION MODE
+    // =========================================================================
+    app.get("/api/school/calendar", auth, (req, res) => {
+        getJsonSetting("school_academic_calendar", null, (cal) => {
+            const c = cal || {};
+            const today = new Date().toISOString().slice(0, 10);
+            const inExams = Boolean(c.exam_start && c.exam_end && today >= c.exam_start && today <= c.exam_end);
+            const inMarking = Boolean(c.marking_start && c.marking_end && today >= c.marking_start && today <= c.marking_end);
+            const deadlinePassed = Boolean(c.results_deadline && new Date() > new Date(c.results_deadline));
+            const resultsOpen = Boolean(c.results_open !== false) && !deadlinePassed;
+            res.json({
+                calendar: c,
+                today,
+                is_exam_period: inExams,
+                is_marking_period: inMarking,
+                no_lessons_today: inExams || inMarking,
+                results_open: resultsOpen,
+                results_mode: c.results_mode || "END_OF_TERM",
+                deadline_passed: deadlinePassed
+            });
+        });
+    });
+
+    app.post("/api/school/calendar", auth, async (req, res) => {
+        if (!isDosOrAdminRole(req.user)) {
+            return res.status(403).json({ error: "Only DOS / Admin can update the academic calendar and results window." });
+        }
+        const results_mode = ["BEGINNING", "MIDTERM", "END_OF_TERM"].includes(String(req.body.results_mode || "").toUpperCase())
+            ? String(req.body.results_mode).toUpperCase()
+            : "END_OF_TERM";
+        const cal = {
+            exam_start: String(req.body.exam_start || "").trim(),
+            exam_end: String(req.body.exam_end || "").trim(),
+            marking_start: String(req.body.marking_start || "").trim(),
+            marking_end: String(req.body.marking_end || "").trim(),
+            results_open: req.body.results_open !== undefined ? Boolean(req.body.results_open) : true,
+            results_deadline: String(req.body.results_deadline || "").trim(),
+            results_mode,
+            updated_by: req.user.name || req.user.email || req.user.role,
+            updated_at: new Date().toISOString()
+        };
+        try {
+            await setJsonSetting("school_academic_calendar", cal);
+            res.json({ success: true, calendar: cal, message: "Academic calendar & results submission window saved." });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    // =========================================================================
     // EXAM PERIOD WINDOW & TIMETABLE SLOT START-TIME VALIDATION (±20 MIN RULE)
     // =========================================================================
     app.get("/api/school/exam-window", auth, (req, res) => {
