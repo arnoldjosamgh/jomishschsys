@@ -2668,15 +2668,34 @@
           <!-- DOS SCHOOL ONBOARDING TAB (TECH ONLY) -->
           <div id="dos-tab-onboarding" style="display:none;">
             <div class="panel-card" style="margin-bottom:18px;">
-              <h3 style="margin-bottom:6px; font-weight:900;">Create New School Portal (Preserves System Branding)</h3>
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                <h3 style="margin:0; font-weight:900;">Create New School Portal (Preserves System Branding)</h3>
+                <button class="btn-dark btn-sm" onclick="resetGlobalSystemBranding()">Reset System to Default Branding</button>
+              </div>
               <p style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">
-                Adding a new school creates an isolated portal and immediately provisions its DOS account with default PIN <strong>000000</strong> (prompted to change on first login). Global system branding is not changed.
+                Adding a new school creates an isolated portal with its own name, badge, levels, and DOS account (default PIN <strong>000000</strong>, prompted to change on first login). Global system branding stays default.
               </p>
               <div class="two-col-grid" style="gap:12px;">
                 <input type="text" id="portal-school-name" class="field-input" placeholder="School Name (e.g. Kampala High)">
                 <input type="text" id="portal-school-code" class="field-input" placeholder="Portal Code (optional, e.g. KHS01)">
                 <input type="text" id="portal-dos-name" class="field-input" placeholder="DOS Full Name">
                 <input type="email" id="portal-dos-email" class="field-input" placeholder="DOS Login Email (required)">
+              </div>
+              <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:12px;">
+                <img id="portal-badge-preview" src="" alt="Badge Preview"
+                  style="display:none; width:56px; height:56px; border-radius:12px; object-fit:cover; border:1px solid var(--border);">
+                <input type="file" id="portal-school-badge-file" class="field-input" style="padding:7px; flex:1; min-width:190px;"
+                  accept="image/*" onchange="previewPortalBadge(this)">
+                <input type="text" id="portal-school-badge-url" class="field-input" style="flex:1; min-width:190px;"
+                  placeholder="Or School Badge Image URL">
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:12px; margin-top:12px; padding:10px 12px; border-radius:10px; border:1px solid var(--border);">
+                <span style="font-size:12px; font-weight:800; color:var(--text-muted); margin-right:4px;">Select Levels:</span>
+                <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="portal_level" value="Nursery"> Nursery</label>
+                <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="portal_level" value="Primary" checked> Primary</label>
+                <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="portal_level" value="Secondary O-Level"> Secondary O-Level</label>
+                <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="portal_level" value="Secondary A-Level"> Secondary A-Level</label>
+                <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input type="checkbox" name="portal_level" value="University"> University</label>
               </div>
               <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; align-items:center;">
                 <button class="btn-emerald" onclick="createSchoolPortal()">Create School Portal &amp; DOS Account</button>
@@ -2700,41 +2719,6 @@
             </div>
 
             <div class="two-col-grid">
-              <div class="panel-card">
-                <h3 style="margin-bottom:6px; font-weight:900;">School Identity, Badge &amp; Education Levels</h3>
-                <p style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">Configure school name, badge,
-                  and supported education levels.</p>
-                <div style="display:flex; flex-direction:column; gap:12px;">
-                  <input type="text" id="ob-school-name" class="field-input" placeholder="e.g. St. Mary's High School">
-                  <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-                    <img id="ob-badge-preview" src="" alt="Badge Preview"
-                      style="display:none; width:64px; height:64px; border-radius:14px; object-fit:cover;">
-                    <input type="file" id="ob-school-badge-file" class="field-input" style="padding:7px; flex:1;"
-                      accept="image/*" onchange="previewOnboardingBadge(this)">
-                  </div>
-                  <input type="text" id="ob-school-badge-url" class="field-input"
-                    placeholder="Or School Badge Image URL">
-                  <div style="display:flex; flex-wrap:wrap; gap:10px;">
-                    <label
-                      style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
-                        type="checkbox" name="ob_dos_level" value="Nursery"> Nursery</label>
-                    <label
-                      style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
-                        type="checkbox" name="ob_dos_level" value="Primary"> Primary</label>
-                    <label
-                      style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
-                        type="checkbox" name="ob_dos_level" value="Secondary O-Level"> Secondary O-Level</label>
-                    <label
-                      style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
-                        type="checkbox" name="ob_dos_level" value="Secondary A-Level"> Secondary A-Level</label>
-                    <label
-                      style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; cursor:pointer;"><input
-                        type="checkbox" name="ob_dos_level" value="University"> University</label>
-                  </div>
-                  <button class="btn-emerald" onclick="saveSchoolOnboarding()">Save School Onboarding Profile</button>
-                </div>
-              </div>
-
               <div class="panel-card">
                 <h3 style="margin-bottom:6px; font-weight:900;">Onboard School Books (Shareable by Link)</h3>
                 <div style="display:flex; flex-direction:column; gap:10px;">
@@ -3443,7 +3427,7 @@
     <div class="modal-drawer" id="finance-sub-modal-body"></div>
   </div>
 
-  <script src="/app_architecture.js?v=24"></script>
+  <script src="/app_architecture.js?v=25"></script>
 </body>
 
 </html>

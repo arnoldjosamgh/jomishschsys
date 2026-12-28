@@ -4549,17 +4549,45 @@ async function loadSchoolPortalsList() {
   }
 }
 
+let _portalBadgeDataUrl = '';
+
+function previewPortalBadge(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    _portalBadgeDataUrl = e.target.result || '';
+    const img = document.getElementById('portal-badge-preview');
+    if (img) {
+      img.src = _portalBadgeDataUrl;
+      img.style.display = 'block';
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+async function resetGlobalSystemBranding() {
+  if (!confirm('Reset global system branding back to default School OS?')) return;
+  const res = await apiFetch('/api/school/reset-branding', { method: 'POST' });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Could not reset branding.');
+  alert(data.message || 'System branding reset to default School OS.');
+}
+
 async function createSchoolPortal() {
   const school_name = (document.getElementById('portal-school-name')?.value || '').trim();
   const school_code = (document.getElementById('portal-school-code')?.value || '').trim();
   const dos_name = (document.getElementById('portal-dos-name')?.value || '').trim();
   const dos_email = (document.getElementById('portal-dos-email')?.value || '').trim();
+  const badgeUrlInput = (document.getElementById('portal-school-badge-url')?.value || '').trim();
+  const school_badge = _portalBadgeDataUrl || badgeUrlInput || '';
+  const levels = Array.from(document.querySelectorAll('input[name="portal_level"]:checked')).map(cb => cb.value);
   if (!school_name) return alert('Enter the new school name.');
   if (!dos_email || !dos_email.includes('@')) return alert('Enter a valid DOS email address.');
 
   const res = await apiFetch('/api/school/portals', {
     method: 'POST',
-    body: JSON.stringify({ school_name, school_code, dos_name, dos_email })
+    body: JSON.stringify({ school_name, school_code, dos_name, dos_email, school_badge, levels })
   });
   const data = await res.json();
   if (!res.ok) return alert(data.error || 'Failed to create school portal.');
@@ -4569,12 +4597,51 @@ async function createSchoolPortal() {
     resultBox.style.display = 'block';
     resultBox.innerHTML = `
       <strong>School Portal Created:</strong> ${escapeHtml(data.portal.school_name)} (Code: <code>${escapeHtml(data.portal.code)}</code>)<br>
+      <strong>Levels:</strong> ${escapeHtml((data.portal.levels || []).join(', ') || 'Default')}<br>
       <strong>DOS Login Email:</strong> <code>${escapeHtml(data.dos_account.email)}</code> |
       <strong>Default PIN:</strong> <code>000000</code> (must change on first login)<br>
       <span style="font-size:11px; color:var(--text-muted);">Global system branding was NOT changed.</span>
     `;
   }
   loadSchoolPortalsList();
+}
+
+function renderLibraryBookShelves(books, containerId) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const list = Array.isArray(books) ? books : [];
+  if (!list.length) {
+    el.innerHTML = '<div style="font-size:12px; color:var(--text-muted); padding:12px;">No books added yet.</div>';
+    return;
+  }
+  const makeRow = (title, items) => `
+    <div style="margin-bottom:22px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h4 style="margin:0; font-size:16px; font-weight:800;">${escapeHtml(title)}</h4>
+        <span style="font-size:12px; color:#2563eb; font-weight:700;">See all &rsaquo;</span>
+      </div>
+      <div style="display:flex; gap:14px; overflow-x:auto; padding-bottom:10px;">
+        ${items.map((b, i) => {
+          const cover = b.cover_url || b.thumbnail_url || '';
+          const href = b.file_url || b.share_url || '#';
+          const bg = ['#1e3a8a', '#0f766e', '#7c2d12', '#312e81', '#14532d', '#4c1d95'][i % 6];
+          return `
+            <div style="flex:0 0 132px; display:flex; flex-direction:column; gap:8px;">
+              <div style="width:132px; height:186px; border-radius:6px; overflow:hidden; box-shadow:0 4px 12px rgba(0,0,0,0.18); background:${bg}; display:flex; align-items:center; justify-content:center; text-align:center; padding:8px; color:#fff;">
+                ${cover
+                  ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(b.title || 'Book')}" style="width:100%;height:100%;object-fit:cover;margin:-8px;">`
+                  : `<span style="font-size:12px;font-weight:800;line-height:1.25;">${escapeHtml(b.title || 'Book')}</span>`}
+              </div>
+              <a href="${escapeHtml(href)}" target="_blank" rel="noopener"
+                style="display:block; text-align:center; padding:7px 10px; border-radius:6px; background:#2563eb; color:#fff; font-size:12px; font-weight:700; text-decoration:none;">
+                Read
+              </a>
+            </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  const mid = Math.ceil(list.length / 2);
+  el.innerHTML = makeRow('Trending', list.slice(0, mid)) + (list.slice(mid).length ? makeRow("What's new", list.slice(mid)) : '');
 }
 
 async function viewSchoolPortalAccounts(code, schoolName) {

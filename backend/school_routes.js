@@ -4460,4 +4460,85 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             }
         );
     });
+
+    // Reset global system branding back to default School OS
+    app.post("/api/school/reset-branding", auth, async (req, res) => {
+        if (!isTechRole(req.user)) {
+            return res.status(403).json({ error: "Access denied: Tech Support only." });
+        }
+        try {
+            await new Promise((resolve, reject) => db.run(
+                `INSERT INTO app_settings (setting_key, setting_value) VALUES ('school_name', 'School OS')
+                 ON CONFLICT(setting_key) DO UPDATE SET setting_value = 'School OS'`,
+                [], (err) => err ? reject(err) : resolve()
+            ));
+            await new Promise((resolve, reject) => db.run(
+                `INSERT INTO app_settings (setting_key, setting_value) VALUES ('school_badge', '')
+                 ON CONFLICT(setting_key) DO UPDATE SET setting_value = ''`,
+                [], (err) => err ? reject(err) : resolve()
+            ));
+            res.json({ success: true, school_name: "School OS", school_badge: "", message: "Global system branding reset to default School OS." });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    // Finance Treasury: Cash, Bank, and Expenses dashboard
+    app.get("/api/school/finance/treasury", auth, (req, res) => {
+        if (!["Finance", "Bursar", "DOS", "Admin", "Headteacher", "CEO", "Tech", "System Technician"].includes(req.user.role)) {
+            return res.status(403).json({ error: "Access denied: Finance / Admin only." });
+        }
+        getJsonSetting("school_finance_treasury", [], (entries) => {
+            const list = Array.isArray(entries) ? entries : [];
+            let cash = 0, bank = 0, expenses = 0;
+            list.forEach(e => {
+                const amt = Number(e.amount) || 0;
+                const t = String(e.type || "").toUpperCase();
+                if (t === "CASH") cash += amt;
+                else if (t === "BANK") bank += amt;
+                else if (t === "EXPENSE") expenses += amt;
+            });
+            res.json({
+                entries: list,
+                summary: {
+                    total_cash: cash,
+                    total_bank: bank,
+                    total_expenses: expenses,
+                    net_available: (cash + bank) - expenses
+                }
+            });
+        });
+    });
+
+    app.post("/api/school/finance/treasury", auth, async (req, res) => {
+        if (!["Finance", "Bursar", "DOS", "Admin", "Headteacher", "CEO", "Tech", "System Technician"].includes(req.user.role)) {
+            return res.status(403).json({ error: "Access denied: Finance / Admin only." });
+        }
+        const type = String(req.body.type || "").toUpperCase();
+        const amount = Number(req.body.amount || 0);
+        const description = String(req.body.description || "").trim();
+        const account_name = String(req.body.account_name || (type === "BANK" ? "Main Bank Account" : "School Cash Box")).trim();
+        if (!["CASH", "BANK", "EXPENSE"].includes(type)) return res.status(400).json({ error: "Type must be CASH, BANK, or EXPENSE." });
+        if (!amount || amount <= 0) return res.status(400).json({ error: "Enter a valid positive amount." });
+
+        const entry = {
+            id: Date.now(),
+            type,
+            amount,
+            description: description || `${type} entry`,
+            account_name,
+            recorded_by: req.user.name || req.user.email || req.user.role,
+            created_at: new Date().toISOString()
+        };
+        getJsonSetting("school_finance_treasury", [], async (entries) => {
+            const list = Array.isArray(entries) ? entries : [];
+            list.unshift(entry);
+            try {
+                await setJsonSetting("school_finance_treasury", list);
+                res.json({ success: true, entry });
+            } catch (err) {
+                res.status(500).json({ error: err.message });
+            }
+        });
+    });
 };
