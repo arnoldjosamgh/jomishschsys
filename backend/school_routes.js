@@ -4177,7 +4177,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         }
         getJsonSetting("school_portals_registry", [], (portals) => {
             const list = Array.isArray(portals) ? portals : [];
-            db.all(`SELECT id, name, email, role FROM users`, [], (uErr, users) => {
+            db.all(`SELECT id, first_name, last_name, email, role FROM users`, [], (uErr, users) => {
                 const allUsers = uErr ? [] : (users || []);
                 db.all(`SELECT id, first_name, last_name, parent_phone, lin, student_number FROM students`, [], (sErr, students) => {
                     const allStudents = sErr ? [] : (students || []);
@@ -4236,21 +4236,24 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             const existingUser = await new Promise((resolve) => {
                 db.get(`SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1`, [dosEmail], (err, row) => resolve(row || null));
             });
+            const nameParts = dosName.split(/\s+/);
+            const dosFirstName = nameParts[0] || dosName;
+            const dosLastName = nameParts.slice(1).join(" ") || "DOS";
             let dosUserId = null;
             if (existingUser) {
                 dosUserId = existingUser.id;
                 await new Promise((resolve, reject) => {
                     db.run(
-                        `UPDATE users SET name = ?, role = 'DOS', password_hash = ? WHERE id = ?`,
-                        [dosName, defaultHash, dosUserId],
+                        `UPDATE users SET first_name = ?, last_name = ?, role = 'DOS', password = ? WHERE id = ?`,
+                        [dosFirstName, dosLastName, defaultHash, dosUserId],
                         (err) => err ? reject(err) : resolve()
                     );
                 });
             } else {
                 dosUserId = await new Promise((resolve, reject) => {
                     db.run(
-                        `INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'DOS')`,
-                        [dosName, dosEmail, defaultHash],
+                        `INSERT INTO users (first_name, last_name, username, email, password, role, is_active) VALUES (?, ?, ?, ?, ?, 'DOS', 1)`,
+                        [dosFirstName, dosLastName, dosEmail, dosEmail, defaultHash],
                         function(err) { err ? reject(err) : resolve(this.lastID); }
                     );
                 });
@@ -4303,7 +4306,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         getJsonSetting("school_portals_registry", [], (portals) => {
             const list = Array.isArray(portals) ? portals : [];
             const portal = list.find(p => String(p.code || "").toUpperCase() === code) || { code, school_name: code };
-            db.all(`SELECT id, name, email, role FROM users ORDER BY role ASC, name ASC`, [], (uErr, users) => {
+            db.all(`SELECT id, TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,'')) AS name, email, role FROM users ORDER BY role ASC, first_name ASC`, [], (uErr, users) => {
                 const staffRows = uErr ? [] : (users || []);
                 const dos = staffRows.filter(u => String(u.role || "").toLowerCase() === "dos");
                 const teachers = staffRows.filter(u => String(u.role || "").toLowerCase() === "teacher");
@@ -4362,9 +4365,9 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             } else {
                 const where = targetId ? `id = ?` : `LOWER(email) = LOWER(?)`;
                 const params = targetId ? [targetId] : [identifier];
-                db.get(`SELECT id, name, email, role FROM users WHERE ${where} LIMIT 1`, params, (err, row) => {
+                db.get(`SELECT id, TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,'')) AS name, email, role FROM users WHERE ${where} LIMIT 1`, params, (err, row) => {
                     if (err || !row) return res.status(404).json({ error: "Staff / Teacher account not found." });
-                    db.run(`UPDATE users SET password_hash = ? WHERE id = ?`, [defaultHash, row.id], async (e2) => {
+                    db.run(`UPDATE users SET password = ? WHERE id = ?`, [defaultHash, row.id], async (e2) => {
                         if (e2) return res.status(500).json({ error: e2.message });
                         if (row.email) await setMustChangePin(row.email, true);
                         res.json({ success: true, account_type: row.role, default_pin: DEFAULT_PIN, message: `${row.role} account (${row.name || row.email}) reset to ${DEFAULT_PIN}. They will be prompted to set a new PIN on next login.` });
@@ -4404,7 +4407,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             } else if (role === "student") {
                 await new Promise((resolve, reject) => db.run(`UPDATE students SET password_hash = ? WHERE id = ?`, [hash, req.user.id], (e) => e ? reject(e) : resolve()));
             } else {
-                await new Promise((resolve, reject) => db.run(`UPDATE users SET password_hash = ? WHERE id = ?`, [hash, req.user.id], (e) => e ? reject(e) : resolve()));
+                await new Promise((resolve, reject) => db.run(`UPDATE users SET password = ? WHERE id = ?`, [hash, req.user.id], (e) => e ? reject(e) : resolve()));
             }
             if (req.user.email) await setMustChangePin(req.user.email, false);
             if (req.user.phone) await setMustChangePin(req.user.phone, false);
