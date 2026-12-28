@@ -4170,6 +4170,58 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     }
 
+    // DOS deletes a teacher/staff login from System Teachers & Staff
+    app.delete("/api/school/teachers/:id", auth, (req, res) => {
+        if (!isDosOrAdminRole(req.user)) {
+            return res.status(403).json({ error: "Only DOS / Admin can delete teacher accounts." });
+        }
+        const id = Number(req.params.id);
+        if (!id) return res.status(400).json({ error: "Valid teacher ID required." });
+        db.run(`DELETE FROM users WHERE id = ? AND LOWER(role) NOT IN ('tech', 'system technician')`, [id], function(err) {
+            if (err) return res.status(500).json({ error: err.message });
+            if (this.changes === 0) return res.status(404).json({ error: "Teacher account not found or protected." });
+            res.json({ success: true, deleted_id: id, message: "Teacher login deleted." });
+        });
+    });
+
+    // Save up to 5 subjects a teacher teaches + optional HOD appointment for one of them
+    app.post("/api/school/teachers/:id/subjects", auth, (req, res) => {
+        if (!isDosOrAdminRole(req.user)) {
+            return res.status(403).json({ error: "Only DOS / Admin can assign teacher subjects." });
+        }
+        const teacherId = Number(req.params.id);
+        const rawSubjects = Array.isArray(req.body.subjects) ? req.body.subjects : String(req.body.subjects || "").split(",");
+        const subjects = rawSubjects.map(s => String(s || "").trim()).filter(Boolean).slice(0, 5);
+        const makeHod = Boolean(req.body.is_hod);
+        const hodSubject = String(req.body.hod_subject || subjects[0] || "").trim();
+        const teacherName = String(req.body.teacher_name || `Teacher #${teacherId}`).trim();
+
+        getJsonSetting("teacher_subjects_registry", {}, async (reg) => {
+            const next = reg && typeof reg === "object" ? { ...reg } : {};
+            next[String(teacherId)] = subjects;
+            try {
+                await setJsonSetting("teacher_subjects_registry", next);
+                if (makeHod && hodSubject) {
+                    const existingHods = await new Promise(r => getJsonSetting("subject_hod_appointments", [], r));
+                    const filtered = (Array.isArray(existingHods) ? existingHods : [])
+                        .filter(h => String(h.subject_name || "").toLowerCase() !== hodSubject.toLowerCase());
+                    filtered.push({
+                        id: Date.now(),
+                        teacher_id: teacherId,
+                        teacher_name: teacherName,
+                        subject_name: hodSubject,
+                        appointed_by: req.user.name || req.user.email || req.user.role,
+                        appointed_at: new Date().toISOString()
+                    });
+                    await setJsonSetting("subject_hod_appointments", filtered);
+                }
+                res.json({ success: true, teacher_id: teacherId, subjects, is_hod: makeHod, hod_subject: makeHod ? hodSubject : null });
+            } catch (err) {
+                res.status(500).json({ error: err.message });
+            }
+        });
+    });
+
     // =========================================================================
     // HEAD OF DEPARTMENT (HOD) & 3-STAGE RESULTS APPROVAL (TEACHER -> HOD -> DOS)
     // =========================================================================
