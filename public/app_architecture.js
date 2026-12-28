@@ -1810,6 +1810,7 @@ async function loadSchoolOnboardingTab() {
   } catch (e) {}
   loadOnboardingBooks();
   loadOnboardingPosters();
+  loadSchoolPortalsList();
   loadSystemStorageOverview();
 }
 
@@ -4514,5 +4515,212 @@ async function saveStudentCurriculumSubjects() {
   const data = await res.json();
   if (!res.ok) return alert(data.error || 'Could not save student subjects.');
   pushToastStack('Student Subjects Saved', `Saved ${data.saved} / ${data.max_subjects} subjects for this student.`);
+}
+
+// ============================================================================
+// MULTI-SCHOOL PORTALS (TECH), PIN RESET (000000) & STUDENT LOGIN RECEIPTS
+// ============================================================================
+async function loadSchoolPortalsList() {
+  const container = document.getElementById('tech-schools-list');
+  if (!container) return;
+  container.innerHTML = '<div style="font-size:12px; color:var(--text-muted);">Loading school portals...</div>';
+  try {
+    const res = await apiFetch('/api/school/portals');
+    const data = await res.json();
+    if (!res.ok) {
+      container.innerHTML = `<div style="font-size:12px; color:#dc2626;">${escapeHtml(data.error || 'Could not load schools list.')}</div>`;
+      return;
+    }
+    const portals = data.portals || [];
+    if (!portals.length) {
+      container.innerHTML = '<div style="font-size:12px; color:var(--text-muted);">No additional school portals created yet. Add one above.</div>';
+      return;
+    }
+    container.innerHTML = portals.map(p => `
+      <button type="button" class="btn-dark" style="text-align:left; padding:12px 14px; border-radius:12px; min-width:210px;"
+        onclick='viewSchoolPortalAccounts(${JSON.stringify(p.code)}, ${JSON.stringify(p.school_name)})'>
+        <div style="font-weight:900; font-size:13px;">${escapeHtml(p.school_name)}</div>
+        <div style="font-size:11px; opacity:0.8; margin-top:2px;">Code: ${escapeHtml(p.code)} | DOS: ${escapeHtml(p.dos_email || '-')}</div>
+        <div style="font-size:11px; opacity:0.75; margin-top:4px;">Teachers: ${p.counts ? p.counts.teachers : 0} | Parents: ${p.counts ? p.counts.parents : 0} | Students: ${p.counts ? p.counts.students : 0}</div>
+      </button>
+    `).join('');
+  } catch (err) {
+    container.innerHTML = `<div style="font-size:12px; color:#dc2626;">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function createSchoolPortal() {
+  const school_name = (document.getElementById('portal-school-name')?.value || '').trim();
+  const school_code = (document.getElementById('portal-school-code')?.value || '').trim();
+  const dos_name = (document.getElementById('portal-dos-name')?.value || '').trim();
+  const dos_email = (document.getElementById('portal-dos-email')?.value || '').trim();
+  if (!school_name) return alert('Enter the new school name.');
+  if (!dos_email || !dos_email.includes('@')) return alert('Enter a valid DOS email address.');
+
+  const res = await apiFetch('/api/school/portals', {
+    method: 'POST',
+    body: JSON.stringify({ school_name, school_code, dos_name, dos_email })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Failed to create school portal.');
+
+  const resultBox = document.getElementById('portal-create-result');
+  if (resultBox) {
+    resultBox.style.display = 'block';
+    resultBox.innerHTML = `
+      <strong>School Portal Created:</strong> ${escapeHtml(data.portal.school_name)} (Code: <code>${escapeHtml(data.portal.code)}</code>)<br>
+      <strong>DOS Login Email:</strong> <code>${escapeHtml(data.dos_account.email)}</code> |
+      <strong>Default PIN:</strong> <code>000000</code> (must change on first login)<br>
+      <span style="font-size:11px; color:var(--text-muted);">Global system branding was NOT changed.</span>
+    `;
+  }
+  loadSchoolPortalsList();
+}
+
+async function viewSchoolPortalAccounts(code, schoolName) {
+  const panel = document.getElementById('tech-school-accounts-panel');
+  const title = document.getElementById('tech-school-accounts-title');
+  const body = document.getElementById('tech-school-accounts-body');
+  if (!panel || !body) return;
+  panel.style.display = 'block';
+  if (title) title.textContent = `${schoolName} (${code}) — All Accounts`;
+  body.innerHTML = 'Loading accounts...';
+
+  const res = await apiFetch(`/api/school/portals/${encodeURIComponent(code)}/accounts`);
+  const data = await res.json();
+  if (!res.ok) {
+    body.innerHTML = `<div style="color:#dc2626;">${escapeHtml(data.error || 'Failed to load accounts.')}</div>`;
+    return;
+  }
+
+  const renderRows = (rows, type, cols) => {
+    if (!rows || !rows.length) return '<div style="color:var(--text-muted); padding:4px 0;">None</div>';
+    return `<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; margin-top:4px;">
+      <thead><tr style="border-bottom:1px solid var(--border); text-align:left;">
+        ${cols.map(c => `<th style="padding:4px 6px;">${c.label}</th>`).join('')}
+        <th style="padding:4px 6px;">Action</th>
+      </tr></thead>
+      <tbody>
+        ${rows.map(r => `<tr style="border-bottom:1px solid var(--border);">
+          ${cols.map(c => `<td style="padding:4px 6px;">${escapeHtml(c.get(r) || '-')}</td>`).join('')}
+          <td style="padding:4px 6px;">
+            <button class="btn-danger btn-sm" onclick='dosResetAccountPin(${JSON.stringify(type)}, ${JSON.stringify(String(r.email || r.phone || r.lin || r.student_number || r.id))})'>Reset to 000000</button>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>`;
+  };
+
+  body.innerHTML = `
+    <div style="margin-bottom:12px;"><strong>DOS Accounts (${(data.dos || []).length})</strong>${renderRows(data.dos, 'STAFF', [
+      { label: 'Name', get: r => r.name }, { label: 'Email', get: r => r.email }
+    ])}</div>
+    <div style="margin-bottom:12px;"><strong>Teachers (${(data.teachers || []).length})</strong>${renderRows(data.teachers, 'STAFF', [
+      { label: 'Name', get: r => r.name }, { label: 'Email', get: r => r.email }
+    ])}</div>
+    <div style="margin-bottom:12px;"><strong>Parents (${(data.parents || []).length})</strong>${renderRows(data.parents, 'PARENT', [
+      { label: 'Name', get: r => r.parent_name }, { label: 'Phone', get: r => r.phone }, { label: 'Email', get: r => r.email }
+    ])}</div>
+    <div><strong>Students (${(data.students || []).length})</strong>${renderRows(data.students, 'STUDENT', [
+      { label: 'Name', get: r => `${r.first_name || ''} ${r.last_name || ''}`.trim() }, { label: 'LIN / No.', get: r => r.lin || r.student_number }, { label: 'Class', get: r => r.class_name }
+    ])}</div>
+  `;
+}
+
+async function dosResetAccountPin(overrideType, overrideIdentifier) {
+  const account_type = overrideType || (document.getElementById('dos-reset-type')?.value || 'STAFF');
+  const identifier = overrideIdentifier || (document.getElementById('dos-reset-identifier')?.value || '').trim();
+  if (!identifier) return alert('Enter the email, phone number, or LIN of the account to reset.');
+  if (!confirm(`Reset ${account_type} account (${identifier}) to default PIN 000000?`)) return;
+
+  const res = await apiFetch('/api/school/users/reset-pin', {
+    method: 'POST',
+    body: JSON.stringify({ account_type, identifier })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Could not reset PIN.');
+  alert(data.message || `Account reset to default PIN 000000.`);
+}
+
+async function dosGenerateStudentLoginReceipt(overrideStudentId) {
+  const studentId = overrideStudentId || (document.getElementById('dos-receipt-student-id')?.value || '').trim();
+  if (!studentId) return alert('Enter a Student ID to generate the login receipt.');
+  const term = document.getElementById('dos-rep-term')?.value || 'End of Term';
+  const year = document.getElementById('dos-rep-year')?.value || String(new Date().getFullYear());
+
+  const res = await apiFetch(`/api/school/students/${encodeURIComponent(studentId)}/login-receipt?term=${encodeURIComponent(term)}&year=${encodeURIComponent(year)}`);
+  const r = await res.json();
+  if (!res.ok) return alert(r.error || 'Could not generate student login receipt.');
+
+  const win = window.open('', '_blank', 'width=520,height=640');
+  if (!win) return alert('Please allow popups to view and print the login receipt.');
+  win.document.write(`
+    <!doctype html><html><head><title>Student Login Receipt - ${escapeHtml(r.student.name)}</title>
+    <style>
+      body { font-family: Arial, sans-serif; padding: 24px; color: #111827; }
+      .box { border: 2px dashed #1e293b; border-radius: 12px; padding: 20px; max-width: 440px; margin: 0 auto; }
+      .row { display: flex; justify-content: space-between; margin: 8px 0; font-size: 13px; }
+      .label { color: #64748b; font-weight: bold; }
+      .pin { font-size: 20px; font-weight: 900; letter-spacing: 3px; background: #f1f5f9; padding: 6px 12px; border-radius: 8px; display: inline-block; }
+      @media print { .no-print { display: none; } }
+    </style></head><body>
+    <div class="box">
+      <div style="text-align:center; margin-bottom:14px;">
+        ${r.school_badge ? `<img src="${escapeHtml(r.school_badge)}" style="width:56px;height:56px;border-radius:12px;object-fit:cover;"><br>` : ''}
+        <h2 style="margin:6px 0 2px;">${escapeHtml(r.school_name)}</h2>
+        <div style="font-size:12px; color:#64748b;">End-of-Term Student Portal Login Receipt</div>
+        <div style="font-size:11px; color:#64748b;">Receipt: ${escapeHtml(r.receipt_no)} | ${escapeHtml(r.term)} ${escapeHtml(r.year)}</div>
+      </div>
+      <div class="row"><span class="label">Student Name</span><span>${escapeHtml(r.student.name)}</span></div>
+      <div class="row"><span class="label">Class</span><span>${escapeHtml(r.student.class_name || '-')}</span></div>
+      <div class="row"><span class="label">LIN / Login ID</span><span><strong>${escapeHtml(r.student.lin || r.student.student_number)}</strong></span></div>
+      <div class="row"><span class="label">Access</span><span>${escapeHtml(r.portal_access)}</span></div>
+      <div class="row"><span class="label">Portal URL</span><span>${escapeHtml(r.login_url)}</span></div>
+      <div style="text-align:center; margin:14px 0;">
+        <div style="font-size:11px; color:#64748b; margin-bottom:4px;">DEFAULT PIN (CHANGE ON FIRST LOGIN)</div>
+        <div class="pin">${escapeHtml(r.default_pin)}</div>
+      </div>
+      <p style="font-size:11px; color:#475569; text-align:center;">${escapeHtml(r.instructions)}</p>
+      <div class="no-print" style="text-align:center; margin-top:16px;">
+        <button onclick="window.print()" style="padding:8px 18px; background:#0f172a; color:#fff; border:none; border-radius:8px; cursor:pointer; font-weight:bold;">Print Receipt</button>
+      </div>
+    </div>
+    </body></html>
+  `);
+  win.document.close();
+}
+
+async function checkDefaultPinStatus() {
+  if (!localStorage.getItem('token')) return;
+  try {
+    const res = await apiFetch('/api/auth/pin-status');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.must_change_pin) return;
+    let newPin = '';
+    while (!newPin) {
+      const inp = prompt('Security Notice: Your account is using the default PIN (000000). Please enter a new PIN/password (at least 4 characters, different from 000000):');
+      if (inp === null) return;
+      const trimmed = String(inp).trim();
+      if (trimmed.length < 4 || trimmed === '000000') {
+        alert('PIN must be at least 4 characters and different from 000000.');
+      } else {
+        newPin = trimmed;
+      }
+    }
+    const upd = await apiFetch('/api/auth/change-default-pin', {
+      method: 'POST',
+      body: JSON.stringify({ new_pin: newPin })
+    });
+    const updData = await upd.json();
+    if (upd.ok) alert(updData.message || 'Your PIN has been updated.');
+    else alert(updData.error || 'Could not update PIN.');
+  } catch (e) {}
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(checkDefaultPinStatus, 800);
+  });
 }
 

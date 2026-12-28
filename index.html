@@ -2537,6 +2537,30 @@
               </div>
             </div>
 
+            <div class="two-col-grid" style="margin-bottom:16px;">
+              <div class="panel-card">
+                <h3 style="font-weight:900; margin-bottom:4px;">Reset Lost Login PIN (to 000000)</h3>
+                <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Reset a Teacher, Parent, or Student account back to default PIN <strong>000000</strong>. They will be prompted to set a new PIN on next login.</p>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <select id="dos-reset-type" class="field-input" style="max-width:130px;">
+                    <option value="STAFF">Teacher / Staff</option>
+                    <option value="PARENT">Parent</option>
+                    <option value="STUDENT">Student</option>
+                  </select>
+                  <input type="text" id="dos-reset-identifier" class="field-input" style="flex:1; min-width:160px;" placeholder="Email, Phone, or LIN">
+                  <button class="btn-danger" onclick="dosResetAccountPin()">Reset to 000000</button>
+                </div>
+              </div>
+              <div class="panel-card">
+                <h3 style="font-weight:900; margin-bottom:4px;">End-of-Term Student Login Receipt</h3>
+                <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Generate a printable receipt with student login details for accessing Holiday Work &amp; Past Papers.</p>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <input type="number" id="dos-receipt-student-id" class="field-input" style="max-width:140px;" placeholder="Student ID">
+                  <button class="btn-primary" onclick="dosGenerateStudentLoginReceipt()">Generate Login Receipt</button>
+                </div>
+              </div>
+            </div>
+
             <div class="two-col-grid">
               <div class="panel-card">
                 <h3 style="margin-bottom:12px; font-weight:900;">Term Exam Reports</h3>
@@ -2643,6 +2667,38 @@
 
           <!-- DOS SCHOOL ONBOARDING TAB (TECH ONLY) -->
           <div id="dos-tab-onboarding" style="display:none;">
+            <div class="panel-card" style="margin-bottom:18px;">
+              <h3 style="margin-bottom:6px; font-weight:900;">Create New School Portal (Preserves System Branding)</h3>
+              <p style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">
+                Adding a new school creates an isolated portal and immediately provisions its DOS account with default PIN <strong>000000</strong> (prompted to change on first login). Global system branding is not changed.
+              </p>
+              <div class="two-col-grid" style="gap:12px;">
+                <input type="text" id="portal-school-name" class="field-input" placeholder="School Name (e.g. Kampala High)">
+                <input type="text" id="portal-school-code" class="field-input" placeholder="Portal Code (optional, e.g. KHS01)">
+                <input type="text" id="portal-dos-name" class="field-input" placeholder="DOS Full Name">
+                <input type="email" id="portal-dos-email" class="field-input" placeholder="DOS Login Email (required)">
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; align-items:center;">
+                <button class="btn-emerald" onclick="createSchoolPortal()">Create School Portal &amp; DOS Account</button>
+                <button class="btn-dark btn-sm" onclick="loadSchoolPortalsList()">Refresh Schools List</button>
+              </div>
+              <div id="portal-create-result" style="display:none; margin-top:12px; padding:12px; border-radius:12px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:13px;"></div>
+            </div>
+
+            <div class="panel-card" style="margin-bottom:18px;">
+              <h3 style="margin-bottom:8px; font-weight:900;">Schools Directory (Click a School to View All Accounts)</h3>
+              <div id="tech-schools-list" style="display:flex; flex-wrap:wrap; gap:10px;">
+                <div style="font-size:12px; color:var(--text-muted);">Loading school portals...</div>
+              </div>
+              <div id="tech-school-accounts-panel" style="display:none; margin-top:16px; border-top:1px solid var(--border); padding-top:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                  <h4 id="tech-school-accounts-title" style="margin:0; font-weight:900;">School Accounts</h4>
+                  <button class="btn-dark btn-sm" onclick="document.getElementById('tech-school-accounts-panel').style.display='none'">Close</button>
+                </div>
+                <div id="tech-school-accounts-body" style="font-size:12px;"></div>
+              </div>
+            </div>
+
             <div class="two-col-grid">
               <div class="panel-card">
                 <h3 style="margin-bottom:6px; font-weight:900;">School Identity, Badge &amp; Education Levels</h3>
@@ -3387,7 +3443,7 @@
     <div class="modal-drawer" id="finance-sub-modal-body"></div>
   </div>
 
-  <script src="/app_architecture.js?v=23"></script>
+  <script src="/app_architecture.js?v=24"></script>
 </body>
 
 </html>

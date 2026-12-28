@@ -4131,4 +4131,330 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             );
         });
     });
+
+    // =========================================================================
+    // MULTI-SCHOOL PORTALS, DEFAULT PIN (000000) & STUDENT LOGIN RECEIPTS
+    // =========================================================================
+    const DEFAULT_PIN = "000000";
+    const isDosOrAdminRole = (user) => user && ["DOS", "Admin", "Headteacher", "CEO", "Tech", "System Technician"].includes(user.role);
+
+    function getJsonSetting(key, fallback, cb) {
+        getAppSetting(key, (raw) => {
+            if (!raw) return cb(fallback);
+            try { cb(JSON.parse(raw)); } catch (e) { cb(fallback); }
+        });
+    }
+
+    function setJsonSetting(key, value) {
+        return new Promise((resolve, reject) => {
+            db.run(
+                `INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?)
+                 ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`,
+                [key, JSON.stringify(value)],
+                (err) => err ? reject(err) : resolve()
+            );
+        });
+    }
+
+    function setMustChangePin(identifier, flag) {
+        return new Promise((resolve) => {
+            const key = String(identifier || "").trim().toLowerCase();
+            if (!key) return resolve();
+            getJsonSetting("must_change_pin_registry", {}, async (reg) => {
+                const next = reg && typeof reg === "object" ? { ...reg } : {};
+                if (flag) next[key] = true;
+                else delete next[key];
+                try { await setJsonSetting("must_change_pin_registry", next); } catch (e) {}
+                resolve();
+            });
+        });
+    }
+
+    // List all school portals (Tech Support only)
+    app.get("/api/school/portals", auth, (req, res) => {
+        if (!isTechRole(req.user)) {
+            return res.status(403).json({ error: "Access denied: Tech Support only." });
+        }
+        getJsonSetting("school_portals_registry", [], (portals) => {
+            const list = Array.isArray(portals) ? portals : [];
+            db.all(`SELECT id, name, email, role FROM users`, [], (uErr, users) => {
+                const allUsers = uErr ? [] : (users || []);
+                db.all(`SELECT id, first_name, last_name, parent_phone, lin, student_number FROM students`, [], (sErr, students) => {
+                    const allStudents = sErr ? [] : (students || []);
+                    db.all(`SELECT id, parent_name, email, phone FROM parent_accounts`, [], (pErr, parents) => {
+                        const allParents = pErr ? [] : (parents || []);
+                        const teachersCount = allUsers.filter(u => String(u.role || "").toLowerCase() === "teacher").length;
+                        const dosCount = allUsers.filter(u => String(u.role || "").toLowerCase() === "dos").length;
+                        const enriched = list.map(p => ({
+                            ...p,
+                            counts: {
+                                teachers: teachersCount,
+                                dos: dosCount,
+                                parents: allParents.length,
+                                students: allStudents.length
+                            }
+                        }));
+                        res.json({ portals: enriched, total_schools: enriched.length });
+                    });
+                });
+            });
+        });
+    });
+
+    // Create a new school portal WITHOUT changing global system branding
+    app.post("/api/school/portals", auth, async (req, res) => {
+        if (!isTechRole(req.user)) {
+            return res.status(403).json({ error: "Access denied: Only Tech Support can create school portals." });
+        }
+        const schoolName = String(req.body.school_name || "").trim();
+        const dosEmail = String(req.body.dos_email || "").trim().toLowerCase();
+        const dosName = String(req.body.dos_name || "").trim() || `${schoolName} DOS`;
+        const levels = Array.isArray(req.body.levels)
+            ? req.body.levels.filter(lv => Object.prototype.hasOwnProperty.call(EDUCATION_LEVELS_MAP, lv))
+            : [];
+        if (!schoolName) return res.status(400).json({ error: "School name is required." });
+        if (!dosEmail || !dosEmail.includes("@")) return res.status(400).json({ error: "A valid DOS email is required." });
+
+        try {
+            let badgeValue = String(req.body.school_badge || "");
+            if (badgeValue.startsWith("data:")) {
+                try {
+                    const stored = await persistDataUrlToStorage({
+                        dataUrl: badgeValue,
+                        folder: "badges",
+                        fileName: `portal_${Date.now()}.png`,
+                        req
+                    });
+                    if (stored && stored.url) badgeValue = stored.url;
+                } catch (e) {}
+            }
+
+            const code = (String(req.body.school_code || "").trim() || schoolName.replace(/[^a-zA-Z0-9]/g, "").slice(0, 6) + Math.floor(100 + Math.random() * 899)).toUpperCase();
+            const defaultHash = await bcrypt.hash(DEFAULT_PIN, 10);
+
+            // Create or update the DOS account immediately with default PIN 000000
+            const existingUser = await new Promise((resolve) => {
+                db.get(`SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1`, [dosEmail], (err, row) => resolve(row || null));
+            });
+            let dosUserId = null;
+            if (existingUser) {
+                dosUserId = existingUser.id;
+                await new Promise((resolve, reject) => {
+                    db.run(
+                        `UPDATE users SET name = ?, role = 'DOS', password_hash = ? WHERE id = ?`,
+                        [dosName, defaultHash, dosUserId],
+                        (err) => err ? reject(err) : resolve()
+                    );
+                });
+            } else {
+                dosUserId = await new Promise((resolve, reject) => {
+                    db.run(
+                        `INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'DOS')`,
+                        [dosName, dosEmail, defaultHash],
+                        function(err) { err ? reject(err) : resolve(this.lastID); }
+                    );
+                });
+            }
+
+            await setMustChangePin(dosEmail, true);
+
+            const portal = {
+                id: Date.now(),
+                code,
+                school_name: schoolName,
+                school_badge: badgeValue,
+                levels,
+                dos_user_id: dosUserId,
+                dos_name: dosName,
+                dos_email: dosEmail,
+                portal_url: `/login.html?school=${encodeURIComponent(code)}`,
+                created_at: new Date().toISOString()
+            };
+
+            const existingPortals = await new Promise((resolve) => getJsonSetting("school_portals_registry", [], resolve));
+            const list = Array.isArray(existingPortals) ? existingPortals : [];
+            list.unshift(portal);
+            await setJsonSetting("school_portals_registry", list);
+
+            res.json({
+                success: true,
+                portal,
+                dos_account: {
+                    id: dosUserId,
+                    name: dosName,
+                    email: dosEmail,
+                    role: "DOS",
+                    default_pin: DEFAULT_PIN,
+                    must_change_pin: true
+                },
+                message: `School portal created for ${schoolName}. Global system branding was left unchanged.`
+            });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    // View all accounts (DOS, Teachers, Parents, Students) for a clicked school portal (Tech Support only)
+    app.get("/api/school/portals/:code/accounts", auth, (req, res) => {
+        if (!isTechRole(req.user)) {
+            return res.status(403).json({ error: "Access denied: Tech Support only." });
+        }
+        const code = String(req.params.code || "").trim().toUpperCase();
+        getJsonSetting("school_portals_registry", [], (portals) => {
+            const list = Array.isArray(portals) ? portals : [];
+            const portal = list.find(p => String(p.code || "").toUpperCase() === code) || { code, school_name: code };
+            db.all(`SELECT id, name, email, role FROM users ORDER BY role ASC, name ASC`, [], (uErr, users) => {
+                const staffRows = uErr ? [] : (users || []);
+                const dos = staffRows.filter(u => String(u.role || "").toLowerCase() === "dos");
+                const teachers = staffRows.filter(u => String(u.role || "").toLowerCase() === "teacher");
+                db.all(`SELECT id, parent_name, email, phone FROM parent_accounts ORDER BY parent_name ASC`, [], (pErr, parents) => {
+                    db.all(`SELECT id, first_name, last_name, student_number, lin, class_name, parent_phone FROM students ORDER BY first_name ASC`, [], (sErr, students) => {
+                        res.json({
+                            portal,
+                            dos,
+                            teachers,
+                            parents: pErr ? [] : (parents || []),
+                            students: sErr ? [] : (students || [])
+                        });
+                    });
+                });
+            });
+        });
+    });
+
+    // DOS / Tech resets a Teacher, Parent, Student, or Staff account back to default PIN 000000
+    app.post("/api/school/users/reset-pin", auth, async (req, res) => {
+        if (!isDosOrAdminRole(req.user)) {
+            return res.status(403).json({ error: "Only DOS, Admin, or Tech Support can reset account PINs." });
+        }
+        const accountType = String(req.body.account_type || "STAFF").trim().toUpperCase();
+        const targetId = req.body.id;
+        const identifier = String(req.body.identifier || req.body.email || req.body.phone || req.body.lin || "").trim();
+        if (!targetId && !identifier) {
+            return res.status(400).json({ error: "Provide account ID or email/phone/LIN to reset." });
+        }
+        try {
+            const defaultHash = await bcrypt.hash(DEFAULT_PIN, 10);
+            if (accountType === "PARENT") {
+                const where = targetId ? `id = ?` : `(LOWER(COALESCE(email,'')) = LOWER(?) OR phone = ?)`;
+                const params = targetId ? [targetId] : [identifier, normalizePhoneDigits(identifier) || identifier];
+                db.get(`SELECT id, email, phone, parent_name FROM parent_accounts WHERE ${where} LIMIT 1`, params, (err, row) => {
+                    if (err || !row) return res.status(404).json({ error: "Parent account not found." });
+                    db.run(`UPDATE parent_accounts SET password_hash = ? WHERE id = ?`, [defaultHash, row.id], async (e2) => {
+                        if (e2) return res.status(500).json({ error: e2.message });
+                        if (row.email) await setMustChangePin(row.email, true);
+                        if (row.phone) await setMustChangePin(row.phone, true);
+                        res.json({ success: true, account_type: "PARENT", default_pin: DEFAULT_PIN, message: `Parent account (${row.parent_name || row.phone || row.email}) reset to ${DEFAULT_PIN}. They will be prompted to set a new PIN on next login.` });
+                    });
+                });
+            } else if (accountType === "STUDENT") {
+                const where = targetId ? `id = ?` : `(UPPER(COALESCE(lin,'')) = UPPER(?) OR UPPER(COALESCE(student_number,'')) = UPPER(?))`;
+                const params = targetId ? [targetId] : [identifier, identifier];
+                db.get(`SELECT id, first_name, last_name, lin, student_number FROM students WHERE ${where} LIMIT 1`, params, (err, row) => {
+                    if (err || !row) return res.status(404).json({ error: "Student account not found." });
+                    db.run(`UPDATE students SET password_hash = ? WHERE id = ?`, [defaultHash, row.id], async (e2) => {
+                        if (e2) return res.status(500).json({ error: e2.message });
+                        if (row.lin) await setMustChangePin(row.lin, true);
+                        if (row.student_number) await setMustChangePin(row.student_number, true);
+                        res.json({ success: true, account_type: "STUDENT", default_pin: DEFAULT_PIN, message: `Student account (${row.first_name} ${row.last_name}) reset to ${DEFAULT_PIN}.` });
+                    });
+                });
+            } else {
+                const where = targetId ? `id = ?` : `LOWER(email) = LOWER(?)`;
+                const params = targetId ? [targetId] : [identifier];
+                db.get(`SELECT id, name, email, role FROM users WHERE ${where} LIMIT 1`, params, (err, row) => {
+                    if (err || !row) return res.status(404).json({ error: "Staff / Teacher account not found." });
+                    db.run(`UPDATE users SET password_hash = ? WHERE id = ?`, [defaultHash, row.id], async (e2) => {
+                        if (e2) return res.status(500).json({ error: e2.message });
+                        if (row.email) await setMustChangePin(row.email, true);
+                        res.json({ success: true, account_type: row.role, default_pin: DEFAULT_PIN, message: `${row.role} account (${row.name || row.email}) reset to ${DEFAULT_PIN}. They will be prompted to set a new PIN on next login.` });
+                    });
+                });
+            }
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    // Check if logged-in user must change default PIN 000000
+    app.get("/api/auth/pin-status", auth, (req, res) => {
+        const candidates = [
+            req.user && req.user.email,
+            req.user && req.user.phone,
+            req.user && req.user.lin,
+            req.user && req.user.student_number
+        ].filter(Boolean).map(v => String(v).trim().toLowerCase());
+        getJsonSetting("must_change_pin_registry", {}, (reg) => {
+            const mustChange = candidates.some(c => reg && reg[c] === true);
+            res.json({ must_change_pin: mustChange });
+        });
+    });
+
+    // Change default PIN 000000 to a new PIN/password
+    app.post("/api/auth/change-default-pin", auth, async (req, res) => {
+        const newPin = String(req.body.new_pin || req.body.new_password || "").trim();
+        if (newPin.length < 4) return res.status(400).json({ error: "New PIN/password must be at least 4 characters." });
+        if (newPin === DEFAULT_PIN) return res.status(400).json({ error: "Please choose a different PIN than 000000." });
+
+        try {
+            const hash = await bcrypt.hash(newPin, 10);
+            const role = String((req.user && req.user.role) || "").toLowerCase();
+            if (role === "parent") {
+                await new Promise((resolve, reject) => db.run(`UPDATE parent_accounts SET password_hash = ? WHERE id = ?`, [hash, req.user.id], (e) => e ? reject(e) : resolve()));
+            } else if (role === "student") {
+                await new Promise((resolve, reject) => db.run(`UPDATE students SET password_hash = ? WHERE id = ?`, [hash, req.user.id], (e) => e ? reject(e) : resolve()));
+            } else {
+                await new Promise((resolve, reject) => db.run(`UPDATE users SET password_hash = ? WHERE id = ?`, [hash, req.user.id], (e) => e ? reject(e) : resolve()));
+            }
+            if (req.user.email) await setMustChangePin(req.user.email, false);
+            if (req.user.phone) await setMustChangePin(req.user.phone, false);
+            if (req.user.lin) await setMustChangePin(req.user.lin, false);
+            if (req.user.student_number) await setMustChangePin(req.user.student_number, false);
+            res.json({ success: true, message: "Your PIN/password has been updated successfully." });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    // Generate End-of-Term Student Login Receipt for Holiday Work & Past Papers (DOS / Admin / Tech)
+    app.get("/api/school/students/:id/login-receipt", auth, (req, res) => {
+        if (!isDosOrAdminRole(req.user)) {
+            return res.status(403).json({ error: "Only DOS, Admin, or Tech Support can generate student login receipts." });
+        }
+        const studentId = req.params.id;
+        const term = String(req.query.term || "End of Term");
+        const year = String(req.query.year || new Date().getFullYear());
+        db.get(
+            `SELECT id, first_name, last_name, student_number, lin, class_name, parent_name, parent_phone FROM students WHERE id = ? LIMIT 1`,
+            [studentId],
+            (err, student) => {
+                if (err || !student) return res.status(404).json({ error: "Student not found." });
+                getSchoolProfile((profile) => {
+                    const origin = buildPublicBase(req) || "";
+                    const loginUrl = `${origin}/login.html`;
+                    res.json({
+                        receipt_no: `EOT-${year}-${student.id}-${Math.floor(100 + Math.random() * 899)}`,
+                        issued_at: new Date().toISOString(),
+                        term,
+                        year,
+                        school_name: (profile && profile.school_name) || "School OS",
+                        school_badge: (profile && profile.school_badge) || "",
+                        student: {
+                            id: student.id,
+                            name: `${student.first_name || ""} ${student.last_name || ""}`.trim(),
+                            student_number: student.student_number || "",
+                            lin: student.lin || student.student_number || "",
+                            class_name: student.class_name || "",
+                            parent_name: student.parent_name || "",
+                            parent_phone: student.parent_phone || ""
+                        },
+                        login_url: loginUrl,
+                        portal_access: "Holiday Work & Past Papers Library",
+                        default_pin: DEFAULT_PIN,
+                        instructions: "Sign in on the Student Portal using your LIN (or Student Number) and PIN. If this is your first login or your PIN was reset, enter 000000 and set your new PIN."
+                    });
+                });
+            }
+        );
+    });
 };
