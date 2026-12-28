@@ -4620,6 +4620,14 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                     );
                 });
             } else {
+                // Resync Postgres serial sequence in case seeded rows caused users_pkey drift
+                await new Promise((resolve) => {
+                    db.run(
+                        `SELECT setval(pg_get_serial_sequence('users', 'id'), COALESCE((SELECT MAX(id) FROM users), 1))`,
+                        [],
+                        () => resolve()
+                    );
+                });
                 dosUserId = await new Promise((resolve, reject) => {
                     db.run(
                         `INSERT INTO users (first_name, last_name, username, email, password, role, is_active) VALUES (?, ?, ?, ?, ?, 'DOS', 1)`,
