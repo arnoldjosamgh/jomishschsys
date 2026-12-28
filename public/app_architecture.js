@@ -3905,7 +3905,7 @@ async function loadLibraryResources() {
   const catLabels = { TEXTBOOK: 'Textbook', EBOOK: 'Ebook', PAST_PAPER: 'Past Paper', HOLIDAY_WORK: 'Holiday Work', NOTES: 'Study Notes' };
   const catColors = { TEXTBOOK: 'badge-good', EBOOK: 'badge-info', PAST_PAPER: 'badge-warn', HOLIDAY_WORK: 'badge-good', NOTES: 'badge-info' };
 
-  grid.innerHTML = rows.map(r => {
+  grid.innerHTML = `<div id="lib-shelves-wrap" style="grid-column:1 / -1;"></div>` + rows.map(r => {
     const shareUrl = buildBookShareUrl(r.id);
     return `
       <div class="panel-card" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
@@ -3929,6 +3929,11 @@ async function loadLibraryResources() {
       </div>
     `;
   }).join('');
+  renderLibraryBookShelves(rows.map(r => ({
+    ...r,
+    file_url: r.file_url || buildBookShareUrl(r.id),
+    share_url: buildBookShareUrl(r.id)
+  })), 'lib-shelves-wrap');
 }
 
 async function downloadLibraryResource(id) {
