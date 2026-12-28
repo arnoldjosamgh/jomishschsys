@@ -4628,6 +4628,10 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
 
             await setMustChangePin(dosEmail, true);
 
+            if (levels.length > 0) {
+                try { await syncEducationLevelClasses(levels); } catch (e) {}
+            }
+
             const portal = {
                 id: Date.now(),
                 code,
@@ -4708,7 +4712,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     });
 
-    // Delete a school portal (Admin / Tech)
+    // Delete a school portal (Admin / Tech) and clean up its DOS user login
     app.delete("/api/school/portals/:code", auth, (req, res) => {
         if (!isDosOrAdminRole(req.user)) {
             return res.status(403).json({ error: "Access denied: Admin / Tech Support only." });
@@ -4716,11 +4720,19 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         const code = String(req.params.code || "").trim().toUpperCase();
         getJsonSetting("school_portals_registry", [], async (portals) => {
             const list = Array.isArray(portals) ? portals : [];
+            const target = list.find(p => String(p.code || "").toUpperCase() === code);
+            if (!target) return res.status(404).json({ error: "School portal not found." });
             const next = list.filter(p => String(p.code || "").toUpperCase() !== code);
-            if (next.length === list.length) return res.status(404).json({ error: "School portal not found." });
             try {
                 await setJsonSetting("school_portals_registry", next);
-                res.json({ success: true, deleted_code: code, message: `School portal ${code} deleted.` });
+                if (target.dos_email) {
+                    await new Promise((r) => db.run(
+                        `DELETE FROM users WHERE LOWER(email) = LOWER(?) AND LOWER(role) = 'dos'`,
+                        [target.dos_email],
+                        () => r()
+                    ));
+                }
+                res.json({ success: true, deleted_code: code, message: `School portal ${code} and its DOS login deleted.` });
             } catch (err) {
                 res.status(500).json({ error: err.message });
             }
