@@ -4170,18 +4170,193 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     }
 
+    // =========================================================================
+    // HEAD OF DEPARTMENT (HOD) & 3-STAGE RESULTS APPROVAL (TEACHER -> HOD -> DOS)
+    // =========================================================================
+    app.get("/api/school/hod/list", auth, (req, res) => {
+        getJsonSetting("subject_hod_appointments", [], (list) => {
+            res.json({ hods: Array.isArray(list) ? list : [] });
+        });
+    });
+
+    app.post("/api/school/hod/appoint", auth, (req, res) => {
+        if (!isDosOrAdminRole(req.user)) {
+            return res.status(403).json({ error: "Only DOS / Admin can appoint a Head of Department." });
+        }
+        const teacher_id = Number(req.body.teacher_id || 0);
+        const teacher_name = String(req.body.teacher_name || "").trim();
+        const subject_name = String(req.body.subject_name || "").trim();
+        if (!teacher_id || !subject_name) {
+            return res.status(400).json({ error: "teacher_id and subject_name are required." });
+        }
+        getJsonSetting("subject_hod_appointments", [], async (existing) => {
+            const list = (Array.isArray(existing) ? existing : [])
+                .filter(h => String(h.subject_name || "").toLowerCase() !== subject_name.toLowerCase());
+            const entry = {
+                id: Date.now(),
+                teacher_id,
+                teacher_name: teacher_name || `Teacher #${teacher_id}`,
+                subject_name,
+                appointed_by: req.user.name || req.user.email || req.user.role,
+                appointed_at: new Date().toISOString()
+            };
+            list.push(entry);
+            try {
+                await setJsonSetting("subject_hod_appointments", list);
+                res.json({ success: true, hod: entry, message: `${entry.teacher_name} appointed as HOD for ${subject_name}.` });
+            } catch (err) {
+                res.status(500).json({ error: err.message });
+            }
+        });
+    });
+
+    // Teacher submits results for the exact class & subject they teach (status: PENDING_HOD)
+    app.post("/api/school/results/submit", auth, (req, res) => {
+        const student_id = Number(req.body.student_id || 0);
+        const student_name = String(req.body.student_name || "").trim();
+        const class_name = String(req.body.class_name || "").trim();
+        const subject_name = String(req.body.subject_name || "").trim();
+        const score = Number(req.body.score);
+        const term = String(req.body.term || "Term 1").trim();
+        const year = String(req.body.year || new Date().getFullYear()).trim();
+        const comment = String(req.body.comment || "").trim();
+        if (!student_id || !class_name || !subject_name || Number.isNaN(score)) {
+            return res.status(400).json({ error: "student_id, class_name, subject_name, and numeric score are required." });
+        }
+        getJsonSetting("results_approval_queue", [], async (queue) => {
+            const list = Array.isArray(queue) ? queue : [];
+            const item = {
+                id: Date.now(),
+                student_id,
+                student_name,
+                class_name,
+                subject_name,
+                score,
+                term,
+                year,
+                comment,
+                teacher_id: req.user.id,
+                teacher_name: req.user.name || req.user.email || "Teacher",
+                status: "PENDING_HOD",
+                hod_note: "",
+                dos_note: "",
+                submitted_at: new Date().toISOString()
+            };
+            list.unshift(item);
+            try {
+                await setJsonSetting("results_approval_queue", list.slice(0, 2000));
+                res.json({ success: true, item, message: "Result submitted to Head of Department for review." });
+            } catch (err) {
+                res.status(500).json({ error: err.message });
+            }
+        });
+    });
+
+    // HOD views overview (teachers & resources + pending results) for their appointed subject
+    app.get("/api/school/hod/overview", auth, (req, res) => {
+        const subjectFilter = String(req.query.subject_name || "").trim().toLowerCase();
+        getJsonSetting("subject_hod_appointments", [], (hods) => {
+            const myHod = (Array.isArray(hods) ? hods : []).filter(h =>
+                Number(h.teacher_id) === Number(req.user.id) || isDosOrAdminRole(req.user)
+            );
+            const activeSubjects = subjectFilter
+                ? [subjectFilter]
+                : myHod.map(h => String(h.subject_name || "").toLowerCase());
+
+            getJsonSetting("results_approval_queue", [], (queue) => {
+                const results = (Array.isArray(queue) ? queue : []).filter(r =>
+                    !activeSubjects.length || activeSubjects.includes(String(r.subject_name || "").toLowerCase())
+                );
+                db.all(`SELECT id, TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,'')) AS name, email, role FROM users WHERE LOWER(role) = 'teacher' ORDER BY first_name ASC`, [], (e1, teachers) => {
+                    db.all(`SELECT id, title, subject, class_name, category FROM library_resources ORDER BY id DESC LIMIT 100`, [], (e2, resources) => {
+                        const filteredResources = (e2 ? [] : (resources || [])).filter(resItem =>
+                            !activeSubjects.length || activeSubjects.includes(String(resItem.subject || "").toLowerCase())
+                        );
+                        res.json({
+                            appointed_subjects: activeSubjects,
+                            teachers: e1 ? [] : (teachers || []),
+                            resources: filteredResources,
+                            results
+                        });
+                    });
+                });
+            });
+        });
+    });
+
+    // HOD reviews submitted result (APPROVE -> PENDING_DOS, RETURN -> RETURNED)
+    app.post("/api/school/hod/results/:id/review", auth, (req, res) => {
+        const id = Number(req.params.id);
+        const action = String(req.body.action || "APPROVE").toUpperCase();
+        const hod_note = String(req.body.note || "").trim();
+        getJsonSetting("results_approval_queue", [], async (queue) => {
+            const list = Array.isArray(queue) ? queue : [];
+            const idx = list.findIndex(r => Number(r.id) === id);
+            if (idx === -1) return res.status(404).json({ error: "Result submission not found." });
+            list[idx].status = action === "RETURN" ? "RETURNED" : "PENDING_DOS";
+            list[idx].hod_note = hod_note;
+            list[idx].hod_reviewed_by = req.user.name || req.user.email || "HOD";
+            list[idx].hod_reviewed_at = new Date().toISOString();
+            try {
+                await setJsonSetting("results_approval_queue", list);
+                res.json({ success: true, item: list[idx] });
+            } catch (err) {
+                res.status(500).json({ error: err.message });
+            }
+        });
+    });
+
+    // DOS final approval of HOD-reviewed results
+    app.post("/api/school/dos/results/:id/approve", auth, (req, res) => {
+        if (!isDosOrAdminRole(req.user)) {
+            return res.status(403).json({ error: "Only DOS / Admin can give final result approval." });
+        }
+        const id = Number(req.params.id);
+        const dos_note = String(req.body.note || "").trim();
+        getJsonSetting("results_approval_queue", [], async (queue) => {
+            const list = Array.isArray(queue) ? queue : [];
+            const idx = list.findIndex(r => Number(r.id) === id);
+            if (idx === -1) return res.status(404).json({ error: "Result submission not found." });
+            list[idx].status = "APPROVED";
+            list[idx].dos_note = dos_note;
+            list[idx].dos_approved_by = req.user.name || req.user.email || "DOS";
+            list[idx].dos_approved_at = new Date().toISOString();
+            try {
+                await setJsonSetting("results_approval_queue", list);
+                res.json({ success: true, item: list[idx] });
+            } catch (err) {
+                res.status(500).json({ error: err.message });
+            }
+        });
+    });
+
     // Public list of available (non-paused) school portals for the Login Screen selector
     app.get("/api/school/public/portals", (req, res) => {
-        getJsonSetting("school_portals_registry", [], (portals) => {
-            const list = (Array.isArray(portals) ? portals : [])
-                .filter(p => !p.paused)
-                .map(p => ({
-                    code: p.code,
-                    school_name: p.school_name,
-                    school_badge: p.school_badge || "",
-                    levels: p.levels || []
-                }));
-            res.json({ portals: list });
+        const readPortals = (cb) => getJsonSetting("school_portals_registry", [], (p) => cb(Array.isArray(p) ? p : []));
+        readPortals((primaryList) => {
+            const fallbackSchema = process.env.SCHOOL_PREFIX ? "t_" + process.env.SCHOOL_PREFIX.toLowerCase() : "t_scha";
+            const runFallback = (done) => {
+                if (typeof asyncLocalStorage !== "undefined" && asyncLocalStorage.run) {
+                    return asyncLocalStorage.run(fallbackSchema, () => readPortals(done));
+                }
+                return done([]);
+            };
+            runFallback((fbList) => {
+                const seen = new Set();
+                const merged = [];
+                [...primaryList, ...fbList].forEach(p => {
+                    const code = String((p && p.code) || "").trim().toUpperCase();
+                    if (!code || p.paused || seen.has(code)) return;
+                    seen.add(code);
+                    merged.push({
+                        code,
+                        school_name: p.school_name || code,
+                        school_badge: p.school_badge || "",
+                        levels: p.levels || []
+                    });
+                });
+                res.json({ portals: merged });
+            });
         });
     });
 
