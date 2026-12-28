@@ -4170,10 +4170,10 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     }
 
-    // List all school portals (Tech Support only)
+    // List all school portals (Tech Support & Admin)
     app.get("/api/school/portals", auth, (req, res) => {
-        if (!isTechRole(req.user)) {
-            return res.status(403).json({ error: "Access denied: Tech Support only." });
+        if (!isDosOrAdminRole(req.user)) {
+            return res.status(403).json({ error: "Access denied: Admin / Tech Support only." });
         }
         getJsonSetting("school_portals_registry", [], (portals) => {
             const list = Array.isArray(portals) ? portals : [];
@@ -4297,10 +4297,10 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         }
     });
 
-    // View all accounts (DOS, Teachers, Parents, Students) for a clicked school portal (Tech Support only)
+    // View all accounts (DOS, Teachers, Parents, Students) for a clicked school portal (Tech Support & Admin)
     app.get("/api/school/portals/:code/accounts", auth, (req, res) => {
-        if (!isTechRole(req.user)) {
-            return res.status(403).json({ error: "Access denied: Tech Support only." });
+        if (!isDosOrAdminRole(req.user)) {
+            return res.status(403).json({ error: "Access denied: Admin / Tech Support only." });
         }
         const code = String(req.params.code || "").trim().toUpperCase();
         getJsonSetting("school_portals_registry", [], (portals) => {
@@ -4322,6 +4322,46 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                     });
                 });
             });
+        });
+    });
+
+    // Pause / Resume access for a school portal (Admin / Tech)
+    app.post("/api/school/portals/:code/toggle-pause", auth, (req, res) => {
+        if (!isDosOrAdminRole(req.user)) {
+            return res.status(403).json({ error: "Access denied: Admin / Tech Support only." });
+        }
+        const code = String(req.params.code || "").trim().toUpperCase();
+        getJsonSetting("school_portals_registry", [], async (portals) => {
+            const list = Array.isArray(portals) ? portals : [];
+            const idx = list.findIndex(p => String(p.code || "").toUpperCase() === code);
+            if (idx === -1) return res.status(404).json({ error: "School portal not found." });
+            list[idx].paused = !Boolean(list[idx].paused);
+            list[idx].status = list[idx].paused ? "PAUSED" : "ACTIVE";
+            try {
+                await setJsonSetting("school_portals_registry", list);
+                res.json({ success: true, portal: list[idx], message: `School ${list[idx].school_name} is now ${list[idx].status}.` });
+            } catch (err) {
+                res.status(500).json({ error: err.message });
+            }
+        });
+    });
+
+    // Delete a school portal (Admin / Tech)
+    app.delete("/api/school/portals/:code", auth, (req, res) => {
+        if (!isDosOrAdminRole(req.user)) {
+            return res.status(403).json({ error: "Access denied: Admin / Tech Support only." });
+        }
+        const code = String(req.params.code || "").trim().toUpperCase();
+        getJsonSetting("school_portals_registry", [], async (portals) => {
+            const list = Array.isArray(portals) ? portals : [];
+            const next = list.filter(p => String(p.code || "").toUpperCase() !== code);
+            if (next.length === list.length) return res.status(404).json({ error: "School portal not found." });
+            try {
+                await setJsonSetting("school_portals_registry", next);
+                res.json({ success: true, deleted_code: code, message: `School portal ${code} deleted.` });
+            } catch (err) {
+                res.status(500).json({ error: err.message });
+            }
         });
     });
 

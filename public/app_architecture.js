@@ -4543,17 +4543,44 @@ async function loadSchoolPortalsList() {
       container.innerHTML = '<div style="font-size:12px; color:var(--text-muted);">No additional school portals created yet. Add one above.</div>';
       return;
     }
-    container.innerHTML = portals.map(p => `
-      <button type="button" class="btn-dark" style="text-align:left; padding:12px 14px; border-radius:12px; min-width:210px;"
-        onclick='viewSchoolPortalAccounts(${JSON.stringify(p.code)}, ${JSON.stringify(p.school_name)})'>
-        <div style="font-weight:900; font-size:13px;">${escapeHtml(p.school_name)}</div>
-        <div style="font-size:11px; opacity:0.8; margin-top:2px;">Code: ${escapeHtml(p.code)} | DOS: ${escapeHtml(p.dos_email || '-')}</div>
-        <div style="font-size:11px; opacity:0.75; margin-top:4px;">Teachers: ${p.counts ? p.counts.teachers : 0} | Parents: ${p.counts ? p.counts.parents : 0} | Students: ${p.counts ? p.counts.students : 0}</div>
-      </button>
-    `).join('');
+    container.innerHTML = portals.map(p => {
+      const isPaused = Boolean(p.paused);
+      return `
+      <div style="border:1px solid var(--border); border-radius:12px; padding:12px 14px; min-width:240px; background:var(--surface, rgba(15,23,42,0.5));">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; cursor:pointer;"
+          onclick='viewSchoolPortalAccounts(${JSON.stringify(p.code)}, ${JSON.stringify(p.school_name)})'>
+          <div style="font-weight:900; font-size:13px;">${escapeHtml(p.school_name)}</div>
+          <span style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:999px; background:${isPaused ? '#f59e0b' : '#10b981'}; color:#fff;">${isPaused ? 'PAUSED' : 'ACTIVE'}</span>
+        </div>
+        <div style="font-size:11px; opacity:0.8; margin-top:4px;">Code: ${escapeHtml(p.code)} | DOS: ${escapeHtml(p.dos_email || '-')}</div>
+        <div style="font-size:11px; opacity:0.75; margin-top:3px;">Teachers: ${p.counts ? p.counts.teachers : 0} | Parents: ${p.counts ? p.counts.parents : 0} | Students: ${p.counts ? p.counts.students : 0}</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+          <button type="button" class="btn-dark btn-sm" onclick='viewSchoolPortalAccounts(${JSON.stringify(p.code)}, ${JSON.stringify(p.school_name)})'>Accounts</button>
+          <button type="button" class="btn-amber btn-sm" onclick='togglePauseSchoolPortal(${JSON.stringify(p.code)})'>${isPaused ? 'Resume' : 'Pause'}</button>
+          <button type="button" class="btn-danger btn-sm" onclick='deleteSchoolPortal(${JSON.stringify(p.code)}, ${JSON.stringify(p.school_name)})'>Delete</button>
+        </div>
+      </div>`;
+    }).join('');
   } catch (err) {
     container.innerHTML = `<div style="font-size:12px; color:#dc2626;">${escapeHtml(err.message)}</div>`;
   }
+}
+
+async function togglePauseSchoolPortal(code) {
+  const res = await apiFetch(`/api/school/portals/${encodeURIComponent(code)}/toggle-pause`, { method: 'POST' });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Could not update school status.');
+  pushToastStack('School Status Updated', data.message || 'Updated.');
+  loadSchoolPortalsList();
+}
+
+async function deleteSchoolPortal(code, name) {
+  if (!confirm(`Delete school portal "${name}" (${code})?`)) return;
+  const res = await apiFetch(`/api/school/portals/${encodeURIComponent(code)}`, { method: 'DELETE' });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Could not delete school portal.');
+  pushToastStack('School Deleted', data.message || 'Deleted.');
+  loadSchoolPortalsList();
 }
 
 let _portalBadgeDataUrl = '';
