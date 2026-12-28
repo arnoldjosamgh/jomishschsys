@@ -436,12 +436,8 @@
           </div>
         </form>
 
-        <!-- 2. PARENT LOGIN (NUMBER + PASSWORD  OR  NUMBER + BOT OTP) -->
+        <!-- 2. PARENT LOGIN (AUTO WHATSAPP OTP AFTER 3 WRONG PASSWORDS) -->
         <form class="auth-panel" id="parent-login-form">
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:4px; background:var(--neu-inset); border-radius:12px; width:100%;">
-            <button type="button" class="pill-tab active" id="p-mode-pass-btn" style="height:34px; font-size:11px;" onclick="setParentLoginMode('password')">Number + Password</button>
-            <button type="button" class="pill-tab" id="p-mode-otp-btn" style="height:34px; font-size:11px;" onclick="setParentLoginMode('otp')">Number + Bot OTP</button>
-          </div>
 
           <div id="parent-pass-section" style="display:flex; flex-direction:column; gap:12px; width:100%;">
             <div class="neu-field-group">
@@ -1038,6 +1034,8 @@
       }
     }
 
+    let parentWrongPasswordAttempts = 0;
+
     document.getElementById('parent-login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (currentParentLoginMode === 'otp') {
@@ -1060,11 +1058,22 @@
         });
         const data = await res.json();
         if (res.ok) {
+          parentWrongPasswordAttempts = 0;
           saveSessionAndRedirect(data);
         } else {
-          showErr(data.error || 'Invalid phone number/email or password');
+          parentWrongPasswordAttempts += 1;
           btn.textContent = 'Sign In with Number & Password';
           btn.disabled = false;
+          if (parentWrongPasswordAttempts >= 3) {
+            parentWrongPasswordAttempts = 0;
+            setParentLoginMode('otp');
+            const otpPhone = document.getElementById('parent-otp-phone');
+            if (otpPhone) otpPhone.value = identifier;
+            showErr('3 wrong password attempts. Sending WhatsApp OTP to verify your account...');
+            if (typeof requestParentBotOtp === 'function') requestParentBotOtp();
+          } else {
+            showErr(`${data.error || 'Invalid phone number/email or password'} (${3 - parentWrongPasswordAttempts} attempt${3 - parentWrongPasswordAttempts === 1 ? '' : 's'} left before WhatsApp OTP)`);
+          }
         }
       } catch (err) {
         showErr('Unable to reach server.');
