@@ -839,6 +839,7 @@ async function loadSchoolProfile() {
     const topBadge = document.getElementById('top-school-badge');
     if (topBadge) {
       if (badge) {
+        topBadge.onerror = () => { topBadge.style.display = 'none'; };
         topBadge.src = badge;
         topBadge.style.display = 'inline-block';
       } else {
@@ -851,9 +852,10 @@ async function loadSchoolProfile() {
     if (sideName) sideName.textContent = name;
     const osDot = document.getElementById('os-brand-dot');
     const sideDot = document.getElementById('sidebar-brand-dot');
+    const fallbackLetter = (name.trim().charAt(0) || 'S').toUpperCase();
     const dotHtml = badge
-      ? `<img src="${escapeHtml(badge)}" alt="" style="width:100%; height:100%; object-fit:cover; border-radius:8px;">`
-      : (name.trim().charAt(0) || 'S').toUpperCase();
+      ? `<img src="${escapeHtml(badge)}" alt="" onerror="this.parentElement.textContent='${escapeHtml(fallbackLetter)}'" style="width:100%; height:100%; object-fit:cover; border-radius:8px;">`
+      : fallbackLetter;
     if (osDot) osDot.innerHTML = dotHtml;
     if (sideDot) sideDot.innerHTML = dotHtml;
     schoolPosters = Array.isArray(p.posters) ? p.posters : [];

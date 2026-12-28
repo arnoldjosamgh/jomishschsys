@@ -502,16 +502,44 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     }
 
     app.get("/api/school/profile", (req, res) => {
+        // Optional auth header inspection so DOS/users of a specific portal get their own school branding
+        let userEmail = (req.user && req.user.email) ? String(req.user.email).toLowerCase() : "";
+        if (!userEmail && req.headers.authorization && req.headers.authorization.startsWith("Bearer ")) {
+            try {
+                const decoded = jwt.verify(req.headers.authorization.slice(7), JWT_SECRET);
+                if (decoded && decoded.email) userEmail = String(decoded.email).toLowerCase();
+            } catch (e) {}
+        }
+        const schoolCode = String(req.query.school || "").trim().toUpperCase();
+
         getSchoolProfile((profile) => {
-            getS3Config((s3Cfg) => {
-                db.all(`SELECT id, title, subtitle, image_url, image_data, target_url FROM school_posters WHERE COALESCE(is_active, 1) = 1 ORDER BY id DESC LIMIT 12`, [], (errP, posters) => {
-                    res.json({
-                        ...profile,
-                        posters: posters || [],
-                        s3_configured: Boolean((s3Cfg.bucket || process.env.AWS_S3_BUCKET) && (s3Cfg.access_key || process.env.AWS_ACCESS_KEY_ID)),
-                        all_levels: Object.keys(EDUCATION_LEVELS_MAP),
-                        levels_map: EDUCATION_LEVELS_MAP,
-                        tenant_prefix: req.tenantPrefix || (req.user && req.user.prefix) || req.query.tenant || process.env.SCHOOL_PREFIX || "TSCH"
+            getJsonSetting("school_portals_registry", [], (portals) => {
+                const list = Array.isArray(portals) ? portals : [];
+                const matchedPortal = list.find(p =>
+                    (schoolCode && String(p.code || "").toUpperCase() === schoolCode) ||
+                    (userEmail && String(p.dos_email || "").toLowerCase() === userEmail)
+                );
+                const resolvedProfile = matchedPortal
+                    ? {
+                        school_name: matchedPortal.school_name || profile.school_name,
+                        school_badge: matchedPortal.school_badge || profile.school_badge || "",
+                        active_levels: (Array.isArray(matchedPortal.levels) && matchedPortal.levels.length > 0)
+                            ? matchedPortal.levels
+                            : profile.active_levels,
+                        portal_code: matchedPortal.code
+                    }
+                    : profile;
+
+                getS3Config((s3Cfg) => {
+                    db.all(`SELECT id, title, subtitle, image_url, image_data, target_url FROM school_posters WHERE COALESCE(is_active, 1) = 1 ORDER BY id DESC LIMIT 12`, [], (errP, posters) => {
+                        res.json({
+                            ...resolvedProfile,
+                            posters: posters || [],
+                            s3_configured: Boolean((s3Cfg.bucket || process.env.AWS_S3_BUCKET) && (s3Cfg.access_key || process.env.AWS_ACCESS_KEY_ID)),
+                            all_levels: Object.keys(EDUCATION_LEVELS_MAP),
+                            levels_map: EDUCATION_LEVELS_MAP,
+                            tenant_prefix: (matchedPortal && matchedPortal.code) || req.tenantPrefix || (req.user && req.user.prefix) || req.query.tenant || process.env.SCHOOL_PREFIX || "TSCH"
+                        });
                     });
                 });
             });
