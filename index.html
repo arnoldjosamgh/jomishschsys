@@ -2414,10 +2414,33 @@
                   </label>
                   <input type="password" id="dos-t-pass" class="field-input" placeholder="Initial Password">
                   <div style="display:flex; flex-direction:column; gap:8px; padding:10px 12px; border:1px solid var(--border); border-radius:10px;">
-                    <label style="font-size:12px; font-weight:800; color:var(--text-muted);">Subjects Taught (select up to 5, comma-separated or from list)</label>
-                    <input type="text" id="dos-t-subjects" class="field-input" placeholder="e.g. Mathematics, Physics, Chemistry">
+                    <details style="width:100%;">
+                      <summary style="font-size:12px; font-weight:800; color:var(--text-muted); cursor:pointer; padding:4px 0;">Select Subjects Taught (tick up to 5)</summary>
+                      <div id="dos-t-subjects-list" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:6px; margin-top:8px; max-height:180px; overflow-y:auto;">
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Mathematics"> Mathematics</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="English"> English</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Physics"> Physics</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Chemistry"> Chemistry</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Biology"> Biology</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="History"> History</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Geography"> Geography</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Literature"> Literature</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="CRE"> CRE</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="IRE"> IRE</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="ICT / Computer"> ICT / Computer</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Commerce"> Commerce</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Entrepreneurship"> Entrepreneurship</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Agriculture"> Agriculture</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Fine Art"> Fine Art</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Luganda"> Luganda</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Kiswahili"> Kiswahili</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Science"> Science</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Social Studies"> Social Studies</label>
+                        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" name="dos_t_subject" value="Physical Education"> Physical Education</label>
+                      </div>
+                    </details>
                     <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:700; cursor:pointer;">
-                      <input type="checkbox" id="dos-t-is-hod"> Make Head of Department (HOD) for first subject listed
+                      <input type="checkbox" id="dos-t-is-hod"> Make Head of Department (HOD) for first ticked subject
                     </label>
                   </div>
                   <button class="btn-primary" onclick="dosAddTeacher()">Create Staff / Teacher Account</button>
