@@ -4170,6 +4170,75 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     }
 
+    // =========================================================================
+    // EXAM PERIOD WINDOW & TIMETABLE SLOT START-TIME VALIDATION (±20 MIN RULE)
+    // =========================================================================
+    app.get("/api/school/exam-window", auth, (req, res) => {
+        getJsonSetting("exam_period_window", null, (win) => {
+            const today = new Date().toISOString().slice(0, 10);
+            const active = Boolean(win && win.start_date && win.end_date && today >= win.start_date && today <= win.end_date);
+            res.json({ window: win || null, is_exam_period: active, today });
+        });
+    });
+
+    app.post("/api/school/exam-window", auth, async (req, res) => {
+        if (!isDosOrAdminRole(req.user)) {
+            return res.status(403).json({ error: "Only DOS / Admin can set the exam period window." });
+        }
+        const start_date = String(req.body.start_date || "").trim();
+        const end_date = String(req.body.end_date || "").trim();
+        const label = String(req.body.label || "End-of-Term Examinations").trim();
+        if (!start_date || !end_date) {
+            return res.status(400).json({ error: "start_date and end_date are required." });
+        }
+        const win = { start_date, end_date, label, updated_by: req.user.name || req.user.email || req.user.role, updated_at: new Date().toISOString() };
+        try {
+            await setJsonSetting("exam_period_window", win);
+            res.json({ success: true, window: win, message: "Exam period saved. Classes during this window will not be marked as skipped." });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    // Check if a teacher can start a timetable slot right now (20 min before start up to 20 min after end)
+    app.post("/api/school/timetable/can-start", auth, (req, res) => {
+        const slotType = String(req.body.slot_type || "CLASS").toUpperCase();
+        if (slotType === "BREAK" || slotType === "LUNCH") {
+            return res.json({ allowed: false, reason: `This slot is ${slotType}, not a teaching class.` });
+        }
+        const startTime = String(req.body.start_time || "").trim();
+        const endTime = String(req.body.end_time || "").trim();
+        if (!startTime || !endTime) {
+            return res.json({ allowed: true, reason: "No time bounds set for this slot." });
+        }
+        const now = new Date();
+        const nowMins = now.getHours() * 60 + now.getMinutes();
+        const startMins = parseMinutes(startTime);
+        const endMins = parseMinutes(endTime);
+        const earliest = startMins - 20;
+        const latest = endMins + 20;
+
+        if (nowMins < earliest) {
+            return res.json({
+                allowed: false,
+                status: "TOO_EARLY",
+                reason: `Too early to start. You can start this class 20 minutes before ${startTime}.`
+            });
+        }
+        if (nowMins > latest) {
+            return res.json({
+                allowed: false,
+                status: "ENDED",
+                reason: `This class ended at ${endTime}. Starting is blocked more than 20 minutes after it ends.`
+            });
+        }
+        return res.json({
+            allowed: true,
+            status: nowMins <= endMins ? "ACTIVE" : "GRACE_AFTER_END",
+            reason: "Class start allowed."
+        });
+    });
+
     // DOS deletes a teacher/staff login from System Teachers & Staff
     app.delete("/api/school/teachers/:id", auth, (req, res) => {
         if (!isDosOrAdminRole(req.user)) {
