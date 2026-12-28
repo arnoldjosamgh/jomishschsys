@@ -4184,6 +4184,15 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     });
 
+    // Get the subjects taught by a specific teacher (for filtering Assign Teacher Timetable Slot)
+    app.get("/api/school/teachers/:id/subjects", auth, (req, res) => {
+        const teacherId = String(req.params.id);
+        getJsonSetting("teacher_subjects_registry", {}, (reg) => {
+            const subjects = (reg && Array.isArray(reg[teacherId])) ? reg[teacherId] : [];
+            res.json({ teacher_id: Number(teacherId), subjects });
+        });
+    });
+
     // Save up to 5 subjects a teacher teaches + optional HOD appointment for one of them
     app.post("/api/school/teachers/:id/subjects", auth, (req, res) => {
         if (!isDosOrAdminRole(req.user)) {
