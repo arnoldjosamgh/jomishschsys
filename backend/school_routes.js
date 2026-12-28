@@ -195,7 +195,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
     });
 
     app.get("/api/school/students", (req, res) => {
-        const { class_id, grade, status } = req.query;
+        const { class_id, grade, status, school } = req.query;
         let sql = `SELECT s.*, c.name as class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE 1=1`;
         const params = [];
         if (status) { sql += ` AND s.status = ?`; params.push(status); }
@@ -207,9 +207,30 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
             params.push(grade, grade);
         }
         sql += ` ORDER BY s.last_name, s.first_name`;
+
+        let userEmail = (req.user && req.user.email) ? String(req.user.email).toLowerCase() : "";
+        if (!userEmail && req.headers.authorization && req.headers.authorization.startsWith("Bearer ")) {
+            try {
+                const decoded = jwt.verify(req.headers.authorization.slice(7), JWT_SECRET);
+                if (decoded && decoded.email) userEmail = String(decoded.email).toLowerCase();
+            } catch (e) {}
+        }
+        const schoolCode = String(school || "").trim().toUpperCase();
+
         db.all(sql, params, (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
-            res.json(rows || []);
+            const allRows = rows || [];
+            if (!userEmail && !schoolCode) return res.json(allRows);
+            getJsonSetting("school_portals_registry", [], (portals) => {
+                const list = Array.isArray(portals) ? portals : [];
+                const matchedPortal = list.find(p =>
+                    (schoolCode && String(p.code || "").toUpperCase() === schoolCode) ||
+                    (userEmail && String(p.dos_email || "").toLowerCase() === userEmail)
+                );
+                if (!matchedPortal) return res.json(allRows);
+                const allowedIds = new Set((Array.isArray(matchedPortal.students) ? matchedPortal.students : []).map(s => Number(s && s.id !== undefined ? s.id : s)));
+                res.json(allRows.filter(r => allowedIds.has(Number(r.id))));
+            });
         });
     });
 
