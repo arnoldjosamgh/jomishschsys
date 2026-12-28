@@ -4170,6 +4170,21 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     }
 
+    // Public list of available (non-paused) school portals for the Login Screen selector
+    app.get("/api/school/public/portals", (req, res) => {
+        getJsonSetting("school_portals_registry", [], (portals) => {
+            const list = (Array.isArray(portals) ? portals : [])
+                .filter(p => !p.paused)
+                .map(p => ({
+                    code: p.code,
+                    school_name: p.school_name,
+                    school_badge: p.school_badge || "",
+                    levels: p.levels || []
+                }));
+            res.json({ portals: list });
+        });
+    });
+
     // List all school portals (Tech Support & Admin)
     app.get("/api/school/portals", auth, (req, res) => {
         if (!isDosOrAdminRole(req.user)) {
