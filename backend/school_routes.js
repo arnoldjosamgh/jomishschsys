@@ -4540,34 +4540,23 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         });
     });
 
-    // List all school portals (Tech Support & Admin)
+    // List all school portals (Tech Support & Admin) — tenant-isolated counts per school
     app.get("/api/school/portals", auth, (req, res) => {
         if (!isDosOrAdminRole(req.user)) {
             return res.status(403).json({ error: "Access denied: Admin / Tech Support only." });
         }
         getJsonSetting("school_portals_registry", [], (portals) => {
             const list = Array.isArray(portals) ? portals : [];
-            db.all(`SELECT id, first_name, last_name, email, role FROM users`, [], (uErr, users) => {
-                const allUsers = uErr ? [] : (users || []);
-                db.all(`SELECT id, first_name, last_name, parent_phone, lin, student_number FROM students`, [], (sErr, students) => {
-                    const allStudents = sErr ? [] : (students || []);
-                    db.all(`SELECT id, parent_name, email, phone FROM parent_accounts`, [], (pErr, parents) => {
-                        const allParents = pErr ? [] : (parents || []);
-                        const teachersCount = allUsers.filter(u => String(u.role || "").toLowerCase() === "teacher").length;
-                        const dosCount = allUsers.filter(u => String(u.role || "").toLowerCase() === "dos").length;
-                        const enriched = list.map(p => ({
-                            ...p,
-                            counts: {
-                                teachers: teachersCount,
-                                dos: dosCount,
-                                parents: allParents.length,
-                                students: allStudents.length
-                            }
-                        }));
-                        res.json({ portals: enriched, total_schools: enriched.length });
-                    });
-                });
-            });
+            const enriched = list.map(p => ({
+                ...p,
+                counts: {
+                    dos: p.dos_email ? 1 : 0,
+                    teachers: Array.isArray(p.teachers) ? p.teachers.length : 0,
+                    parents: Array.isArray(p.parents) ? p.parents.length : 0,
+                    students: Array.isArray(p.students) ? p.students.length : 0
+                }
+            }));
+            res.json({ portals: enriched, total_schools: enriched.length });
         });
     });
 
@@ -4675,7 +4664,7 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         }
     });
 
-    // View all accounts (DOS, Teachers, Parents, Students) for a clicked school portal (Tech Support & Admin)
+    // View all accounts for a clicked school portal — tenant-isolated (1 DOS, 0 teachers on fresh school)
     app.get("/api/school/portals/:code/accounts", auth, (req, res) => {
         if (!isDosOrAdminRole(req.user)) {
             return res.status(403).json({ error: "Access denied: Admin / Tech Support only." });
@@ -4683,22 +4672,17 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         const code = String(req.params.code || "").trim().toUpperCase();
         getJsonSetting("school_portals_registry", [], (portals) => {
             const list = Array.isArray(portals) ? portals : [];
-            const portal = list.find(p => String(p.code || "").toUpperCase() === code) || { code, school_name: code };
-            db.all(`SELECT id, TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,'')) AS name, email, role FROM users ORDER BY role ASC, first_name ASC`, [], (uErr, users) => {
-                const staffRows = uErr ? [] : (users || []);
-                const dos = staffRows.filter(u => String(u.role || "").toLowerCase() === "dos");
-                const teachers = staffRows.filter(u => String(u.role || "").toLowerCase() === "teacher");
-                db.all(`SELECT id, parent_name, email, phone FROM parent_accounts ORDER BY parent_name ASC`, [], (pErr, parents) => {
-                    db.all(`SELECT id, first_name, last_name, student_number, lin, class_name, parent_phone FROM students ORDER BY first_name ASC`, [], (sErr, students) => {
-                        res.json({
-                            portal,
-                            dos,
-                            teachers,
-                            parents: pErr ? [] : (parents || []),
-                            students: sErr ? [] : (students || [])
-                        });
-                    });
-                });
+            const portal = list.find(p => String(p.code || "").toUpperCase() === code);
+            if (!portal) return res.status(404).json({ error: "School portal not found." });
+            const dos = portal.dos_email
+                ? [{ id: portal.dos_user_id || 0, name: portal.dos_name || `${portal.school_name} DOS`, email: portal.dos_email, role: "DOS" }]
+                : [];
+            res.json({
+                portal,
+                dos,
+                teachers: Array.isArray(portal.teachers) ? portal.teachers : [],
+                parents: Array.isArray(portal.parents) ? portal.parents : [],
+                students: Array.isArray(portal.students) ? portal.students : []
             });
         });
     });
