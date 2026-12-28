@@ -458,6 +458,17 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                 (err) => err ? reject(err) : resolve()
             );
         });
+        // Remove leftover classes from unselected education levels (e.g. hide S1-S4 for Primary-only schools)
+        if (validLevels.length > 0) {
+            const placeholders = validLevels.map(() => "?").join(",");
+            await new Promise(resolve => {
+                db.run(
+                    `DELETE FROM classes WHERE level_category IS NOT NULL AND level_category NOT IN (${placeholders})`,
+                    validLevels,
+                    () => resolve()
+                );
+            });
+        }
         for (const lv of validLevels) {
             const classNames = EDUCATION_LEVELS_MAP[lv] || [];
             for (const cName of classNames) {
@@ -4732,7 +4743,22 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
                         () => r()
                     ));
                 }
-                res.json({ success: true, deleted_code: code, message: `School portal ${code} and its DOS login deleted.` });
+                // Cascade-delete any students and teachers explicitly registered to this portal
+                if (Array.isArray(target.students) && target.students.length > 0) {
+                    for (const s of target.students) {
+                        if (s && s.id) {
+                            await new Promise((r) => db.run(`DELETE FROM students WHERE id = ?`, [s.id], () => r()));
+                        }
+                    }
+                }
+                if (Array.isArray(target.teachers) && target.teachers.length > 0) {
+                    for (const t of target.teachers) {
+                        if (t && t.id) {
+                            await new Promise((r) => db.run(`DELETE FROM users WHERE id = ? AND LOWER(role) = 'teacher'`, [t.id], () => r()));
+                        }
+                    }
+                }
+                res.json({ success: true, deleted_code: code, message: `School portal ${code}, its DOS login, and associated records deleted.` });
             } catch (err) {
                 res.status(500).json({ error: err.message });
             }
