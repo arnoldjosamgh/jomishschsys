@@ -2413,6 +2413,13 @@
                     Cards &amp; Gate Access)
                   </label>
                   <input type="password" id="dos-t-pass" class="field-input" placeholder="Initial Password">
+                  <div style="display:flex; flex-direction:column; gap:8px; padding:10px 12px; border:1px solid var(--border); border-radius:10px;">
+                    <label style="font-size:12px; font-weight:800; color:var(--text-muted);">Subjects Taught (select up to 5, comma-separated or from list)</label>
+                    <input type="text" id="dos-t-subjects" class="field-input" placeholder="e.g. Mathematics, Physics, Chemistry">
+                    <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:700; cursor:pointer;">
+                      <input type="checkbox" id="dos-t-is-hod"> Make Head of Department (HOD) for first subject listed
+                    </label>
+                  </div>
                   <button class="btn-primary" onclick="dosAddTeacher()">Create Staff / Teacher Account</button>
                 </div>
               </div>
@@ -3408,7 +3415,7 @@
     <div class="modal-drawer" id="finance-sub-modal-body"></div>
   </div>
 
-  <script src="/app_architecture.js?v=30"></script>
+  <script src="/app_architecture.js?v=31"></script>
 </body>
 
 </html>
