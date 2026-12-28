@@ -4860,6 +4860,56 @@ async function dosSubmitGatepassNoteAndReceipt() {
   return dosGenerateStudentLoginReceipt(studentId);
 }
 
+async function loadAcademicCalendar() {
+  try {
+    const res = await apiFetch('/api/school/calendar');
+    if (!res.ok) return;
+    const d = await res.json();
+    const c = d.calendar || {};
+    const set = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = v || ''; };
+    set('cal-exam-start', c.exam_start);
+    set('cal-exam-end', c.exam_end);
+    set('cal-marking-start', c.marking_start);
+    set('cal-marking-end', c.marking_end);
+    set('cal-results-deadline', c.results_deadline);
+    set('cal-results-mode', c.results_mode || 'END_OF_TERM');
+    const cb = document.getElementById('cal-results-open');
+    if (cb) cb.checked = c.results_open !== false;
+    const st = document.getElementById('cal-status-text');
+    if (st) {
+      st.textContent = d.no_lessons_today
+        ? `Status: ${d.is_exam_period ? 'EXAM PERIOD' : 'MARKING PERIOD'} (No Lessons Today) | Mode: ${d.results_mode}`
+        : `Status: Normal Classes | Results Window: ${d.results_open ? 'OPEN' : 'CLOSED'} | Mode: ${d.results_mode}`;
+    }
+  } catch (e) {}
+}
+
+async function saveAcademicCalendar() {
+  const payload = {
+    exam_start: document.getElementById('cal-exam-start')?.value || '',
+    exam_end: document.getElementById('cal-exam-end')?.value || '',
+    marking_start: document.getElementById('cal-marking-start')?.value || '',
+    marking_end: document.getElementById('cal-marking-end')?.value || '',
+    results_deadline: document.getElementById('cal-results-deadline')?.value || '',
+    results_mode: document.getElementById('cal-results-mode')?.value || 'END_OF_TERM',
+    results_open: Boolean(document.getElementById('cal-results-open')?.checked)
+  };
+  const res = await apiFetch('/api/school/calendar', { method: 'POST', body: JSON.stringify(payload) });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Could not save academic calendar.');
+  pushToastStack('Calendar Saved', data.message || 'Academic calendar updated.');
+  loadAcademicCalendar();
+}
+
+async function dosDeleteStaffMember(id, name) {
+  if (!confirm(`Delete staff/teacher login "${name}" permanently?`)) return;
+  const res = await apiFetch(`/api/school/teachers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Could not delete staff member.');
+  pushToastStack('Deleted', data.message || 'Staff login deleted.');
+  if (typeof loadDosTeachers === 'function') loadDosTeachers();
+}
+
 async function checkDefaultPinStatus() {
   if (!localStorage.getItem('token')) return;
   try {

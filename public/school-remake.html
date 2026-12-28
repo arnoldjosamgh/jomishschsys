@@ -2554,6 +2554,30 @@
 
           <!-- DOS PERFORMANCE & REPORTS -->
           <div id="dos-tab-performance" style="display:none;">
+            <div class="panel-card" style="margin-bottom:16px;">
+              <h3 style="font-weight:900; margin-bottom:4px;">Academic Calendar (Exams, Marking &amp; Results Window)</h3>
+              <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Set exam and marking dates so the system knows there are no lessons. Choose the active results mode (Beginning / Midterm / End of Term) and deadline.</p>
+              <div class="two-col-grid" style="gap:10px;">
+                <div><label style="font-size:11px;font-weight:800;">Exam Start</label><input type="date" id="cal-exam-start" class="field-input"></div>
+                <div><label style="font-size:11px;font-weight:800;">Exam End</label><input type="date" id="cal-exam-end" class="field-input"></div>
+                <div><label style="font-size:11px;font-weight:800;">Marking Start</label><input type="date" id="cal-marking-start" class="field-input"></div>
+                <div><label style="font-size:11px;font-weight:800;">Marking End</label><input type="date" id="cal-marking-end" class="field-input"></div>
+                <div><label style="font-size:11px;font-weight:800;">Results Submission Deadline</label><input type="datetime-local" id="cal-results-deadline" class="field-input"></div>
+                <div><label style="font-size:11px;font-weight:800;">Results Mode</label>
+                  <select id="cal-results-mode" class="field-input">
+                    <option value="BEGINNING">Beginning of Term Exams Only</option>
+                    <option value="MIDTERM">Midterm Exams Only</option>
+                    <option value="END_OF_TERM">End of Term (All Exams &amp; Tests)</option>
+                  </select>
+                </div>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px;">
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;"><input type="checkbox" id="cal-results-open" checked> Allow Teachers to Submit Results</label>
+                <button class="btn-emerald" onclick="saveAcademicCalendar()">Save Academic Calendar</button>
+              </div>
+              <div id="cal-status-text" style="font-size:12px; font-weight:800; margin-top:8px; color:var(--accent-orange);"></div>
+            </div>
+
             <div class="panel-card" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
               <div>
                 <h3 style="font-weight:900;">Marks Submission Deadline</h3>
@@ -3438,7 +3462,7 @@
     <div class="modal-drawer" id="finance-sub-modal-body"></div>
   </div>
 
-  <script src="/app_architecture.js?v=31"></script>
+  <script src="/app_architecture.js?v=32"></script>
 </body>
 
 </html>
