@@ -2809,29 +2809,6 @@
 
             <div class="two-col-grid" style="margin-top:16px;">
               <div class="panel-card">
-                <h3 style="margin-bottom:4px; font-weight:900;">Cloudflare R2 (Free 10 GB) / S3 Storage</h3>
-                <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Enter Cloudflare R2 Account ID, Bucket &amp; R2 API Token keys. Leave Public URL blank to keep your bucket private (streamed securely via `/api/media/...`).</p>
-                <div style="display:flex; flex-direction:column; gap:10px;">
-                  <div style="display:flex; gap:10px;">
-                    <input type="text" id="ob-s3-account-id" class="field-input" placeholder="Cloudflare Account ID" oninput="autoFillR2Endpoint()">
-                    <input type="text" id="ob-s3-bucket" class="field-input" placeholder="R2 Bucket Name">
-                  </div>
-                  <div style="display:flex; gap:10px;">
-                    <input type="text" id="ob-s3-region" class="field-input" value="auto" placeholder="Region (auto for R2)">
-                    <input type="text" id="ob-s3-public-url" class="field-input" placeholder="Optional r2.dev Public URL">
-                  </div>
-                  <input type="text" id="ob-s3-access" class="field-input" placeholder="R2 Access Key ID">
-                  <input type="password" id="ob-s3-secret" class="field-input" placeholder="R2 Secret Access Key">
-                  <input type="text" id="ob-s3-endpoint" class="field-input" placeholder="https://<account_id>.r2.cloudflarestorage.com">
-                  <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-                    <button class="btn-emerald" onclick="saveOnboardingS3Config()">Save Cloudflare R2 Settings</button>
-                    <button class="btn-dark" onclick="testOnboardingR2Connection()">Test R2 Connection</button>
-                  </div>
-                  <div id="ob-s3-test-status" style="font-size:12px; font-weight:800; color:var(--text-muted);"></div>
-                </div>
-              </div>
-
-              <div class="panel-card">
                 <h3 style="margin-bottom:6px; font-weight:900;">Banner Posters (3D Carousel Depth)</h3>
                 <div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
                   <input type="text" id="ob-poster-title" class="field-input" placeholder="Poster Title">
