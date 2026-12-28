@@ -778,16 +778,25 @@ app.post("/api/login", (req, res) => {
             return;
           }
           if (!user) {
-            const fallbackSchema = (process.env.SCHOOL_PREFIX ? "t_" + process.env.SCHOOL_PREFIX.toLowerCase() : "t_scha");
-            if (schemaName !== fallbackSchema) {
-              return asyncLocalStorage.run(fallbackSchema, () => {
+            const candidates = [];
+            const envPref = process.env.SCHOOL_PREFIX ? "t_" + process.env.SCHOOL_PREFIX.toLowerCase() : null;
+            if (envPref && envPref !== schemaName) candidates.push(envPref);
+            if (schemaName !== "t_scha" && !candidates.includes("t_scha")) candidates.push("t_scha");
+            if (schemaName !== "t_tsch" && !candidates.includes("t_tsch")) candidates.push("t_tsch");
+            if (schemaName !== "public" && !candidates.includes("public")) candidates.push("public");
+
+            const tryNextSchema = (i) => {
+              if (i >= candidates.length) {
+                return res.status(401).json({ error: "Invalid credentials" });
+              }
+              asyncLocalStorage.run(candidates[i], () => {
                 db.get(query, params, async (fbErr, fbUser) => {
-                  if (fbErr || !fbUser) return res.status(401).json({ error: "Invalid credentials" });
-                  await finalizeLogin(fbUser);
+                  if (!fbErr && fbUser) return await finalizeLogin(fbUser);
+                  tryNextSchema(i + 1);
                 });
               });
-            }
-            return res.status(401).json({ error: "Invalid credentials" });
+            };
+            return tryNextSchema(0);
           }
           await finalizeLogin(user);
 

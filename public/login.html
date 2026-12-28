@@ -402,11 +402,6 @@
           <button type="button" class="neu-tab-btn" id="tab-student" onclick="switchAuthMode('student')">Student (LIN)</button>
         </div>
 
-        <div class="neu-field-group" id="login-school-row" style="display:none;">
-          <label class="neu-field-label" for="login-school-select">School Portal</label>
-          <select id="login-school-select" class="neu-input" onchange="onSelectLoginSchool(this.value)"></select>
-        </div>
-
         <div id="status-line" class="status-line">Sign in with Email &amp; Password, Student LIN, or Passkey</div>
 
         <!-- 1. STAFF LOGIN (EMAIL OR STAFF ID + PASSWORD) -->
@@ -929,47 +924,7 @@
       const resetToken = qs.get('reset_token');
       const tenantParam = qs.get('tenant');
 
-      try {
-        const merged = [];
-        const seen = new Set();
-        const addSchool = (prefix, name) => {
-          const p = String(prefix || '').trim().toUpperCase();
-          if (!p || seen.has(p)) return;
-          seen.add(p);
-          merged.push({ prefix: p, name: name || p });
-        };
-
-        try {
-          const r = await fetch(`${BASE}/api/system/companies`);
-          if (r.ok) {
-            const d = await r.json();
-            (d.companies || []).forEach(c => addSchool(c.prefix, c.name || c.prefix));
-          }
-        } catch (e) {}
-
-        try {
-          const pr = await fetch(`${BASE}/api/school/public/portals`);
-          if (pr.ok) {
-            const pd = await pr.json();
-            (pd.portals || []).forEach(p => addSchool(p.code, p.school_name || p.code));
-          }
-        } catch (e) {}
-
-        if (merged.length > 0) {
-          const row = document.getElementById('login-school-row');
-          const sel = document.getElementById('login-school-select');
-          if (row && sel) {
-            sel.innerHTML = merged.map(c => `<option value="${escapeHtml(c.prefix)}">${escapeHtml(c.name)} (${escapeHtml(c.prefix)})</option>`).join('');
-            const targetPref = (tenantParam || localStorage.getItem('jomish_prefix') || '').toUpperCase();
-            const hasScha = merged.find(c => c.prefix === 'SCHA');
-            sel.value = (targetPref && merged.some(c => c.prefix === targetPref)) ? targetPref : (hasScha ? 'SCHA' : merged[0].prefix);
-            row.style.display = 'flex';
-            loadSchoolBrandingOnLogin(sel.value);
-          }
-        }
-      } catch (e) {
-        loadSchoolBrandingOnLogin();
-      }
+      loadSchoolBrandingOnLogin(tenantParam || undefined);
 
       if (resetToken) {
         switchAuthMode('reset');
