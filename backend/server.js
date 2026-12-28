@@ -778,6 +778,15 @@ app.post("/api/login", (req, res) => {
             return;
           }
           if (!user) {
+            const fallbackSchema = (process.env.SCHOOL_PREFIX ? "t_" + process.env.SCHOOL_PREFIX.toLowerCase() : "t_scha");
+            if (schemaName !== fallbackSchema) {
+              return asyncLocalStorage.run(fallbackSchema, () => {
+                db.get(query, params, async (fbErr, fbUser) => {
+                  if (fbErr || !fbUser) return res.status(401).json({ error: "Invalid credentials" });
+                  await finalizeLogin(fbUser);
+                });
+              });
+            }
             return res.status(401).json({ error: "Invalid credentials" });
           }
           await finalizeLogin(user);
