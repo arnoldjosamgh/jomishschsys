@@ -4461,6 +4461,174 @@ module.exports = function(app, db, io, asyncLocalStorage, authenticateToken, JWT
         );
     });
 
+    // Auto-generate End-of-Term Student Login Receipts / Gatepasses for ALL students with 100% fees paid
+    app.get("/api/school/students/login-receipts/auto-100", auth, (req, res) => {
+        const allowed = ["Finance", "Bursar", "DOS", "Admin", "Headteacher", "CEO", "Tech", "System Technician"];
+        if (!allowed.includes(req.user.role)) {
+            return res.status(403).json({ error: "Access denied: Accounts / Admin only." });
+        }
+        const term = String(req.query.term || "Term 1");
+        const year = String(req.query.year || new Date().getFullYear());
+        db.all(
+            `SELECT s.id, s.first_name, s.last_name, s.student_number, s.lin, s.class_name,
+                    COALESCE(s.fees_expected, 0) AS fees_expected,
+                    COALESCE((SELECT SUM(p.amount) FROM fee_payments p WHERE p.student_id = s.id AND p.term = ? AND p.year = ?), 0) AS fees_paid
+             FROM students s
+             ORDER BY s.class_name ASC, s.first_name ASC`,
+            [term, year],
+            (err, rows) => {
+                if (err) return res.status(500).json({ error: err.message });
+                const paid100 = (rows || []).filter(r => {
+                    const exp = Number(r.fees_expected) || 0;
+                    const paid = Number(r.fees_paid) || 0;
+                    return exp > 0 && paid >= exp;
+                });
+                getSchoolProfile((profile) => {
+                    const origin = buildPublicBase(req) || "";
+                    const receipts = paid100.map(s => ({
+                        receipt_no: `GP-${year}-${s.id}-${Math.floor(100 + Math.random() * 899)}`,
+                        issued_at: new Date().toISOString(),
+                        term,
+                        year,
+                        gatepass_status: "CLEARED (100% FEES PAID)",
+                        school_name: (profile && profile.school_name) || "School OS",
+                        school_badge: (profile && profile.school_badge) || "",
+                        student: {
+                            id: s.id,
+                            name: `${s.first_name || ""} ${s.last_name || ""}`.trim(),
+                            student_number: s.student_number || "",
+                            lin: s.lin || s.student_number || "",
+                            class_name: s.class_name || ""
+                        },
+                        login_url: `${origin}/login.html`,
+                        default_pin: DEFAULT_PIN,
+                        portal_access: "Holiday Work & Past Papers Library"
+                    }));
+                    res.json({ term, year, count: receipts.length, receipts });
+                });
+            }
+        );
+    });
+
+    // Accounts writes a clearance note to Admins for students with < 100% fees paid (End-of-Term Gatepass)
+    app.post("/api/school/students/:id/gatepass-note", auth, async (req, res) => {
+        const allowed = ["Finance", "Bursar", "DOS", "Admin", "Headteacher", "CEO", "Tech", "System Technician"];
+        if (!allowed.includes(req.user.role)) {
+            return res.status(403).json({ error: "Access denied: Accounts / Admin only." });
+        }
+        const studentId = req.params.id;
+        const note = String(req.body.note || "").trim();
+        const term = String(req.body.term || "Term 1");
+        const year = String(req.body.year || new Date().getFullYear());
+        if (!note) return res.status(400).json({ error: "Please write a clearance note to Admins for this student." });
+
+        db.get(`SELECT id, first_name, last_name, student_number, lin, class_name FROM students WHERE id = ? LIMIT 1`, [studentId], (err, student) => {
+            if (err || !student) return res.status(404).json({ error: "Student not found." });
+            getJsonSetting("eot_gatepass_notes", [], async (existing) => {
+                const list = Array.isArray(existing) ? existing : [];
+                const record = {
+                    id: Date.now(),
+                    student_id: student.id,
+                    student_name: `${student.first_name || ""} ${student.last_name || ""}`.trim(),
+                    class_name: student.class_name || "",
+                    lin: student.lin || student.student_number || "",
+                    term,
+                    year,
+                    note,
+                    status: "PENDING_ADMIN_NOTE",
+                    submitted_by: req.user.name || req.user.email || req.user.role,
+                    created_at: new Date().toISOString()
+                };
+                list.unshift(record);
+                try {
+                    await setJsonSetting("eot_gatepass_notes", list);
+                    res.json({ success: true, record, message: "Clearance note sent to Admins. Gatepass / receipt can now be issued with this note." });
+                } catch (e2) {
+                    res.status(500).json({ error: e2.message });
+                }
+            });
+        });
+    });
+
+    app.get("/api/school/students/gatepass-notes", auth, (req, res) => {
+        getJsonSetting("eot_gatepass_notes", [], (notes) => {
+            res.json({ notes: Array.isArray(notes) ? notes : [] });
+        });
+    });
+
+    // QR Code scan endpoint: logs student sign-out time and notifies parent via WhatsApp Bot
+    app.get("/api/school/gatepass/scan", (req, res) => {
+        const studentId = req.query.student_id;
+        const receiptNo = String(req.query.receipt || "GP").trim();
+        const term = String(req.query.term || "End of Term").trim();
+        if (!studentId) return res.status(400).send("<h2>Invalid Gatepass QR: missing student_id</h2>");
+
+        db.get(
+            `SELECT id, first_name, last_name, student_number, lin, class_name, parent_name, parent_phone FROM students WHERE id = ? LIMIT 1`,
+            [studentId],
+            (err, student) => {
+                if (err || !student) return res.status(404).send("<h2>Student not found for this Gatepass QR.</h2>");
+                const signOutIso = new Date().toISOString();
+                const signOutDisplay = new Date().toLocaleString("en-UG", { timeZone: "Africa/Kampala", hour12: true });
+                const fullName = `${student.first_name || ""} ${student.last_name || ""}`.trim();
+                const parentPhone = student.parent_phone || "";
+                const message = `End-of-Term Gatepass Notice: ${fullName} (${student.class_name || "Class"}) signed out at ${signOutDisplay}. Receipt/Gatepass: ${receiptNo} (${term}).`;
+
+                getSchoolProfile(async (profile) => {
+                    const schoolName = (profile && profile.school_name) || "School OS";
+                    let notifyStatus = "No parent phone number on file.";
+                    if (parentPhone) {
+                        try {
+                            await dispatchSchoolBot({
+                                tenantPrefix: resolveTenantPrefix(req),
+                                recipient: parentPhone,
+                                message,
+                                category: "GATEPASS_SIGNOUT",
+                                recipientName: student.parent_name || "Parent",
+                                schoolName
+                            });
+                            notifyStatus = `Notification sent to parent (${parentPhone}).`;
+                        } catch (e) {
+                            notifyStatus = `Sign-out logged. Parent notification queued (${parentPhone}).`;
+                        }
+                    }
+
+                    // Persist sign-out log
+                    getJsonSetting("eot_gatepass_signouts", [], async (logs) => {
+                        const list = Array.isArray(logs) ? logs : [];
+                        list.unshift({
+                            student_id: student.id,
+                            student_name: fullName,
+                            class_name: student.class_name || "",
+                            receipt_no: receiptNo,
+                            term,
+                            signed_out_at: signOutIso,
+                            parent_phone: parentPhone
+                        });
+                        try { await setJsonSetting("eot_gatepass_signouts", list.slice(0, 500)); } catch (e) {}
+                    });
+
+                    res.setHeader("Content-Type", "text/html; charset=utf-8");
+                    res.send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+                        <title>Gatepass Sign-Out Confirmed</title>
+                        <style>body{font-family:Arial,sans-serif;background:#f8fafc;padding:24px;color:#0f172a;}
+                        .card{max-width:420px;margin:20px auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 10px 25px rgba(0,0,0,0.08);text-align:center;}
+                        .ok{display:inline-block;background:#10b981;color:#fff;padding:6px 14px;border-radius:999px;font-weight:bold;font-size:12px;margin-bottom:12px;}
+                        .row{display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding:8px 0;font-size:14px;}
+                        </style></head><body><div class="card">
+                        <div class="ok">SIGNED OUT</div>
+                        <h2 style="margin:6px 0;">${fullName}</h2>
+                        <div style="font-size:12px;color:#64748b;margin-bottom:14px;">${schoolName} · ${receiptNo}</div>
+                        <div class="row"><span>Class</span><strong>${student.class_name || "-"}</strong></div>
+                        <div class="row"><span>Sign-Out Time</span><strong>${signOutDisplay}</strong></div>
+                        <div class="row"><span>Term</span><strong>${term}</strong></div>
+                        <p style="font-size:13px;color:#059669;margin-top:16px;font-weight:bold;">${notifyStatus}</p>
+                        </div></body></html>`);
+                });
+            }
+        );
+    });
+
     // Reset global system branding back to default School OS
     app.post("/api/school/reset-branding", auth, async (req, res) => {
         if (!isTechRole(req.user)) {

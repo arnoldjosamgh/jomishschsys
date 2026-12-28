@@ -4752,6 +4752,11 @@ async function dosGenerateStudentLoginReceipt(overrideStudentId) {
         <div style="font-size:11px; color:#64748b; margin-bottom:4px;">DEFAULT PIN (CHANGE ON FIRST LOGIN)</div>
         <div class="pin">${escapeHtml(r.default_pin)}</div>
       </div>
+      <div style="text-align:center; margin:12px 0;">
+        <img alt="Gatepass Sign-Out QR" width="120" height="120" style="border:1px solid #cbd5e1; border-radius:8px; padding:4px;"
+          src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`${window.location.origin}/api/school/gatepass/scan?student_id=${r.student.id}&receipt=${encodeURIComponent(r.receipt_no)}&term=${encodeURIComponent(r.term)}`)}">
+        <div style="font-size:10px; color:#64748b; margin-top:4px;">Scan at gate to log sign-out &amp; notify parent</div>
+      </div>
       <p style="font-size:11px; color:#475569; text-align:center;">${escapeHtml(r.instructions)}</p>
       <div class="no-print" style="text-align:center; margin-top:16px;">
         <button onclick="window.print()" style="padding:8px 18px; background:#0f172a; color:#fff; border:none; border-radius:8px; cursor:pointer; font-weight:bold;">Print Receipt</button>
@@ -4760,6 +4765,70 @@ async function dosGenerateStudentLoginReceipt(overrideStudentId) {
     </body></html>
   `);
   win.document.close();
+}
+
+async function dosAutoGenerate100PercentGatepasses() {
+  const term = document.getElementById('dos-rep-term')?.value || 'Term 1';
+  const year = document.getElementById('dos-rep-year')?.value || String(new Date().getFullYear());
+  const res = await apiFetch(`/api/school/students/login-receipts/auto-100?term=${encodeURIComponent(term)}&year=${encodeURIComponent(year)}`);
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Could not auto-generate gatepasses.');
+  const receipts = data.receipts || [];
+  if (!receipts.length) return alert(`No students found with 100% fees paid for ${term} ${year}.`);
+
+  const win = window.open('', '_blank', 'width=820,height=720');
+  if (!win) return alert('Please allow popups to view and print the batch gatepasses.');
+  win.document.write(`<!doctype html><html><head><title>100% Paid End-of-Term Gatepasses</title>
+    <style>
+      body { font-family: Arial, sans-serif; padding: 16px; color: #111827; }
+      .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+      .card { border: 2px dashed #1e293b; border-radius: 10px; padding: 12px; page-break-inside: avoid; font-size: 12px; }
+      .badge { display: inline-block; background: #10b981; color: #fff; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: bold; }
+      @media print { .no-print { display: none; } }
+    </style></head><body>
+    <div class="no-print" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <strong>${receipts.length} End-of-Term Gatepasses &amp; Login Receipts (${escapeHtml(term)} ${escapeHtml(year)})</strong>
+      <button onclick="window.print()" style="padding:8px 16px; background:#0f172a; color:#fff; border:none; border-radius:8px; cursor:pointer;">Print All</button>
+    </div>
+    <div class="grid">
+      ${receipts.map(r => `
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>${escapeHtml(r.school_name)}</strong>
+            <span class="badge">CLEARED 100%</span>
+          </div>
+          <div style="font-size:10px; color:#64748b; margin-bottom:6px;">Receipt/Gatepass: ${escapeHtml(r.receipt_no)}</div>
+          <div><strong>Student:</strong> ${escapeHtml(r.student.name)}</div>
+          <div><strong>Class:</strong> ${escapeHtml(r.student.class_name || '-')}</div>
+          <div><strong>LIN / Login ID:</strong> <strong>${escapeHtml(r.student.lin)}</strong></div>
+          <div><strong>Default PIN:</strong> <code>${escapeHtml(r.default_pin)}</code> (change on first login)</div>
+          <div style="font-size:10px; color:#475569; margin-top:4px;">${escapeHtml(r.portal_access)}</div>
+          <div style="text-align:center; margin-top:8px;">
+            <img alt="Gatepass QR" width="92" height="92" style="border:1px solid #cbd5e1; border-radius:6px; padding:2px;"
+              src="https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(`${window.location.origin}/api/school/gatepass/scan?student_id=${r.student.id}&receipt=${encodeURIComponent(r.receipt_no)}&term=${encodeURIComponent(r.term)}`)}">
+            <div style="font-size:9px; color:#64748b;">Scan to sign out &amp; notify parent</div>
+          </div>
+        </div>`).join('')}
+    </div></body></html>`);
+  win.document.close();
+}
+
+async function dosSubmitGatepassNoteAndReceipt() {
+  const studentId = (document.getElementById('dos-receipt-student-id')?.value || '').trim();
+  const note = (document.getElementById('dos-gatepass-note')?.value || '').trim();
+  if (!studentId) return alert('Enter a Student ID.');
+  if (note) {
+    const term = document.getElementById('dos-rep-term')?.value || 'Term 1';
+    const year = document.getElementById('dos-rep-year')?.value || String(new Date().getFullYear());
+    const nRes = await apiFetch(`/api/school/students/${encodeURIComponent(studentId)}/gatepass-note`, {
+      method: 'POST',
+      body: JSON.stringify({ note, term, year })
+    });
+    const nData = await nRes.json();
+    if (!nRes.ok) return alert(nData.error || 'Could not save Admin clearance note.');
+    pushToastStack('Gatepass Note Sent', 'Clearance note sent to Admins.');
+  }
+  return dosGenerateStudentLoginReceipt(studentId);
 }
 
 async function checkDefaultPinStatus() {

@@ -2552,11 +2552,15 @@
                 </div>
               </div>
               <div class="panel-card">
-                <h3 style="font-weight:900; margin-bottom:4px;">End-of-Term Student Login Receipt</h3>
-                <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Generate a printable receipt with student login details for accessing Holiday Work &amp; Past Papers.</p>
+                <h3 style="font-weight:900; margin-bottom:4px;">End-of-Term Student Login Receipt &amp; Gatepass</h3>
+                <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Students with <strong>100% fees paid</strong> are auto-generated all at once. Others require an Accounts note to Admins before issuing the gatepass.</p>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                  <button class="btn-emerald" onclick="dosAutoGenerate100PercentGatepasses()">Auto-Generate All 100% Paid Gatepasses</button>
+                </div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                  <input type="number" id="dos-receipt-student-id" class="field-input" style="max-width:140px;" placeholder="Student ID">
-                  <button class="btn-primary" onclick="dosGenerateStudentLoginReceipt()">Generate Login Receipt</button>
+                  <input type="number" id="dos-receipt-student-id" class="field-input" style="max-width:120px;" placeholder="Student ID">
+                  <input type="text" id="dos-gatepass-note" class="field-input" style="flex:1; min-width:160px;" placeholder="Note to Admins (for &lt;100% paid)">
+                  <button class="btn-primary" onclick="dosSubmitGatepassNoteAndReceipt()">Send Note &amp; Issue</button>
                 </div>
               </div>
             </div>
@@ -3427,7 +3431,7 @@
     <div class="modal-drawer" id="finance-sub-modal-body"></div>
   </div>
 
-  <script src="/app_architecture.js?v=26"></script>
+  <script src="/app_architecture.js?v=28"></script>
 </body>
 
 </html>
